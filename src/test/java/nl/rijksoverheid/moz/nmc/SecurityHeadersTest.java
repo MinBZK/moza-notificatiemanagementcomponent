@@ -86,6 +86,7 @@ class SecurityHeadersTest {
         assertEquals(List.of("nosniff"), headers.getValues("X-Content-Type-Options"));
         assertEquals(List.of("DENY"), headers.getValues("X-Frame-Options"));
         assertEquals(List.of("frame-ancestors 'none'"), headers.getValues("Content-Security-Policy"));
+        assertEquals(List.of("same-origin"), headers.getValues("Cross-Origin-Resource-Policy"));
         assertEquals(List.of(cacheControl), headers.getValues("Cache-Control"));
     }
 }
