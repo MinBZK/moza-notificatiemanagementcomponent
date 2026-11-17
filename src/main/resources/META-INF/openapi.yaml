@@ -486,6 +486,7 @@ components:
           description: >-
             BSN-, KVK- of RSIN-nummer van de ontvanger, alleen cijfers: een KVK-nummer heeft er 8,
             een BSN 8 of 9 en een RSIN 9
+          example: '999990019'
         dienst:
           type: string
           minLength: 1
@@ -495,6 +496,7 @@ components:
           type: string
           minLength: 1
           description: "Type bericht dat verstuurd wordt (bepaalt de te gebruiken template). Geaccepteerde berichttype(n) zijn:\n- Stuurgroep Agenda\n- Demo template"
+          example: Demo template
         dvRef:
           type: string
           minLength: 1
@@ -530,10 +532,12 @@ components:
           # `pattern`.
           pattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
           description: E-mailadres van de ontvanger
+          example: ontvanger@example.com
         berichtType:
           type: string
           minLength: 1
           description: "Type bericht dat verstuurd wordt (bepaalt de te gebruiken template). Geaccepteerde berichttype(n) zijn:\n- Stuurgroep Agenda\n- Demo template"
+          example: Demo template
         dvRef:
           type: string
           minLength: 1
