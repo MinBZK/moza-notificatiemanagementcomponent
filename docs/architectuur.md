@@ -488,13 +488,15 @@ Details en debugroutes: [`zad-deploy.md`](zad-deploy.md).
 
 `.github/workflows/zap.yml` draait een actieve OWASP ZAP API-scan tegen de
 `latest`-deployment in `nd-j7s`, aangestuurd door `/q/openapi`: na elke geslaagde
-deploy vanuit `main`, elke nacht, handmatig via `workflow_dispatch` en op een PR die
-`zap.yml` of `.zap/` wijzigt. Het rapport staat als artifact `zap-rapport` bij de
-run, en de run wordt rood zodra ZAP een melding geeft.
+deploy vanuit `main`, elke nacht en handmatig via `workflow_dispatch`. Een PR die
+`zap.yml` of `.zap/` wijzigt, draait de scan tegen de eigen preview. Het rapport
+staat als artifact `zap-rapport` bij de run, en de run wordt rood zodra ZAP een
+melding geeft.
 
 - **De scan verstuurt notificaties.** Hij stuurt honderden aanvalsachtige verzoeken,
   ook naar de endpoints die een notificatie versturen. Laat
-  `QUARKUS_REST_CLIENT_NOTIFY_URL` op `latest` daarom op de NotifyNL-mock staan.
+  `QUARKUS_REST_CLIENT_NOTIFY_URL` op `latest` daarom op de NotifyNL-mock staan; een
+  preview erft die waarde.
 - **Geaccepteerde meldingen** staan in `.zap/rules.tsv`, één regel per scanregel
   met de reden erbij.
 - **Een reproduceerbare bevinding** krijgt eerst een regressietest en dan de fix.
