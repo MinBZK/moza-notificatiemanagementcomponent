@@ -32,8 +32,9 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  * Verwerkt een delivery receipt van NotifyNL: legt de uitkomst op de poging vast en voert de
  * bijbehorende overgang van de notificatie uit. Receipts komen at-least-once en ongeordend binnen;
  * een herhaalde of oudere receipt verandert niets. De volgorde komt uit het tijdstip van NotifyNL;
- * een tijdstip dat meer dan {@code nmc.receipt.klokmarge} na de eigen klok of vóór het verzenden van
- * de poging ligt, wordt het moment van verwerken. Dat tijdstip is het afleverbewijs: ver in de
+ * een tijdstip dat meer dan {@code nmc.receipt.klokmarge} na de eigen klok of meer dan die marge vóór
+ * het verzenden van de poging ligt, wordt het moment van verwerken. Heeft de poging nog geen
+ * verzendtijdstip, dan geldt alleen de grens na de eigen klok. Dat tijdstip is het afleverbewijs: ver in de
  * toekomst zou het elke latere receipt op de poging blokkeren, en vóór het verzenden zou het de
  * vaststellingstermijn laten verstrijken voordat hij begon.
  * <p>
