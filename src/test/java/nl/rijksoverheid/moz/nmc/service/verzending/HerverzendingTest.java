@@ -7,6 +7,8 @@ import static nl.rijksoverheid.moz.nmc.testhelper.LeesHelper.poging;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -378,7 +380,8 @@ class HerverzendingTest {
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
 
-        verify(getMessageDataApi).getMultipleMessagesStatus(any(), any(), any(), any(), any());
+        verify(getMessageDataApi)
+                .getMultipleMessagesStatus(isNull(), isNull(), eq(tweede.getId().toString()), isNull(), isNull());
         assertEquals(
                 List.of(eerste.getId(), tweede.getId()),
                 pogingen(id).stream().map(Poging::getId).toList());
