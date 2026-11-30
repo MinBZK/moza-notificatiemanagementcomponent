@@ -85,7 +85,10 @@ public class FscToegangFilter implements ContainerRequestFilter {
             Log.warnf("Aanroep geweigerd: ongeldig FSC-toegangstoken (%s)", e.getMessage());
             throw Problems.unauthorized("Niet geautoriseerd", TOKEN_VEREIST);
         } catch (FscSleutelsOnbereikbaarException e) {
-            Log.error("Het FSC-toegangstoken is niet te controleren", e);
+            // Zonder stacktrace: tijdens een storing bij de Manager komt dit bij elke aanroep voor.
+            Log.errorf(
+                    "Het FSC-toegangstoken is niet te controleren: %s%s",
+                    e.getMessage(), e.getCause() == null ? "" : " (" + e.getCause() + ")");
             throw Problems.serviceUnavailable(
                     "Tijdelijk niet beschikbaar",
                     "Het FSC-toegangstoken kan nu niet worden gecontroleerd; probeer het later opnieuw");

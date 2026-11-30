@@ -162,6 +162,8 @@ public class FscTokenValidator {
 
         // Eén aanroep tegelijk probeert het opnieuw. De rest wacht niet op een Manager die niet
         // antwoordt: die aanroepen krijgen toch geen sleutels en houden anders een thread bezet.
+        // bezig vangt een ophaling die jose4j zelf begon (bewaartijd verlopen of onbekende sleutel);
+        // de lock vangt het moment voordat de ophaler bezig heeft gezet.
         if (ophaler.bezig() || !verversing.tryLock()) {
             throw new FscSleutelsOnbereikbaarException(boodschap);
         }
