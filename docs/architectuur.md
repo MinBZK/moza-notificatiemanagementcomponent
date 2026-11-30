@@ -161,7 +161,7 @@ vóór die wijziging wordt dan niet herkend. `pepper_versie` staat op de rij voo
 rotatie; er is nu één versie.
 
 **Grenzen op de aanvraag.** Het identificerend nummer is 8 of 9 cijfers; `dienstverlener` en
-`dienst` bevatten een leesbaar teken en geen regeleinde. De berichtgegevens zijn ten hoogste 50
+`dienst` bestaan niet alleen uit witruimte en bevatten geen regeleinde. De berichtgegevens zijn ten hoogste 50
 variabelen, met namen tot 100 en waarden tot 2000 tekens (`BerichtgegevensConstraintValidator`).
 Een body boven `quarkus.http.limits.max-body-size` (1 MB) krijgt 413 voordat hij is ingelezen;
 die grens geldt voor elk endpoint.
@@ -360,6 +360,7 @@ omgeving overschreven als dat nodig is. De verplichte waarden en secrets staan i
 | `nmc.taak.*` | interval, batch, lease en max-pogingen van de worker-lus, en het uitstel na een storing |
 | `nmc.navraag.*` | momenten en bewaartermijn van NotifyNL |
 | `nmc.vaststelling.*` | termijn en callback-venster |
+| `nmc.receipt.klokmarge` | hoe ver het tijdstip van een receipt na de eigen klok of vóór het verzenden van de poging mag liggen |
 | `nmc.beleid.*` | geldigheid, herverzend-wachttijd en max-herverzendingen; per berichttype te overschrijven als `nmc.beleid.<berichttype>.<sleutel>` |
 | `nmc.controle.*` | interval en maximum per ronde van de controletaak |
 | `nmc.aanname.quotum-per-dag` | quotum voor een dienstverlener zonder eigen quotum in het register; leeg is onbeperkt |
