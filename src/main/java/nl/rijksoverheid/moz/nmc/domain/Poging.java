@@ -51,7 +51,8 @@ public class Poging {
     @Column(name = "receipt_tijdstip")
     private OffsetDateTime receiptTijdstip;
 
-    // Het tijdstip uit de eerste verwerkte delivered-receipt; een latere faalreceipt laat het staan.
+    // Het tijdstip van de bezorging waarop de vaststellingstermijn loopt; een latere faalreceipt laat het
+    // staan, een bezorging na een fout zet het opnieuw.
     @Column(name = "bezorgd_op")
     private OffsetDateTime bezorgdOp;
 
