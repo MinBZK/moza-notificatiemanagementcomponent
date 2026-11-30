@@ -202,7 +202,8 @@ token draagt een onbekende sleutel), wacht er wel op;
 ophaling, en een mislukte poging wordt één keer herhaald: een ophaling die mislukt kan dus ruim
 twee keer de time-out voor het verbinden plus die voor het lezen duren. Bewaarde sleutels
 overbruggen een storing bij de Manager tot `nmc.fsc.jwks-storingstolerantie` na de eerste
-mislukte ophaling; daarna krijgt elke aanroep 503 tot het ophalen weer lukt. Een ingetrokken
+mislukte ophaling; daarna krijgt elke aanroep 503 tot het ophalen weer lukt. Eén aanroep
+tegelijk probeert het dan opnieuw; de andere krijgen direct 503 en wachten niet op die ophaling. Een ingetrokken
 sleutel geldt daarmee nog ten hoogste de bewaartijd plus de storingstolerantie.
 
 Een dienstverlener aansluiten is een rij in `dienstverlener` met zijn OIN; daar is nog geen

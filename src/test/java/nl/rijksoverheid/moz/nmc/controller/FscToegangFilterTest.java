@@ -2,6 +2,7 @@ package nl.rijksoverheid.moz.nmc.controller;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
@@ -129,6 +130,19 @@ class FscToegangFilterTest {
     @ValueSource(strings = {FEED, "/api/nmc/v1/contactherstellen/3f0e7a52-6f0b-4d0e-9d8c-1c2b3a4d5e6f"})
     void lezen_zonderToken_geeft401(String pad) {
         given().when().get(pad).then().statusCode(401);
+    }
+
+    // Quarkus beantwoordt OPTIONS zelf, vóór het filter: het antwoord noemt alleen de methodes van het pad.
+    @Test
+    void options_zonderToken_noemtAlleenDeMethodesEnBereiktDeControllerNiet() {
+        given().when()
+                .options(DECENTRAAL)
+                .then()
+                .statusCode(200)
+                .header("Allow", containsString("POST"))
+                .body(emptyString());
+
+        assertEquals(0, LeesHelper.aantalNotificaties());
     }
 
     @Test

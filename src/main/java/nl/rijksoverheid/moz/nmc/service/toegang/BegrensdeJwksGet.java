@@ -31,6 +31,7 @@ final class BegrensdeJwksGet implements SimpleGet {
     // Het einde van de eerste mislukte poging sinds de laatste geslaagde; leeg zolang het ophalen lukt.
     // Volatile, zodat een aanroep hem leest zonder op een lopende ophaling te wachten.
     private volatile Long storingSinds;
+    private volatile boolean bezig;
 
     /**
      * @param get                    de ophaler die de Manager echt aanroept
@@ -60,6 +61,7 @@ final class BegrensdeJwksGet implements SimpleGet {
 
         eerderGeprobeerd = true;
         laatsteAntwoord = null;
+        bezig = true;
 
         try {
             SimpleResponse antwoord = new ZonderBewaartijd(get.get(url));
@@ -76,7 +78,15 @@ final class BegrensdeJwksGet implements SimpleGet {
             throw e;
         } finally {
             eindeLaatstePoging = clock.millis();
+            bezig = false;
         }
+    }
+
+    /**
+     * @return of er nu een aanroep naar de Manager loopt
+     */
+    boolean bezig() {
+        return bezig;
     }
 
     /**

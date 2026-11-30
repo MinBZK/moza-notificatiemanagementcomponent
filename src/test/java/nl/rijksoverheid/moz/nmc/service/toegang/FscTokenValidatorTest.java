@@ -425,6 +425,34 @@ class FscTokenValidatorTest {
         }
     }
 
+    // Na de storingstolerantie krijgt een aanroep geen sleutels zolang het ophalen niet lukt. Wachten op
+    // de ophaling van een ander houdt dan alleen een thread bezet.
+    @Test
+    void valideer_ophalingLooptNogNaDeStoringstolerantie_gooitSleutelsOnbereikbaarZonderTeWachten() throws Exception {
+        VerstelbareClock klok = new VerstelbareClock(NU);
+        FscTokenValidator metKlok = validator(klok, 0);
+        beginStoringMetBewaardeSleutels(metKlok);
+        klok.zet(NU.plusSeconds(3601));
+        String token = sleutel.token(FscManagerStub.claims(OIN, klok.instant()));
+        manager.zetStoring(false);
+        manager.houdVast();
+        Thread ophaler = new Thread(() -> metKlok.valideer(token));
+        ophaler.start();
+
+        try {
+            assertTrue(manager.wachtOpVastgehoudenOphaling(Duration.ofSeconds(5)), "de ophaling loopt");
+
+            assertTimeoutPreemptively(
+                    Duration.ofSeconds(1),
+                    () -> assertThrows(FscSleutelsOnbereikbaarException.class, () -> metKlok.valideer(token)));
+        } finally {
+            manager.laatLos();
+            ophaler.join();
+        }
+
+        assertEquals(OIN, metKlok.valideer(token), "na de geslaagde ophaling is het token weer te controleren");
+    }
+
     // Een sleutel die de Manager intrekt, blijft anders geldig zo lang als de Manager of een proxy
     // ervoor opgeeft. jose4j rekent de bewaartijd op de systeemklok, vandaar het wachten.
     @ParameterizedTest

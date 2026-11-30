@@ -492,6 +492,11 @@
                     <targetTests>
                         <param>nl.rijksoverheid.moz.nmc.*</param>
                     </targetTests>
+                    <!-- Een testprofiel implementeert een interface uit de jar die hieronder van het
+                         classpath gaat; PIT kan zo'n klasse niet laden en breekt dan de hele run af. -->
+                    <excludedTestClasses>
+                        <param>nl.rijksoverheid.moz.nmc.FscIngeschakeldProfiel*</param>
+                    </excludedTestClasses>
                     <!-- De JUnit-integratie van Quarkus bouwt de app al tijdens discovery op, voor elke
                          @QuarkusTest, ook als de tagfilter die daarna wegfiltert. Zonder deze jar
                          gebeurt dat niet; de unittests hebben hem niet nodig. -->

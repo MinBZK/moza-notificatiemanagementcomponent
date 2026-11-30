@@ -7,6 +7,7 @@ import jakarta.inject.Inject;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.Optional;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 import nl.rijksoverheid.moz.nmc.config.FscConfig;
 import org.jose4j.http.Get;
@@ -59,6 +60,7 @@ public class FscTokenValidator {
     private final BegrensdeJwksGet ophaler;
     private final HttpsJwks jwks;
     private final HttpsJwksVerificationKeyResolver sleutels;
+    private final ReentrantLock verversing = new ReentrantLock();
 
     @Inject
     public FscTokenValidator(FscConfig config, Clock clock, TlsConfigurationRegistry tls) {
@@ -158,10 +160,18 @@ public class FscTokenValidator {
 
         String boodschap = "De JWKS van de Manager is langer dan nmc.fsc.jwks-storingstolerantie niet op te halen";
 
+        // Eén aanroep tegelijk probeert het opnieuw. De rest wacht niet op een Manager die niet
+        // antwoordt: die aanroepen krijgen toch geen sleutels en houden anders een thread bezet.
+        if (ophaler.bezig() || !verversing.tryLock()) {
+            throw new FscSleutelsOnbereikbaarException(boodschap);
+        }
+
         try {
             jwks.refresh();
         } catch (JoseException | IOException e) {
             throw new FscSleutelsOnbereikbaarException(boodschap, e);
+        } finally {
+            verversing.unlock();
         }
 
         // jose4j slaat een ophaling kort na de vorige over; dan is er niets ververst.
