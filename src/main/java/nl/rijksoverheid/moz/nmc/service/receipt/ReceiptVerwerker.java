@@ -343,8 +343,8 @@ public class ReceiptVerwerker {
                     herverzendbaar
                             ? herverzendingOfVerlopen(verlopen)
                             : new Overgang(NotificatieStatus.TECHNISCH_MISLUKT, Reden.TECHNISCH, false);
-                // onbereikbaar: NotifyNLAfleverstatus.naarUitkomst levert alleen de vier uitkomsten hierboven
                 case GEPLAND, VERZONDEN, ONBEKEND ->
+                    // onbereikbaar: NotifyNLAfleverstatus.naarUitkomst levert alleen de vier uitkomsten hierboven
                     throw new IllegalArgumentException("Geen receiptuitkomst: " + uitkomst);
             };
         }
