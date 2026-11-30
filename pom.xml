@@ -391,7 +391,9 @@
                     </execution>
                     <!-- Ondergrens (huidig: 99,76% instructie, 99,67% branch). Wat ongedekt blijft, is
                          gemarkeerd met '// onbereikbaar:'. Trek de drempels op als de dekking stijgt,
-                         tot net onder de werkelijke waarde. -->
+                         tot net onder de werkelijke waarde. Een gemarkeerde regel telt hier gewoon als
+                         ongedekt: verlaag de drempel in dezelfde PR als hij daardoor niet meer gehaald
+                         wordt. -->
                     <execution>
                         <id>check</id>
                         <phase>verify</phase>
