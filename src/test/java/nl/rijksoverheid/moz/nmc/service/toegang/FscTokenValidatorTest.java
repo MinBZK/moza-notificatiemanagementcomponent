@@ -23,6 +23,7 @@ import java.util.Base64;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocketFactory;
 import nl.rijksoverheid.moz.nmc.config.FscConfig;
@@ -436,7 +437,8 @@ class FscTokenValidatorTest {
         String token = sleutel.token(FscManagerStub.claims(OIN, klok.instant()));
         manager.zetStoring(false);
         manager.houdVast();
-        Thread ophaler = new Thread(() -> metKlok.valideer(token));
+        AtomicReference<String> uitkomstVanDeOphaler = new AtomicReference<>();
+        Thread ophaler = new Thread(() -> uitkomstVanDeOphaler.set(metKlok.valideer(token)));
         ophaler.start();
 
         try {
@@ -450,7 +452,41 @@ class FscTokenValidatorTest {
             ophaler.join();
         }
 
-        assertEquals(OIN, metKlok.valideer(token), "na de geslaagde ophaling is het token weer te controleren");
+        assertEquals(OIN, uitkomstVanDeOphaler.get(), "de aanroep die ophaalde, krijgt de nieuwe sleutels");
+    }
+
+    // De ophaling begon hier binnen de storingstolerantie, voor een token met een onbekende sleutel, en
+    // loopt nog als de tolerantie verstrijkt. Een aanroep daarna zou op die ophaling wachten.
+    @Test
+    void valideer_ophalingVanVoorDeStoringstolerantieLooptNog_gooitSleutelsOnbereikbaarZonderTeWachten()
+            throws Exception {
+        VerstelbareClock klok = new VerstelbareClock(NU);
+        FscTokenValidator metKlok = validator(klok, 0);
+        beginStoringMetBewaardeSleutels(metKlok);
+        klok.zet(NU.plusSeconds(3600));
+        String onbekend = Sleutel.rsa("duim-onbekend").token(FscManagerStub.claims(OIN, klok.instant()));
+        manager.houdVast();
+        Thread ophaler = new Thread(() -> {
+            try {
+                metKlok.valideer(onbekend);
+            } catch (OngeldigFscTokenException | FscSleutelsOnbereikbaarException e) {
+                // De uitkomst van deze aanroep doet er niet toe; hij is er om een ophaling te laten lopen.
+            }
+        });
+        ophaler.start();
+
+        try {
+            assertTrue(manager.wachtOpVastgehoudenOphaling(Duration.ofSeconds(5)), "de ophaling loopt");
+            klok.zet(NU.plusSeconds(3601));
+            String token = sleutel.token(FscManagerStub.claims(OIN, klok.instant()));
+
+            assertTimeoutPreemptively(
+                    Duration.ofSeconds(1),
+                    () -> assertThrows(FscSleutelsOnbereikbaarException.class, () -> metKlok.valideer(token)));
+        } finally {
+            manager.laatLos();
+            ophaler.join();
+        }
     }
 
     // Een sleutel die de Manager intrekt, blijft anders geldig zo lang als de Manager of een proxy

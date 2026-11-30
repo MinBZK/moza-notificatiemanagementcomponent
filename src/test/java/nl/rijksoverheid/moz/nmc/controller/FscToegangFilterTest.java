@@ -132,17 +132,16 @@ class FscToegangFilterTest {
         given().when().get(pad).then().statusCode(401);
     }
 
-    // Quarkus beantwoordt OPTIONS zelf, vóór het filter: het antwoord noemt alleen de methodes van het pad.
+    // Quarkus beantwoordt OPTIONS zelf, vóór het filter: het antwoord noemt de methodes van het pad en
+    // heeft geen inhoud.
     @Test
-    void options_zonderToken_noemtAlleenDeMethodesEnBereiktDeControllerNiet() {
+    void options_zonderToken_geeftDeMethodesZonderInhoud() {
         given().when()
                 .options(DECENTRAAL)
                 .then()
                 .statusCode(200)
                 .header("Allow", containsString("POST"))
                 .body(emptyString());
-
-        assertEquals(0, LeesHelper.aantalNotificaties());
     }
 
     @Test

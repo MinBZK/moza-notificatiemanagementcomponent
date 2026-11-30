@@ -16,7 +16,8 @@ import org.jose4j.lang.JoseException;
  * poging volgt direct een {@link IOException}, na een geslaagde het vorige antwoord. Zonder die grens
  * doet jose4j bij een lege sleutelset voor elke aanroep van een dienstverlener een eigen ophaling,
  * na elkaar. Een antwoord dat geen JWKS is, telt als mislukte poging. De ophaler houdt ook bij sinds
- * wanneer het ophalen mislukt, en geeft de bewaartijd die de Manager opgeeft niet door.
+ * wanneer het ophalen mislukt en of er nu een aanroep naar de Manager loopt, en geeft de bewaartijd
+ * die de Manager opgeeft niet door.
  */
 final class BegrensdeJwksGet implements SimpleGet {
 
