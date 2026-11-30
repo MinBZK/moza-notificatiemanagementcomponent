@@ -3,6 +3,8 @@
 Leest het JSON-rapport van diff-cover. Een ongedekte regel mag alleen blijven als hij of de
 regel direct erboven het commentaar `// onbereikbaar: <reden>` heeft, voor code die geen test
 kan bereiken, zoals een catch op NoSuchAlgorithmException voor een algoritme dat elke JVM levert.
+Het rapport wordt hard gelezen: ontbreekt een sleutel of klopt het totaal niet, bijvoorbeeld na een
+nieuwe versie van diff-cover, dan faalt de controle in plaats van alles goed te keuren.
 """
 
 import json
@@ -27,12 +29,17 @@ def main(rapport_pad):
     fouten = []
     uitzonderingen = []
 
-    for pad, statistiek in sorted(rapport.get("src_stats", {}).items()):
+    for pad, statistiek in sorted(rapport["src_stats"].items()):
         regels = Path(pad).read_text(encoding="utf-8").splitlines()
 
-        for nummer in statistiek.get("violation_lines", []):
+        for nummer in statistiek["violation_lines"]:
             doel = uitzonderingen if is_uitgezonderd(regels, nummer) else fouten
             doel.append(f"{pad}:{nummer}")
+
+    if len(fouten) + len(uitzonderingen) != rapport["total_num_violations"]:
+        print(f"Het rapport telt {rapport['total_num_violations']} ongedekte regel(s), de controle "
+              f"vond er {len(fouten) + len(uitzonderingen)}: is het formaat van diff-cover veranderd?")
+        return 1
 
     for plek in uitzonderingen:
         print(f"uitgezonderd (onbereikbaar): {plek}")
@@ -45,7 +52,7 @@ def main(rapport_pad):
               "'// onbereikbaar: <reden>' op de regel zelf of de regel erboven.")
         return 1
 
-    print(f"Alle gewijzigde regels gedekt ({rapport.get('total_num_lines', 0)} meetbare regels).")
+    print(f"Alle gewijzigde regels gedekt ({rapport['total_num_lines']} meetbare regels).")
     return 0
 
 
