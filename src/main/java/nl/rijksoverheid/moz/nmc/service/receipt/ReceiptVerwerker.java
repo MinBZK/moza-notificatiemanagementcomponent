@@ -33,7 +33,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  * bijbehorende overgang van de notificatie uit. Receipts komen at-least-once en ongeordend binnen;
  * een herhaalde of oudere receipt verandert niets. De volgorde komt uit het tijdstip van NotifyNL;
  * een tijdstip dat meer dan {@code nmc.receipt.klokmarge} na de eigen klok of vóór het verzenden van
- * de poging ligt, wordt het moment van ontvangst. Dat tijdstip is het afleverbewijs: ver in de
+ * de poging ligt, wordt het moment van verwerken. Dat tijdstip is het afleverbewijs: ver in de
  * toekomst zou het elke latere receipt op de poging blokkeren, en vóór het verzenden zou het de
  * vaststellingstermijn laten verstrijken voordat hij begon.
  * <p>
@@ -94,7 +94,7 @@ public class ReceiptVerwerker {
      * @param opgetreden het tijdstip van de status volgens NotifyNL, dat de volgorde van de receipts
      *                   bepaalt, begrensd tussen het verzenden van de poging en de eigen klok, elk met de
      *                   klokmarge; null als de receipt er
-     *                   geen heeft, dan geldt het moment van ontvangst en gaat de receipt nooit vóór een
+     *                   geen heeft, dan geldt het moment van verwerken en gaat de receipt nooit vóór een
      *                   al vastgelegde uitkomst
      * @throws NotificatieNietGevondenException als geen poging bij deze receipt hoort
      */
