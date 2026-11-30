@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 
@@ -19,8 +20,10 @@ import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import nl.rijksoverheid.moz.nmc.FscIngeschakeldProfiel;
+import nl.rijksoverheid.moz.nmc.repository.BevestigingRepository;
 import nl.rijksoverheid.moz.nmc.service.toegang.FscSleutelsOnbereikbaarException;
 import nl.rijksoverheid.moz.nmc.service.toegang.FscTokenValidator;
 import nl.rijksoverheid.moz.nmc.testhelper.FscManagerStub;
@@ -67,6 +70,9 @@ class FscToegangFilterTest {
 
     @Inject
     EntityManager entityManager;
+
+    @Inject
+    BevestigingRepository bevestigingRepository;
 
     @InjectSpy
     FscTokenValidator validator;
@@ -209,6 +215,74 @@ class FscToegangFilterTest {
         metToken(OIN_B).when().get(FEED).then().statusCode(200).body("events", hasSize(0));
     }
 
+    // Een referentie is van de dienstverlener die hem koos: dezelfde referentie en inhoud van een ander
+    // levert niet diens notificatie op.
+    @Test
+    void aanname_tweeDienstverlenersMetDezelfdeDvRefEnInhoud_krijgenElkEenEigenNotificatie() {
+        UUID vanA = neemAanMetDvRef(OIN_A, "aanvraag-1");
+        UUID vanB = neemAanMetDvRef(OIN_B, "aanvraag-1");
+
+        assertNotEquals(vanA, vanB);
+        assertEquals(DV_A, LeesHelper.notificatie(vanA).getDvId());
+        assertEquals(DV_B, LeesHelper.notificatie(vanB).getDvId());
+        assertEquals(vanA, neemAanMetDvRef(OIN_A, "aanvraag-1"), "de herhaling van A geeft de notificatie van A");
+        assertEquals(vanB, neemAanMetDvRef(OIN_B, "aanvraag-1"), "de herhaling van B geeft de notificatie van B");
+        assertEquals(2, LeesHelper.aantalNotificaties());
+    }
+
+    @Test
+    void aanname_quotumVanEenDienstverlenerBereikt_weigertAlleenDieDienstverlener() {
+        QuarkusTransaction.requiringNew().run(() -> TaakFixtures.zetQuotumPerDag(entityManager, DV_A, 1));
+        neemAan(OIN_A);
+
+        metToken(OIN_A)
+                .contentType(ContentType.JSON)
+                .body(AANVRAAG)
+                .when()
+                .post(DECENTRAAL)
+                .then()
+                .statusCode(429);
+        UUID vanB = neemAan(OIN_B);
+
+        assertEquals(DV_B, LeesHelper.notificatie(vanB).getDvId());
+        assertEquals(2, LeesHelper.aantalNotificaties());
+    }
+
+    @Test
+    void aanname_quotumVanEenDienstverlener_teltDeNotificatiesVanEenAnderNietMee() {
+        QuarkusTransaction.requiringNew().run(() -> TaakFixtures.zetQuotumPerDag(entityManager, DV_A, 1));
+        neemAan(OIN_B);
+        neemAan(OIN_B);
+
+        UUID vanA = neemAan(OIN_A);
+
+        assertEquals(DV_A, LeesHelper.notificatie(vanA).getDvId());
+    }
+
+    @Test
+    void bevestiging_schrijftAlleenDePositieVanDeEigenDienstverlener() {
+        neemAan(OIN_A);
+        neemAan(OIN_B);
+        String cursor = metToken(OIN_A)
+                .when()
+                .get(FEED)
+                .then()
+                .statusCode(200)
+                .extract()
+                .path("cursor");
+
+        metToken(OIN_A)
+                .contentType(ContentType.JSON)
+                .body("{\"cursor\": \"" + cursor + "\"}")
+                .when()
+                .put(FEED + "/bevestiging")
+                .then()
+                .statusCode(204);
+
+        assertEquals(cursor, bevestigdeCursor(DV_A).orElseThrow());
+        assertEquals(Optional.empty(), bevestigdeCursor(DV_B));
+    }
+
     @Test
     void contactherstel_metToken_bereiktDeController() {
         metToken(OIN_A).when().get(CONTACTHERSTEL).then().statusCode(501);
@@ -276,6 +350,27 @@ class FscToegangFilterTest {
                 .path("notificatieId");
 
         return UUID.fromString(id);
+    }
+
+    private UUID neemAanMetDvRef(String oin, String dvRef) {
+        String aanvraag = AANVRAAG.replace("\"emailAdres\"", "\"dvRef\": \"" + dvRef + "\", \"emailAdres\"");
+        String id = metToken(oin)
+                .contentType(ContentType.JSON)
+                .body(aanvraag)
+                .when()
+                .post(DECENTRAAL)
+                .then()
+                .statusCode(202)
+                .extract()
+                .path("notificatieId");
+
+        return UUID.fromString(id);
+    }
+
+    private Optional<String> bevestigdeCursor(UUID dvId) {
+        return QuarkusTransaction.requiringNew()
+                .call(() -> bevestigingRepository.findByIdOptional(dvId))
+                .map(bevestiging -> bevestiging.getCursor().codeer());
     }
 
     private RequestSpecification metToken(String oin) {
