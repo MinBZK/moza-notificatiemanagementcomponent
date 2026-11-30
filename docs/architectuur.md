@@ -216,7 +216,8 @@ dienstverleners en het verzendbudget, en de `TaakHandler` van die soort voert ze
 geplande poging, roept daarbuiten de Profielservice (bij centrale regie) en NotifyNL aan met het
 poging-id als `reference`, en zet haar in een tweede transactie op `verzonden` met een
 navraagtaak. Een fout over het adres of de partij geeft een eindstatus; een fout in het verzoek
-van de NMC kost een poging; een storing stelt uit zonder poging. Welke fout waar valt, staat in
+aan NotifyNL kost de taak een poging; een storing en elke andere fout van de Profielservice
+stellen uit zonder dat het een taakpoging kost. Welke fout waar valt, staat in
 de javadoc van `VerzendTaakHandler`; welk adres uit de Profielservice gekozen wordt in die van
 `ProfielServiceAdapter`.
 
