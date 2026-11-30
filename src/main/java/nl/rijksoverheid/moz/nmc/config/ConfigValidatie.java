@@ -2,7 +2,6 @@ package nl.rijksoverheid.moz.nmc.config;
 
 import io.quarkus.runtime.Startup;
 import jakarta.enterprise.context.ApplicationScoped;
-
 import java.net.URI;
 import java.util.Optional;
 import java.util.Set;
@@ -18,18 +17,26 @@ public class ConfigValidatie {
     // Een test of een ontwikkelaar haalt de JWKS zonder TLS van de eigen machine.
     private static final Set<String> LOKAAL = Set.of("localhost", "127.0.0.1");
 
-    public ConfigValidatie(TaakConfig taak, WebhookConfig webhook, VerzendbudgetConfig verzendbudget,
-                           WissenConfig wissen, AfleverbewijsConfig afleverbewijs, FscConfig fsc) {
+    public ConfigValidatie(
+            TaakConfig taak,
+            WebhookConfig webhook,
+            VerzendbudgetConfig verzendbudget,
+            WissenConfig wissen,
+            AfleverbewijsConfig afleverbewijs,
+            FscConfig fsc) {
         // Een aanroep die langer duurt dan de lease, laat een tweede worker dezelfde bundel nog eens afleveren.
         if (webhook.timeout().compareTo(taak.lease()) >= 0) {
-            throw new IllegalStateException("nmc.webhook.timeout moet korter dan nmc.taak.lease ("
-                    + taak.lease() + ") zijn, is " + webhook.timeout());
+            throw new IllegalStateException("nmc.webhook.timeout moet korter dan nmc.taak.lease (" + taak.lease()
+                    + ") zijn, is " + webhook.timeout());
         }
 
-        if ((long) verzendbudget.verzendReservering() + verzendbudget.navraagReservering() > verzendbudget.tokensPerMinuut()) {
-            throw new IllegalStateException("nmc.verzendbudget.verzend-reservering en nmc.verzendbudget.navraag-reservering"
-                    + " zijn samen meer dan nmc.verzendbudget.tokens-per-minuut: " + verzendbudget.verzendReservering()
-                    + " + " + verzendbudget.navraagReservering() + " > " + verzendbudget.tokensPerMinuut());
+        if ((long) verzendbudget.verzendReservering() + verzendbudget.navraagReservering()
+                > verzendbudget.tokensPerMinuut()) {
+            throw new IllegalStateException(
+                    "nmc.verzendbudget.verzend-reservering en nmc.verzendbudget.navraag-reservering"
+                            + " zijn samen meer dan nmc.verzendbudget.tokens-per-minuut: "
+                            + verzendbudget.verzendReservering()
+                            + " + " + verzendbudget.navraagReservering() + " > " + verzendbudget.tokensPerMinuut());
         }
 
         // De rij verdwijnt met de versleutelde gegevens; wissen moet dus eerder of tegelijk.
@@ -56,7 +63,8 @@ public class ConfigValidatie {
 
     private static void eisFscWaarde(String naam, Optional<?> waarde) {
         if (waarde.isEmpty()) {
-            throw new IllegalStateException("nmc.fsc." + naam + " ontbreekt; verplicht zolang nmc.fsc.ingeschakeld aan staat");
+            throw new IllegalStateException(
+                    "nmc.fsc." + naam + " ontbreekt; verplicht zolang nmc.fsc.ingeschakeld aan staat");
         }
     }
 }

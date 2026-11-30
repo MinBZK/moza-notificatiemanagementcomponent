@@ -4,6 +4,10 @@ import io.quarkus.tls.TlsConfiguration;
 import io.quarkus.tls.TlsConfigurationRegistry;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.io.IOException;
+import java.time.Clock;
+import java.util.Optional;
+import java.util.stream.Collectors;
 import nl.rijksoverheid.moz.nmc.config.FscConfig;
 import org.jose4j.http.Get;
 import org.jose4j.jwa.AlgorithmConstraints.ConstraintType;
@@ -18,11 +22,6 @@ import org.jose4j.jwt.consumer.JwtConsumerBuilder;
 import org.jose4j.keys.resolvers.HttpsJwksVerificationKeyResolver;
 import org.jose4j.lang.JoseException;
 import org.jose4j.lang.UnresolvableKeyException;
-
-import java.io.IOException;
-import java.time.Clock;
-import java.util.Optional;
-import java.util.stream.Collectors;
 
 /**
  * Controleert een FSC-toegangstoken en levert het OIN van de dienstverlener uit {@code sub}. De
@@ -43,9 +42,13 @@ public class FscTokenValidator {
 
     // De algoritmen die FSC voor het toegangstoken toestaat.
     private static final String[] ALGORITMEN = {
-            AlgorithmIdentifiers.RSA_USING_SHA256, AlgorithmIdentifiers.RSA_USING_SHA384, AlgorithmIdentifiers.RSA_USING_SHA512,
-            AlgorithmIdentifiers.ECDSA_USING_P256_CURVE_AND_SHA256, AlgorithmIdentifiers.ECDSA_USING_P384_CURVE_AND_SHA384,
-            AlgorithmIdentifiers.ECDSA_USING_P521_CURVE_AND_SHA512};
+        AlgorithmIdentifiers.RSA_USING_SHA256,
+        AlgorithmIdentifiers.RSA_USING_SHA384,
+        AlgorithmIdentifiers.RSA_USING_SHA512,
+        AlgorithmIdentifiers.ECDSA_USING_P256_CURVE_AND_SHA256,
+        AlgorithmIdentifiers.ECDSA_USING_P384_CURVE_AND_SHA384,
+        AlgorithmIdentifiers.ECDSA_USING_P521_CURVE_AND_SHA512
+    };
 
     // Een token met een onbekende sleutel laat de JWKS opnieuw ophalen; vaker dan dit gebeurt dat niet,
     // ook niet als het ophalen mislukt.
@@ -179,7 +182,8 @@ public class FscTokenValidator {
             // Het zoeken van de sleutel faalt ook op een token met een onbekend of niet toegestaan
             // algoritme; alleen een fout bij het ophalen zelf betekent dat de JWKS onbereikbaar is.
             if (oorzaak instanceof UnresolvableKeyException && oorzaak.getCause() instanceof IOException) {
-                return new FscSleutelsOnbereikbaarException("De JWKS van de Manager is niet op te halen", oorzaak.getCause());
+                return new FscSleutelsOnbereikbaarException(
+                        "De JWKS van de Manager is niet op te halen", oorzaak.getCause());
             }
 
             if (oorzaak instanceof UnresolvableKeyException) {

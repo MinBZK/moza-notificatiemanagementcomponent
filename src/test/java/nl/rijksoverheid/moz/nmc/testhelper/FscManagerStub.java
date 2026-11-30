@@ -1,15 +1,6 @@
 package nl.rijksoverheid.moz.nmc.testhelper;
 
 import com.sun.net.httpserver.HttpServer;
-import org.jose4j.jwk.JsonWebKey;
-import org.jose4j.jwk.JsonWebKeySet;
-import org.jose4j.jwk.PublicJsonWebKey;
-import org.jose4j.jws.AlgorithmIdentifiers;
-import org.jose4j.jws.JsonWebSignature;
-import org.jose4j.jwt.JwtClaims;
-import org.jose4j.jwt.NumericDate;
-import org.jose4j.lang.JoseException;
-
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -26,6 +17,14 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.jose4j.jwk.JsonWebKey;
+import org.jose4j.jwk.JsonWebKeySet;
+import org.jose4j.jwk.PublicJsonWebKey;
+import org.jose4j.jws.AlgorithmIdentifiers;
+import org.jose4j.jws.JsonWebSignature;
+import org.jose4j.jwt.JwtClaims;
+import org.jose4j.jwt.NumericDate;
+import org.jose4j.lang.JoseException;
 
 /**
  * Nep-Manager van de FSC-peer die het NMC aanbiedt: publiceert een JWKS op een vrije poort van de
@@ -155,7 +154,8 @@ public final class FscManagerStub implements AutoCloseable {
         public static Sleutel rsaUitPrivaat(String duim, String privaatBase64) {
             try {
                 PrivateKey privaat = KeyFactory.getInstance("RSA")
-                        .generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(privaatBase64)));
+                        .generatePrivate(
+                                new PKCS8EncodedKeySpec(Base64.getDecoder().decode(privaatBase64)));
 
                 return new Sleutel(new KeyPair(null, privaat), AlgorithmIdentifiers.RSA_USING_SHA256, duim, true);
             } catch (GeneralSecurityException e) {

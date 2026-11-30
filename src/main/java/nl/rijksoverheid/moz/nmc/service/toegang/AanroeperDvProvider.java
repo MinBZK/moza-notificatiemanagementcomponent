@@ -2,11 +2,10 @@ package nl.rijksoverheid.moz.nmc.service.toegang;
 
 import io.quarkus.runtime.Startup;
 import jakarta.enterprise.context.ApplicationScoped;
+import java.util.UUID;
 import nl.rijksoverheid.moz.nmc.config.FscConfig;
 import nl.rijksoverheid.moz.nmc.service.DvProvider;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
-
-import java.util.UUID;
 
 /**
  * Levert de dienstverlener uit het FSC-toegangstoken van de lopende aanroep. Staat de controle van
@@ -22,8 +21,8 @@ public class AanroeperDvProvider implements DvProvider {
     private final Aanroeper aanroeper;
     private final UUID geconfigureerdeDvId;
 
-    public AanroeperDvProvider(FscConfig fsc, Aanroeper aanroeper,
-                               @ConfigProperty(name = "nmc.dienstverlener.id") String dvId) {
+    public AanroeperDvProvider(
+            FscConfig fsc, Aanroeper aanroeper, @ConfigProperty(name = "nmc.dienstverlener.id") String dvId) {
         this.uitToken = fsc.ingeschakeld();
         this.aanroeper = aanroeper;
 
@@ -44,7 +43,8 @@ public class AanroeperDvProvider implements DvProvider {
             return geconfigureerdeDvId;
         }
 
-        return aanroeper.dvId()
+        return aanroeper
+                .dvId()
                 .orElseThrow(() -> new IllegalStateException("Voor deze aanroep is geen dienstverlener vastgesteld"));
     }
 }

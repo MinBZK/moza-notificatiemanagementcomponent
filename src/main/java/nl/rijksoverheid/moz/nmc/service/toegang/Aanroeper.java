@@ -1,7 +1,6 @@
 package nl.rijksoverheid.moz.nmc.service.toegang;
 
 import jakarta.enterprise.context.RequestScoped;
-
 import java.util.Optional;
 import java.util.UUID;
 

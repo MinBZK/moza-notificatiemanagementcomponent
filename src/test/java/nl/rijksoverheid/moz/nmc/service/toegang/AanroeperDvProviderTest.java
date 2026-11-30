@@ -1,14 +1,15 @@
 package nl.rijksoverheid.moz.nmc.service.toegang;
 
-import nl.rijksoverheid.moz.nmc.testhelper.TestConfig;
-import org.junit.jupiter.api.Test;
-
-import java.net.URI;
-import java.util.UUID;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.net.URI;
+import java.util.UUID;
+import nl.rijksoverheid.moz.nmc.testhelper.TestConfig;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+@Tag("unit")
 class AanroeperDvProviderTest {
 
     private static final URI JWKS = URI.create("https://manager.example.nl/.well-known/jwks.json");
@@ -19,7 +20,8 @@ class AanroeperDvProviderTest {
         Aanroeper aanroeper = new Aanroeper();
         aanroeper.zetDvId(UUID.randomUUID());
 
-        assertEquals(geconfigureerd,
+        assertEquals(
+                geconfigureerd,
                 new AanroeperDvProvider(TestConfig.fscUit(), aanroeper, " " + geconfigureerd + " ").huidigeDvId());
     }
 
@@ -29,22 +31,28 @@ class AanroeperDvProviderTest {
         Aanroeper aanroeper = new Aanroeper();
         aanroeper.zetDvId(uitToken);
 
-        assertEquals(uitToken,
-                new AanroeperDvProvider(TestConfig.fsc(JWKS), aanroeper, UUID.randomUUID().toString()).huidigeDvId());
+        assertEquals(
+                uitToken,
+                new AanroeperDvProvider(
+                                TestConfig.fsc(JWKS),
+                                aanroeper,
+                                UUID.randomUUID().toString())
+                        .huidigeDvId());
     }
 
     // Zonder vastgestelde dienstverlener mag de geconfigureerde er niet voor in de plaats komen.
     @Test
     void huidigeDvId_controleAanZonderVastgesteldeDienstverlener_gooitEenException() {
-        AanroeperDvProvider provider =
-                new AanroeperDvProvider(TestConfig.fsc(JWKS), new Aanroeper(), UUID.randomUUID().toString());
+        AanroeperDvProvider provider = new AanroeperDvProvider(
+                TestConfig.fsc(JWKS), new Aanroeper(), UUID.randomUUID().toString());
 
         assertThrows(IllegalStateException.class, provider::huidigeDvId);
     }
 
     @Test
     void constructor_geenUuid_weigertBijHetOpstarten() {
-        assertThrows(IllegalStateException.class,
+        assertThrows(
+                IllegalStateException.class,
                 () -> new AanroeperDvProvider(TestConfig.fscUit(), new Aanroeper(), "dienstverlener-1"));
     }
 }

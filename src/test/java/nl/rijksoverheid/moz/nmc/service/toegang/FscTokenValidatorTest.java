@@ -1,26 +1,14 @@
 package nl.rijksoverheid.moz.nmc.service.toegang;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
 import io.quarkus.tls.TlsConfiguration;
 import io.quarkus.tls.TlsConfigurationRegistry;
-import nl.rijksoverheid.moz.nmc.config.FscConfig;
-import nl.rijksoverheid.moz.nmc.testhelper.FscManagerStub;
-import nl.rijksoverheid.moz.nmc.testhelper.FscManagerStub.Sleutel;
-import nl.rijksoverheid.moz.nmc.testhelper.TestConfig;
-import nl.rijksoverheid.moz.nmc.testhelper.VerstelbareClock;
-import org.jose4j.jws.AlgorithmIdentifiers;
-import org.jose4j.jws.JsonWebSignature;
-import org.jose4j.jwt.JwtClaims;
-import org.jose4j.jwt.NumericDate;
-import org.jose4j.keys.HmacKey;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
-
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLSocketFactory;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.Socket;
@@ -34,14 +22,27 @@ import java.util.Base64;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocketFactory;
+import nl.rijksoverheid.moz.nmc.config.FscConfig;
+import nl.rijksoverheid.moz.nmc.testhelper.FscManagerStub;
+import nl.rijksoverheid.moz.nmc.testhelper.FscManagerStub.Sleutel;
+import nl.rijksoverheid.moz.nmc.testhelper.TestConfig;
+import nl.rijksoverheid.moz.nmc.testhelper.VerstelbareClock;
+import org.jose4j.jws.AlgorithmIdentifiers;
+import org.jose4j.jws.JsonWebSignature;
+import org.jose4j.jwt.JwtClaims;
+import org.jose4j.jwt.NumericDate;
+import org.jose4j.keys.HmacKey;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-
+@Tag("unit")
 class FscTokenValidatorTest {
 
     private static final Instant NU = Instant.parse("2026-11-26T10:00:00Z");
@@ -92,7 +93,9 @@ class FscTokenValidatorTest {
 
     @Test
     void valideer_ondertekendMetEenAndereSleutelOnderDezelfdeDuim_wordtGeweigerd() {
-        assertThrows(OngeldigFscTokenException.class, () -> validator.valideer(sleutel.vervalsing().token(claims())));
+        assertThrows(
+                OngeldigFscTokenException.class,
+                () -> validator.valideer(sleutel.vervalsing().token(claims())));
     }
 
     @Test
@@ -153,8 +156,12 @@ class FscTokenValidatorTest {
 
     // Een token van dezelfde Manager voor een andere dienst, groep of inway, of van een andere uitgever.
     @ParameterizedTest
-    @CsvSource({"iss, 00000000000000100000", "aud, https://inway.acceptatie.example.nl:443", "gid, andere-groep",
-            "svc, profiel-service"})
+    @CsvSource({
+        "iss, 00000000000000100000",
+        "aud, https://inway.acceptatie.example.nl:443",
+        "gid, andere-groep",
+        "svc, profiel-service"
+    })
     void valideer_claimMetEenAndereWaarde_wordtGeweigerd(String claim, String waarde) {
         JwtClaims claims = claims();
         claims.setStringClaim(claim, waarde);
@@ -167,8 +174,8 @@ class FscTokenValidatorTest {
         JwtClaims claims = claims();
         claims.setClaim("act", Map.of("sub", "00000000000000200000"));
 
-        OngeldigFscTokenException fout = assertThrows(OngeldigFscTokenException.class,
-                () -> validator.valideer(sleutel.token(claims)));
+        OngeldigFscTokenException fout =
+                assertThrows(OngeldigFscTokenException.class, () -> validator.valideer(sleutel.token(claims)));
 
         assertTrue(fout.getMessage().contains("act"), fout.getMessage());
     }
@@ -203,7 +210,8 @@ class FscTokenValidatorTest {
     @ValueSource(strings = {"XYZ", "PS256"})
     void valideer_onbekendOfNietToegestaanAlgoritme_wordtGeweigerdEnIsGeenStoring(String algoritme) {
         manager.publiceer(sleutel.zonderDuimInJwks(), Sleutel.rsa("duim-2").zonderDuimInJwks());
-        String header = Base64.getUrlEncoder().withoutPadding()
+        String header = Base64.getUrlEncoder()
+                .withoutPadding()
                 .encodeToString(("{\"alg\":\"" + algoritme + "\"}").getBytes(StandardCharsets.UTF_8));
         String geldig = sleutel.token(claims());
         String token = header + geldig.substring(geldig.indexOf('.'));
@@ -321,7 +329,8 @@ class FscTokenValidatorTest {
     // ingetrokken, mag niet geldig blijven zolang de Manager onbereikbaar is.
     @ParameterizedTest
     @CsvSource({"3600, true", "3601, false"})
-    void valideer_storingMetBewaardeSleutels_gebruiktZeTotEnMetDeStoringstolerantie(long secondenStoring, boolean geldig) {
+    void valideer_storingMetBewaardeSleutels_gebruiktZeTotEnMetDeStoringstolerantie(
+            long secondenStoring, boolean geldig) {
         VerstelbareClock klok = new VerstelbareClock(NU);
         FscTokenValidator metKlok = validator(klok, 0);
         beginStoringMetBewaardeSleutels(metKlok);
@@ -357,7 +366,8 @@ class FscTokenValidatorTest {
     // ook na een mislukte verversing. Het rekent dat en de bewaartijd op de systeemklok, vandaar het
     // wachten.
     @Test
-    void valideer_storingstolerantieVerstrekenEnVerversingOvergeslagen_gooitSleutelsOnbereikbaar() throws InterruptedException {
+    void valideer_storingstolerantieVerstrekenEnVerversingOvergeslagen_gooitSleutelsOnbereikbaar()
+            throws InterruptedException {
         VerstelbareClock klok = new VerstelbareClock(NU);
         FscTokenValidator metKlok = validator(klok, 2000, Duration.ofSeconds(1));
         metKlok.valideer(sleutel.token(claims()));
@@ -373,7 +383,8 @@ class FscTokenValidatorTest {
 
         assertThrows(FscSleutelsOnbereikbaarException.class, () -> metKlok.valideer(token));
         assertTrue(naDeMislukteVerversing > 1, "de verversing na de bewaartijd is geprobeerd");
-        assertEquals(naDeMislukteVerversing, manager.aanroepen(), "de verversing na de storingstolerantie is overgeslagen");
+        assertEquals(
+                naDeMislukteVerversing, manager.aanroepen(), "de verversing na de storingstolerantie is overgeslagen");
     }
 
     // jose4j ververst na de bewaartijd; mislukt dat, dan blijven de oude sleutels in gebruik. jose4j
@@ -393,7 +404,9 @@ class FscTokenValidatorTest {
     // Een sleutel die de Manager intrekt, blijft anders geldig zo lang als de Manager of een proxy
     // ervoor opgeeft. jose4j rekent de bewaartijd op de systeemklok, vandaar het wachten.
     @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {"Cache-Control | public, max-age=604800", "Expires | Thu, 31 Dec 2099 23:59:59 GMT"})
+    @CsvSource(
+            delimiter = '|',
+            value = {"Cache-Control | public, max-age=604800", "Expires | Thu, 31 Dec 2099 23:59:59 GMT"})
     void valideer_managerGeeftEenLangereBewaartijdOp_haaltNaDeEigenBewaartijdOpnieuwOp(String header, String waarde)
             throws InterruptedException {
         if (header.equals("Expires")) {
@@ -429,7 +442,10 @@ class FscTokenValidatorTest {
         TlsConfiguration configuratie = mock(TlsConfiguration.class);
         when(configuratie.createSSLContext()).thenReturn(context);
         FscTokenValidator metTls = new FscTokenValidator(
-                TestConfig.fsc(URI.create("https://127.0.0.1:1/.well-known/jwks.json")), KLOK, tls(Optional.of(configuratie)), 0);
+                TestConfig.fsc(URI.create("https://127.0.0.1:1/.well-known/jwks.json")),
+                KLOK,
+                tls(Optional.of(configuratie)),
+                0);
 
         assertThrows(FscSleutelsOnbereikbaarException.class, () -> metTls.valideer(sleutel.token(claims())));
         assertTrue(sockets.gevraagd.get() > 0, "de verbinding is opgezet met de socketfactory uit quarkus.tls.fsc");
@@ -441,21 +457,27 @@ class FscTokenValidatorTest {
         when(configuratie.createSSLContext()).thenThrow(new IllegalArgumentException("geen truststore"));
         FscConfig config = TestConfig.fsc(manager.jwksUrl());
 
-        IllegalStateException fout = assertThrows(IllegalStateException.class,
+        IllegalStateException fout = assertThrows(
+                IllegalStateException.class,
                 () -> new FscTokenValidator(config, KLOK, tls(Optional.of(configuratie)), 0));
 
         assertTrue(fout.getMessage().contains("quarkus.tls.fsc"), fout.getMessage());
     }
 
     @ParameterizedTest
-    @CsvSource({"exp, exp ontbreekt", "nbf, nbf ontbreekt", "sub, sub ontbreekt", "iss, iss ontbreekt",
-            "aud, aud ontbreekt"})
+    @CsvSource({
+        "exp, exp ontbreekt",
+        "nbf, nbf ontbreekt",
+        "sub, sub ontbreekt",
+        "iss, iss ontbreekt",
+        "aud, aud ontbreekt"
+    })
     void valideer_afgekeurdToken_noemtDeRedenVoorDeLog(String claim, String reden) {
         JwtClaims claims = claims();
         claims.unsetClaim(claim);
 
-        OngeldigFscTokenException fout = assertThrows(OngeldigFscTokenException.class,
-                () -> validator.valideer(sleutel.token(claims)));
+        OngeldigFscTokenException fout =
+                assertThrows(OngeldigFscTokenException.class, () -> validator.valideer(sleutel.token(claims)));
 
         assertEquals(reden, fout.getMessage());
     }
@@ -466,8 +488,8 @@ class FscTokenValidatorTest {
         claims.setIssuer("00000000000000100000");
         claims.setExpirationTime(NumericDate.fromSeconds(NU.getEpochSecond() - 3600));
 
-        OngeldigFscTokenException fout = assertThrows(OngeldigFscTokenException.class,
-                () -> validator.valideer(sleutel.token(claims)));
+        OngeldigFscTokenException fout =
+                assertThrows(OngeldigFscTokenException.class, () -> validator.valideer(sleutel.token(claims)));
 
         assertTrue(fout.getMessage().contains("verlopen"), fout.getMessage());
         assertTrue(fout.getMessage().contains("iss is niet de verwachte uitgever"), fout.getMessage());
@@ -563,7 +585,8 @@ class FscTokenValidatorTest {
         }
 
         @Override
-        public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException {
+        public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort)
+                throws IOException {
             return weiger();
         }
 

@@ -1,14 +1,12 @@
 package nl.rijksoverheid.moz.nmc;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
-
-import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.Files;
@@ -17,11 +15,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Properties;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
 /**
  * Bewaakt waarden die op twee plekken staan zonder dat de build een verschil opmerkt. Zonder deze
@@ -30,17 +30,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Leest de bronbestanden en niet de gestarte applicatie: een afwijking moet hier falen, ook als
  * Quarkus de ene waarde over de andere heen legt.
  */
+@Tag("unit")
 class ConfiguratiePariteitTest {
 
     private static final Path POM = Path.of("pom.xml");
     private static final Path PROPERTIES = Path.of("src/main/resources/application.properties");
     private static final Path CONTRACT = Path.of("src/main/resources/META-INF/openapi.yaml");
-    private static final Path CONTACTHERSTELCONTRACT = Path.of("src/main/resources/META-INF/contactherstel-openapi.json");
+    private static final Path CONTACTHERSTELCONTRACT =
+            Path.of("src/main/resources/META-INF/contactherstel-openapi.json");
 
     // De gate leest de excludes uit pom.xml, de quarkus-jacoco-extensie uit application.properties.
     @Test
     void jacocoExcludes_inPomEnProperties_zijnGelijk() throws Exception {
-        List<String> uitProperties = Arrays.stream(property("%test.quarkus.jacoco.excludes").split(","))
+        List<String> uitProperties = Arrays.stream(
+                        property("%test.quarkus.jacoco.excludes").split(","))
                 .map(String::trim)
                 .toList();
 
@@ -93,10 +96,13 @@ class ConfiguratiePariteitTest {
     // openapi.yaml; de interface van contactherstel komt uit het eigen contract.
     @Test
     void nietGeautoriseerd_inHetContactherstelcontract_beschrijftWwwAuthenticate() throws Exception {
-        JsonNode headers = new ObjectMapper().readTree(CONTACTHERSTELCONTRACT.toFile())
+        JsonNode headers = new ObjectMapper()
+                .readTree(CONTACTHERSTELCONTRACT.toFile())
                 .at("/components/responses/NietGeautoriseerd/headers");
 
-        assertTrue(headers.has("WWW-Authenticate"), "headers van NietGeautoriseerd in " + CONTACTHERSTELCONTRACT + ": " + headers);
+        assertTrue(
+                headers.has("WWW-Authenticate"),
+                "headers van NietGeautoriseerd in " + CONTACTHERSTELCONTRACT + ": " + headers);
     }
 
     private static String property(String sleutel) throws IOException {
@@ -154,7 +160,8 @@ class ConfiguratiePariteitTest {
     }
 
     private static Element jacocoPlugin(Path pom) throws Exception {
-        Document document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(pom.toFile());
+        Document document =
+                DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(pom.toFile());
         NodeList plugins = document.getElementsByTagName("plugin");
 
         for (int i = 0; i < plugins.getLength(); i++) {
@@ -183,7 +190,10 @@ class ConfiguratiePariteitTest {
             }
 
             if (inInfo && regel.matches("^ {2}version:.*")) {
-                return regel.substring(regel.indexOf(':') + 1).trim().replace("\"", "").replace("'", "");
+                return regel.substring(regel.indexOf(':') + 1)
+                        .trim()
+                        .replace("\"", "")
+                        .replace("'", "");
             }
         }
 
@@ -194,7 +204,8 @@ class ConfiguratiePariteitTest {
         NodeList kinderen = ouder.getChildNodes();
 
         for (int i = 0; i < kinderen.getLength(); i++) {
-            if (kinderen.item(i) instanceof Element element && element.getTagName().equals(naam)) {
+            if (kinderen.item(i) instanceof Element element
+                    && element.getTagName().equals(naam)) {
                 return element;
             }
         }

@@ -1,19 +1,20 @@
 package nl.rijksoverheid.moz.nmc.config;
 
-import nl.rijksoverheid.moz.nmc.testhelper.TestConfig;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-
-import java.net.URI;
-import java.time.Duration;
-import java.util.Optional;
-
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
+import java.net.URI;
+import java.time.Duration;
+import java.util.Optional;
+import nl.rijksoverheid.moz.nmc.testhelper.TestConfig;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+@Tag("unit")
 class ConfigValidatieTest {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
@@ -21,12 +22,14 @@ class ConfigValidatieTest {
 
     @Test
     void geldigeConfiguratie_start() {
-        assertDoesNotThrow(() -> validatie(TestConfig.LEASE.minusSeconds(1), TestConfig.verzendbudget(10, 5, 5), WEEK, WEEK));
+        assertDoesNotThrow(
+                () -> validatie(TestConfig.LEASE.minusSeconds(1), TestConfig.verzendbudget(10, 5, 5), WEEK, WEEK));
     }
 
     @Test
     void timeoutNietKorterDanLease_weigertOpTeStarten() {
-        IllegalStateException fout = assertThrows(IllegalStateException.class,
+        IllegalStateException fout = assertThrows(
+                IllegalStateException.class,
                 () -> validatie(TestConfig.LEASE, TestConfig.verzendbudget(10, 5, 5), WEEK, WEEK));
 
         assertTrue(fout.getMessage().contains("nmc.webhook.timeout"), fout.getMessage());
@@ -34,23 +37,28 @@ class ConfigValidatieTest {
 
     @Test
     void reserveringenSamenMeerDanHetBudget_weigertOpTeStarten() {
-        IllegalStateException fout = assertThrows(IllegalStateException.class,
-                () -> validatie(TIMEOUT, TestConfig.verzendbudget(10, 6, 5), WEEK, WEEK));
+        IllegalStateException fout = assertThrows(
+                IllegalStateException.class, () -> validatie(TIMEOUT, TestConfig.verzendbudget(10, 6, 5), WEEK, WEEK));
 
         assertTrue(fout.getMessage().contains("nmc.verzendbudget.tokens-per-minuut"), fout.getMessage());
     }
 
     @Test
     void bewaartermijnKorterDanWistermijn_weigertOpTeStarten() {
-        IllegalStateException fout = assertThrows(IllegalStateException.class,
+        IllegalStateException fout = assertThrows(
+                IllegalStateException.class,
                 () -> validatie(TIMEOUT, TestConfig.verzendbudget(10, 5, 5), Duration.ofDays(8), WEEK));
 
         assertTrue(fout.getMessage().contains("nmc.afleverbewijs.bewaartermijn"), fout.getMessage());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"https://manager.example.nl/.well-known/jwks.json", "http://localhost:8443/jwks.json",
-            "http://127.0.0.1:8443/jwks.json"})
+    @ValueSource(
+            strings = {
+                "https://manager.example.nl/.well-known/jwks.json",
+                "http://localhost:8443/jwks.json",
+                "http://127.0.0.1:8443/jwks.json"
+            })
     void fscIngeschakeldMetAlleWaarden_start(String jwksUrl) {
         assertDoesNotThrow(() -> validatie(TestConfig.fsc(URI.create(jwksUrl))));
     }
@@ -77,20 +85,30 @@ class ConfigValidatieTest {
     @ParameterizedTest
     @ValueSource(strings = {"http://manager.example.nl/.well-known/jwks.json", "http://localhost.example.nl/jwks.json"})
     void fscJwksZonderTlsVanEenAndereMachine_weigertOpTeStarten(String jwksUrl) {
-        IllegalStateException fout = assertThrows(IllegalStateException.class,
-                () -> validatie(TestConfig.fsc(URI.create(jwksUrl))));
+        IllegalStateException fout =
+                assertThrows(IllegalStateException.class, () -> validatie(TestConfig.fsc(URI.create(jwksUrl))));
 
         assertTrue(fout.getMessage().contains("nmc.fsc.jwks-url"), fout.getMessage());
     }
 
-    private static ConfigValidatie validatie(Duration timeout, VerzendbudgetConfig verzendbudget, Duration wistermijn,
-                                             Duration bewaartermijn) {
-        return new ConfigValidatie(TestConfig.taak(), TestConfig.webhook(timeout), verzendbudget,
-                TestConfig.wissen(wistermijn), TestConfig.afleverbewijs(bewaartermijn), TestConfig.fscUit());
+    private static ConfigValidatie validatie(
+            Duration timeout, VerzendbudgetConfig verzendbudget, Duration wistermijn, Duration bewaartermijn) {
+        return new ConfigValidatie(
+                TestConfig.taak(),
+                TestConfig.webhook(timeout),
+                verzendbudget,
+                TestConfig.wissen(wistermijn),
+                TestConfig.afleverbewijs(bewaartermijn),
+                TestConfig.fscUit());
     }
 
     private static ConfigValidatie validatie(FscConfig fsc) {
-        return new ConfigValidatie(TestConfig.taak(), TestConfig.webhook(TIMEOUT), TestConfig.verzendbudget(10, 5, 5),
-                TestConfig.wissen(WEEK), TestConfig.afleverbewijs(WEEK), fsc);
+        return new ConfigValidatie(
+                TestConfig.taak(),
+                TestConfig.webhook(TIMEOUT),
+                TestConfig.verzendbudget(10, 5, 5),
+                TestConfig.wissen(WEEK),
+                TestConfig.afleverbewijs(WEEK),
+                fsc);
     }
 }

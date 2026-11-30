@@ -2,11 +2,10 @@ package nl.rijksoverheid.moz.nmc;
 
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager;
 import io.quarkus.test.junit.QuarkusTestProfile;
-import nl.rijksoverheid.moz.nmc.testhelper.FscManagerStub;
-import nl.rijksoverheid.moz.nmc.testhelper.FscManagerStub.Sleutel;
-
 import java.util.List;
 import java.util.Map;
+import nl.rijksoverheid.moz.nmc.testhelper.FscManagerStub;
+import nl.rijksoverheid.moz.nmc.testhelper.FscManagerStub.Sleutel;
 
 /**
  * Testprofiel met de controle van het FSC-toegangstoken aan, tegen een {@link FscManagerStub}. De
@@ -48,9 +47,7 @@ public class FscIngeschakeldProfiel implements QuarkusTestProfile {
             Sleutel sleutel = Sleutel.rsa(DUIM);
             manager.publiceer(sleutel);
 
-            return Map.of(
-                    "nmc.fsc.jwks-url", manager.jwksUrl().toString(),
-                    PRIVATE_SLEUTEL, sleutel.privaatBase64());
+            return Map.of("nmc.fsc.jwks-url", manager.jwksUrl().toString(), PRIVATE_SLEUTEL, sleutel.privaatBase64());
         }
 
         @Override

@@ -7,6 +7,7 @@ import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.container.ResourceInfo;
 import jakarta.ws.rs.ext.Provider;
+import java.util.Optional;
 import nl.rijksoverheid.moz.nmc.domain.Dienstverlener;
 import nl.rijksoverheid.moz.nmc.helper.Problems;
 import nl.rijksoverheid.moz.nmc.repository.DienstverlenerRepository;
@@ -14,8 +15,6 @@ import nl.rijksoverheid.moz.nmc.service.toegang.Aanroeper;
 import nl.rijksoverheid.moz.nmc.service.toegang.FscSleutelsOnbereikbaarException;
 import nl.rijksoverheid.moz.nmc.service.toegang.FscTokenValidator;
 import nl.rijksoverheid.moz.nmc.service.toegang.OngeldigFscTokenException;
-
-import java.util.Optional;
 
 /**
  * Laat een aanroep alleen door met een geldig FSC-toegangstoken van een dienstverlener uit het
@@ -38,8 +37,11 @@ public class FscToegangFilter implements ContainerRequestFilter {
 
     // Quarkus maakt het filter aan voordat de configuratie van de draaiende applicatie er is. Daarom
     // geen FscConfig hier: de validator is een bean die pas bij de eerste aanroep ontstaat.
-    public FscToegangFilter(FscTokenValidator validator, DienstverlenerRepository dienstverlenerRepository,
-                            Aanroeper aanroeper, ResourceInfo resourceInfo) {
+    public FscToegangFilter(
+            FscTokenValidator validator,
+            DienstverlenerRepository dienstverlenerRepository,
+            Aanroeper aanroeper,
+            ResourceInfo resourceInfo) {
         this.validator = validator;
         this.dienstverlenerRepository = dienstverlenerRepository;
         this.aanroeper = aanroeper;
@@ -64,7 +66,8 @@ public class FscToegangFilter implements ContainerRequestFilter {
 
         if (dienstverlener.isEmpty()) {
             Log.warnf("Aanroep geweigerd: OIN %s staat niet in het register", oin);
-            throw Problems.forbidden("Geen toegang", "De organisatie uit het FSC-toegangstoken is niet aangesloten op het NMC");
+            throw Problems.forbidden(
+                    "Geen toegang", "De organisatie uit het FSC-toegangstoken is niet aangesloten op het NMC");
         }
 
         aanroeper.zetDvId(dienstverlener.get().getId());
@@ -72,7 +75,9 @@ public class FscToegangFilter implements ContainerRequestFilter {
 
     // FSC schrijft geen Bearer voor in deze header; een outway die hem toch meestuurt, wordt verdragen.
     private String oinUit(String header) {
-        String token = header.startsWith(BEARER_PREFIX) ? header.substring(BEARER_PREFIX.length()).strip() : header;
+        String token = header.startsWith(BEARER_PREFIX)
+                ? header.substring(BEARER_PREFIX.length()).strip()
+                : header;
 
         try {
             return validator.valideer(token);
@@ -81,7 +86,8 @@ public class FscToegangFilter implements ContainerRequestFilter {
             throw Problems.unauthorized("Niet geautoriseerd", TOKEN_VEREIST);
         } catch (FscSleutelsOnbereikbaarException e) {
             Log.error("Het FSC-toegangstoken is niet te controleren", e);
-            throw Problems.serviceUnavailable("Tijdelijk niet beschikbaar",
+            throw Problems.serviceUnavailable(
+                    "Tijdelijk niet beschikbaar",
                     "Het FSC-toegangstoken kan nu niet worden gecontroleerd; probeer het later opnieuw");
         }
     }

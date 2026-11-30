@@ -1,11 +1,10 @@
 package nl.rijksoverheid.moz.nmc.config;
 
 import io.smallrye.config.ConfigMapping;
-import org.hibernate.validator.constraints.time.DurationMin;
-
 import java.net.URI;
 import java.time.Duration;
 import java.util.Optional;
+import org.hibernate.validator.constraints.time.DurationMin;
 
 /**
  * De controle van het FSC-toegangstoken onder {@code nmc.fsc}. Een ongeldige waarde laat de

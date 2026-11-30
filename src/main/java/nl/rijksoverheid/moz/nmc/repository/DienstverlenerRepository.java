@@ -2,11 +2,10 @@ package nl.rijksoverheid.moz.nmc.repository;
 
 import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
 import jakarta.enterprise.context.ApplicationScoped;
-import nl.rijksoverheid.moz.nmc.domain.Dienstverlener;
-import nl.rijksoverheid.moz.nmc.domain.Dienstverlener_;
-
 import java.util.Optional;
 import java.util.UUID;
+import nl.rijksoverheid.moz.nmc.domain.Dienstverlener;
+import nl.rijksoverheid.moz.nmc.domain.Dienstverlener_;
 
 @ApplicationScoped
 public class DienstverlenerRepository implements PanacheRepositoryBase<Dienstverlener, UUID> {

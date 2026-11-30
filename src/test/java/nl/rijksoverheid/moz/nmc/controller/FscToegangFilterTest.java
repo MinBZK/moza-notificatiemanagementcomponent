@@ -1,5 +1,14 @@
 package nl.rijksoverheid.moz.nmc.controller;
 
+import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
+
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
@@ -8,6 +17,9 @@ import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
+import java.io.IOException;
+import java.time.Instant;
+import java.util.UUID;
 import nl.rijksoverheid.moz.nmc.FscIngeschakeldProfiel;
 import nl.rijksoverheid.moz.nmc.service.toegang.FscSleutelsOnbereikbaarException;
 import nl.rijksoverheid.moz.nmc.service.toegang.FscTokenValidator;
@@ -25,19 +37,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.io.IOException;
-import java.time.Instant;
-import java.util.UUID;
-
-import static io.restassured.RestAssured.given;
-import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.hasSize;
-import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.containsString;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doThrow;
-
 /** De controle van het FSC-toegangstoken op de echte paden, met twee dienstverleners in het register. */
 @QuarkusTest
 @TestProfile(FscIngeschakeldProfiel.class)
@@ -52,7 +51,8 @@ class FscToegangFilterTest {
     private static final String OIN_A = "00000001111111111000";
     private static final String OIN_B = "00000002222222222000";
     private static final String OIN_ONBEKEND = "00000003333333333000";
-    private static final String API_VERSIE = ConfigProvider.getConfig().getValue("mp.openapi.info.version", String.class);
+    private static final String API_VERSIE =
+            ConfigProvider.getConfig().getValue("mp.openapi.info.version", String.class);
 
     private static final String AANVRAAG = """
             {
@@ -95,17 +95,23 @@ class FscToegangFilterTest {
     @Test
     void aanname_tokenMetBearerVooraf_wordtAangenomen() {
         given().header(FscToegangFilter.HEADER, "Bearer " + token(OIN_A))
-                .contentType(ContentType.JSON).body(AANVRAAG)
-                .when().post(DECENTRAAL)
-                .then().statusCode(202);
+                .contentType(ContentType.JSON)
+                .body(AANVRAAG)
+                .when()
+                .post(DECENTRAAL)
+                .then()
+                .statusCode(202);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {DECENTRAAL, "/api/nmc/v1/centraal/notificaties", "/api/nmc/v1/contactherstellen"})
     void aanname_zonderToken_geeft401EnSlaatNietsOp(String pad) {
-        given().contentType(ContentType.JSON).body(AANVRAAG)
-                .when().post(pad)
-                .then().statusCode(401)
+        given().contentType(ContentType.JSON)
+                .body(AANVRAAG)
+                .when()
+                .post(pad)
+                .then()
+                .statusCode(401)
                 .contentType("application/problem+json")
                 .header("WWW-Authenticate", "Bearer")
                 .header("API-Version", API_VERSIE);
@@ -121,17 +127,24 @@ class FscToegangFilterTest {
 
     @Test
     void bevestigen_zonderToken_geeft401() {
-        given().contentType(ContentType.JSON).body("{\"cursor\": \"x\"}")
-                .when().put(FEED + "/bevestiging")
-                .then().statusCode(401);
+        given().contentType(ContentType.JSON)
+                .body("{\"cursor\": \"x\"}")
+                .when()
+                .put(FEED + "/bevestiging")
+                .then()
+                .statusCode(401);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {" ", "geen-token", "Bearer ", "Bearer geen-token"})
     void aanname_headerZonderBruikbaarToken_geeft401(String header) {
-        given().header(FscToegangFilter.HEADER, header).contentType(ContentType.JSON).body(AANVRAAG)
-                .when().post(DECENTRAAL)
-                .then().statusCode(401);
+        given().header(FscToegangFilter.HEADER, header)
+                .contentType(ContentType.JSON)
+                .body(AANVRAAG)
+                .when()
+                .post(DECENTRAAL)
+                .then()
+                .statusCode(401);
 
         assertEquals(0, LeesHelper.aantalNotificaties());
     }
@@ -140,9 +153,13 @@ class FscToegangFilterTest {
     void aanname_tokenVanEenAndereSleutel_geeft401ZonderDeRedenTeNoemen() {
         String vervalst = sleutel.vervalsing().token(FscManagerStub.claims(OIN_A, Instant.now()));
 
-        given().header(FscToegangFilter.HEADER, vervalst).contentType(ContentType.JSON).body(AANVRAAG)
-                .when().post(DECENTRAAL)
-                .then().statusCode(401)
+        given().header(FscToegangFilter.HEADER, vervalst)
+                .contentType(ContentType.JSON)
+                .body(AANVRAAG)
+                .when()
+                .post(DECENTRAAL)
+                .then()
+                .statusCode(401)
                 .body("detail", not(containsString("handtekening")));
 
         assertEquals(0, LeesHelper.aantalNotificaties());
@@ -152,16 +169,24 @@ class FscToegangFilterTest {
     void aanname_verlopenToken_geeft401() {
         JwtClaims claims = FscManagerStub.claims(OIN_A, Instant.now().minusSeconds(3600));
 
-        given().header(FscToegangFilter.HEADER, sleutel.token(claims)).contentType(ContentType.JSON).body(AANVRAAG)
-                .when().post(DECENTRAAL)
-                .then().statusCode(401);
+        given().header(FscToegangFilter.HEADER, sleutel.token(claims))
+                .contentType(ContentType.JSON)
+                .body(AANVRAAG)
+                .when()
+                .post(DECENTRAAL)
+                .then()
+                .statusCode(401);
     }
 
     @Test
     void aanname_oinDatNietInHetRegisterStaat_geeft403EnSlaatNietsOp() {
-        metToken(OIN_ONBEKEND).contentType(ContentType.JSON).body(AANVRAAG)
-                .when().post(DECENTRAAL)
-                .then().statusCode(403)
+        metToken(OIN_ONBEKEND)
+                .contentType(ContentType.JSON)
+                .body(AANVRAAG)
+                .when()
+                .post(DECENTRAAL)
+                .then()
+                .statusCode(403)
                 .contentType("application/problem+json")
                 .header("API-Version", API_VERSIE);
 
@@ -192,11 +217,16 @@ class FscToegangFilterTest {
     @Test
     void aanname_jwksNietOpTeHalen_geeft503() {
         doThrow(new FscSleutelsOnbereikbaarException("storing", new IOException("geen verbinding")))
-                .when(validator).valideer(anyString());
+                .when(validator)
+                .valideer(anyString());
 
-        metToken(OIN_A).contentType(ContentType.JSON).body(AANVRAAG)
-                .when().post(DECENTRAAL)
-                .then().statusCode(503)
+        metToken(OIN_A)
+                .contentType(ContentType.JSON)
+                .body(AANVRAAG)
+                .when()
+                .post(DECENTRAAL)
+                .then()
+                .statusCode(503)
                 .contentType("application/problem+json")
                 .header("API-Version", API_VERSIE);
 
@@ -206,7 +236,11 @@ class FscToegangFilterTest {
     // De ontvanger van een webhook haalt de sleutels op zonder FSC.
     @Test
     void jwksVanDeWebhook_zonderToken_blijftOpenbaar() {
-        given().when().get("/api/nmc/v1/.well-known/jwks.json").then().statusCode(200).body("keys", hasSize(1));
+        given().when()
+                .get("/api/nmc/v1/.well-known/jwks.json")
+                .then()
+                .statusCode(200)
+                .body("keys", hasSize(1));
     }
 
     // NotifyNL roept de callback aan vanaf internet, met het eigen bearer-token en zonder FSC.
@@ -214,21 +248,32 @@ class FscToegangFilterTest {
     void notifyNLCallback_zonderFscToken_wordtAlleenOpHetEigenTokenGetoetst() {
         String receipt = "{\"id\": \"" + UUID.randomUUID() + "\", \"status\": \"delivered\"}";
 
-        given().contentType(ContentType.JSON).body(receipt)
+        given().contentType(ContentType.JSON)
+                .body(receipt)
                 .header("Authorization", "Bearer test-callback-token-niet-voor-productie")
-                .when().post("/api/nmc/v1/notifynl-callback")
-                .then().statusCode(204);
-        given().contentType(ContentType.JSON).body(receipt)
-                .when().post("/api/nmc/v1/notifynl-callback")
-                .then().statusCode(401)
+                .when()
+                .post("/api/nmc/v1/notifynl-callback")
+                .then()
+                .statusCode(204);
+        given().contentType(ContentType.JSON)
+                .body(receipt)
+                .when()
+                .post("/api/nmc/v1/notifynl-callback")
+                .then()
+                .statusCode(401)
                 .body("detail", equalTo("Geldig bearer token vereist"));
     }
 
     private UUID neemAan(String oin) {
-        String id = metToken(oin).contentType(ContentType.JSON).body(AANVRAAG)
-                .when().post(DECENTRAAL)
-                .then().statusCode(202)
-                .extract().path("notificatieId");
+        String id = metToken(oin)
+                .contentType(ContentType.JSON)
+                .body(AANVRAAG)
+                .when()
+                .post(DECENTRAAL)
+                .then()
+                .statusCode(202)
+                .extract()
+                .path("notificatieId");
 
         return UUID.fromString(id);
     }

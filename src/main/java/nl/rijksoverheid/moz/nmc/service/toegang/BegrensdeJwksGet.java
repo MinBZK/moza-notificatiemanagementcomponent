@@ -1,15 +1,14 @@
 package nl.rijksoverheid.moz.nmc.service.toegang;
 
-import org.jose4j.http.SimpleGet;
-import org.jose4j.http.SimpleResponse;
-import org.jose4j.jwk.JsonWebKeySet;
-import org.jose4j.lang.JoseException;
-
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
+import org.jose4j.http.SimpleGet;
+import org.jose4j.http.SimpleResponse;
+import org.jose4j.jwk.JsonWebKeySet;
+import org.jose4j.lang.JoseException;
 
 /**
  * De ophaler van de JWKS voor {@link FscTokenValidator}, die begrenst hoe vaak de Manager wordt
@@ -51,7 +50,8 @@ final class BegrensdeJwksGet implements SimpleGet {
     public synchronized SimpleResponse get(String url) throws IOException {
         if (eerderGeprobeerd && clock.millis() - eindeLaatstePoging < minimumTussenOphalenMs) {
             if (laatsteAntwoord == null) {
-                throw new IOException("De vorige poging om de JWKS op te halen mislukte; de wachttijd voor een nieuwe poging loopt nog");
+                throw new IOException(
+                        "De vorige poging om de JWKS op te halen mislukte; de wachttijd voor een nieuwe poging loopt nog");
             }
 
             return laatsteAntwoord;
@@ -117,7 +117,9 @@ final class BegrensdeJwksGet implements SimpleGet {
 
         @Override
         public Collection<String> getHeaderNames() {
-            return antwoord.getHeaderNames().stream().filter(naam -> !zegtBewaartijd(naam)).toList();
+            return antwoord.getHeaderNames().stream()
+                    .filter(naam -> !zegtBewaartijd(naam))
+                    .toList();
         }
 
         @Override
