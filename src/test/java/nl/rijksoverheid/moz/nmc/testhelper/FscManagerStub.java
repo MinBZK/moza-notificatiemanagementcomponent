@@ -12,10 +12,13 @@ import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
 import java.security.spec.ECGenParameterSpec;
 import java.security.spec.PKCS8EncodedKeySpec;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jose4j.jwk.JsonWebKey;
 import org.jose4j.jwk.JsonWebKeySet;
@@ -43,6 +46,8 @@ public final class FscManagerStub implements AutoCloseable {
     private volatile boolean storing;
     private volatile String cacheControl;
     private volatile String expires;
+    private volatile CountDownLatch vastgehouden;
+    private volatile CountDownLatch binnengekomen = new CountDownLatch(0);
 
     public FscManagerStub() {
         try {
@@ -53,6 +58,7 @@ public final class FscManagerStub implements AutoCloseable {
 
         server.createContext("/.well-known/jwks.json", exchange -> {
             aanroepen.incrementAndGet();
+            wachtAlsVastgehouden();
             byte[] body = jwks.getBytes(StandardCharsets.UTF_8);
 
             if (storing) {
@@ -107,6 +113,43 @@ public final class FscManagerStub implements AutoCloseable {
         this.storing = storing;
     }
 
+    /** Houdt elke ophaling vanaf nu onbeantwoord vast, tot {@link #laatLos()}. */
+    public void houdVast() {
+        this.binnengekomen = new CountDownLatch(1);
+        this.vastgehouden = new CountDownLatch(1);
+    }
+
+    /** Wacht tot een vastgehouden ophaling bij de Manager is binnengekomen. */
+    public boolean wachtOpVastgehoudenOphaling(Duration hoogstens) throws InterruptedException {
+        return binnengekomen.await(hoogstens.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    /** Beantwoordt de vastgehouden ophalingen en houdt er geen meer vast. */
+    public void laatLos() {
+        CountDownLatch slot = vastgehouden;
+        vastgehouden = null;
+
+        if (slot != null) {
+            slot.countDown();
+        }
+    }
+
+    private void wachtAlsVastgehouden() {
+        CountDownLatch slot = vastgehouden;
+
+        if (slot == null) {
+            return;
+        }
+
+        binnengekomen.countDown();
+
+        try {
+            slot.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     /** Hoe vaak de JWKS is opgehaald. */
     public int aanroepen() {
         return aanroepen.get();
@@ -114,6 +157,7 @@ public final class FscManagerStub implements AutoCloseable {
 
     @Override
     public void close() {
+        laatLos();
         server.stop(0);
     }
 

@@ -3,6 +3,7 @@ package nl.rijksoverheid.moz.nmc.service.toegang;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -399,6 +400,29 @@ class FscTokenValidatorTest {
 
         assertEquals(OIN, korteBewaartijd.valideer(token));
         assertTrue(manager.aanroepen() > 1, "de bewaartijd is verstreken en er is opnieuw opgehaald");
+    }
+
+    // Een ophaling die bij een trage Manager blijft hangen, mag aanroepen met een token dat op de
+    // bewaarde sleutels te controleren is niet laten wachten. jose4j rekent de bewaartijd op de
+    // systeemklok, vandaar het wachten.
+    @Test
+    void valideer_ophalingLooptNog_gebruiktDeBewaardeSleutelsZonderTeWachten() throws Exception {
+        FscTokenValidator korteBewaartijd = validator(KLOK, 0, Duration.ofSeconds(1));
+        String token = sleutel.token(claims());
+        korteBewaartijd.valideer(token);
+        Thread.sleep(1500);
+        manager.houdVast();
+        Thread ophaler = new Thread(() -> korteBewaartijd.valideer(token));
+        ophaler.start();
+
+        try {
+            assertTrue(manager.wachtOpVastgehoudenOphaling(Duration.ofSeconds(5)), "de ophaling loopt");
+
+            assertEquals(OIN, assertTimeoutPreemptively(Duration.ofSeconds(1), () -> korteBewaartijd.valideer(token)));
+        } finally {
+            manager.laatLos();
+            ophaler.join();
+        }
     }
 
     // Een sleutel die de Manager intrekt, blijft anders geldig zo lang als de Manager of een proxy

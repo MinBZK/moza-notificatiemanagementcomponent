@@ -195,7 +195,9 @@ niet: een sleutel die de Manager intrekt, zou anders zo lang geldig blijven als 
 proxy ervoor opgeeft. Tussen het einde
 van een ophaling en de volgende zit ten minste tien seconden (per pod), ook als de ophaling
 mislukte (`BegrensdeJwksGet`): zonder bewaarde sleutels krijgt een aanroep in die tijd direct
-503. Een aanroep die de sleutels nodig heeft terwijl een ophaling loopt, wacht daarop;
+503. Een aanroep met een token dat op de bewaarde sleutels te controleren is, wacht niet op een
+lopende ophaling. Een aanroep die de ophaling nodig heeft (er zijn geen sleutels bewaard, of het
+token draagt een onbekende sleutel), wacht er wel op;
 `nmc.fsc.jwks-timeout` begrenst het verbinden en elke leesactie, niet de duur van de hele
 ophaling, en een mislukte poging wordt één keer herhaald: een ophaling die mislukt kan dus ruim
 twee keer de time-out voor het verbinden plus die voor het lezen duren. Bewaarde sleutels

@@ -29,7 +29,8 @@ final class BegrensdeJwksGet implements SimpleGet {
     // Leeg na een mislukte poging.
     private SimpleResponse laatsteAntwoord;
     // Het einde van de eerste mislukte poging sinds de laatste geslaagde; leeg zolang het ophalen lukt.
-    private Long storingSinds;
+    // Volatile, zodat een aanroep hem leest zonder op een lopende ophaling te wachten.
+    private volatile Long storingSinds;
 
     /**
      * @param get                    de ophaler die de Manager echt aanroept
@@ -83,8 +84,10 @@ final class BegrensdeJwksGet implements SimpleGet {
      * @return of het ophalen al langer dan deze duur mislukt, gerekend vanaf de eerste mislukte poging
      *         sinds de laatste geslaagde
      */
-    synchronized boolean storingLangerDan(Duration duur) {
-        return storingSinds != null && clock.millis() - storingSinds > duur.toMillis();
+    boolean storingLangerDan(Duration duur) {
+        Long sinds = storingSinds;
+
+        return sinds != null && clock.millis() - sinds > duur.toMillis();
     }
 
     // Een foutpagina met status 200 is een storing of een verkeerd adres, geen afgekeurd token.
