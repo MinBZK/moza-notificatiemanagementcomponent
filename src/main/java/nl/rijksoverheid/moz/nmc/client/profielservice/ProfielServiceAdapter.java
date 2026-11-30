@@ -23,7 +23,8 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
  * andere status, ook een 400, en een verbindingsfout worden een {@link ProfielServiceException}: een
  * 400 ligt aan het verzoek van het NMC, en een gewijzigd contract zou anders elke centrale notificatie
  * op een eindstatus zetten. Daarom weigert de intake al een {@code dienstverlener} of {@code dienst}
- * zonder leesbaar teken of met een regeleinde, die de Profielservice met een 400 afwijst.
+ * die alleen uit witruimte bestaat of een regeleinde bevat, want die wijst de Profielservice met een
+ * 400 af.
  */
 @ApplicationScoped
 public class ProfielServiceAdapter {
