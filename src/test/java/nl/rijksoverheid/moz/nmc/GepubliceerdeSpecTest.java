@@ -116,11 +116,6 @@ class GepubliceerdeSpecTest {
                 String naam = operatie.getKey() + " " + pad.getKey();
                 Object security = operatie.getValue().get("security");
 
-                if (pad.getKey().equals("/api/nmc/v1/.well-known/jwks.json")) {
-                    assertNull(security, naam + " is openbaar");
-                    continue;
-                }
-
                 assertEquals(List.of(Map.of("fscToegangstoken", List.of())), security, naam);
                 Map<?, ?> antwoorden = (Map<?, ?>) operatie.getValue().get("responses");
                 assertTrue(
@@ -130,7 +125,7 @@ class GepubliceerdeSpecTest {
             }
         }
 
-        assertEquals(7, operaties, "elke operatie van het notificatie- en het contactherstelcontract");
+        assertEquals(8, operaties, "elke operatie van het notificatie- en het contactherstelcontract");
         assertEquals("Fsc-Authorization", spec.getString("components.securitySchemes.fscToegangstoken.name"));
     }
 

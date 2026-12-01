@@ -37,7 +37,7 @@ class SleutelsControllerUnitTest {
         assertEquals(
                 List.of("sleutel-1", "sleutel-2"),
                 sleutels.stream().map(JsonWebKey::getKid).toList());
-        assertEquals("public, max-age=600", antwoord.getHeaderString(HttpHeaders.CACHE_CONTROL));
+        assertEquals("private, max-age=600", antwoord.getHeaderString(HttpHeaders.CACHE_CONTROL));
     }
 
     private static KeyPair rsa() throws Exception {
