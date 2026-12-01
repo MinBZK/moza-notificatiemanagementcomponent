@@ -409,7 +409,9 @@ hoogste een dag. Een ongeldige URL (`WebhookUrlValidator`) pauzeert direct, zond
 met een ERROR. Een `2xx` is geen bevestiging; die blijft de feedcursor. Zonder `webhook_url`
 rondt de taak af en gaat de leverpositie weg.
 
-**De JWKS en een sleutelwissel.** Het antwoord van de JWKS draagt
+**De JWKS en een sleutelwissel.** De JWKS staat uit beveiligingsoverweging achter FSC, net als
+de andere endpoints voor dienstverleners: zo is alleen de NotifyNL-callback publiek bereikbaar.
+Een ontvanger haalt de sleutels dus op over zijn outway. Het antwoord van de JWKS draagt
 `Cache-Control: private, max-age=` met `nmc.webhook.jwt.jwks-max-age`, zodat een ontvanger weet
 hoe lang hij het mag bewaren. Naast de eigen sleutel publiceert de JWKS de publieke sleutel uit
 `nmc.webhook.jwt.extra-public-key` met de id uit `nmc.webhook.jwt.extra-key-id`; het NMC
