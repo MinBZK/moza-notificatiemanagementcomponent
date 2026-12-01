@@ -136,6 +136,45 @@ class GepubliceerdeSpecTest {
 
     private static final List<String> HTTP_METHODES = List.of("get", "post", "put", "patch", "delete");
 
+    // quarkus-http-problem vult een foutantwoord zonder content aan met een verwijzing naar een schema; Swagger UI
+    // toont een resolverfout als dat schema niet in het document staat.
+    @Test
+    void elkeSchemaverwijzing_inGepubliceerdeSpec_bestaat() {
+        String document = spec.prettify();
+        Map<String, Object> schemas = spec.getMap("components.schemas");
+        List<String> verwijzingen = java.util.regex.Pattern.compile("\"#/components/schemas/([^\"]+)\"")
+                .matcher(document)
+                .results()
+                .map(m -> m.group(1))
+                .distinct()
+                .toList();
+
+        assertFalse(verwijzingen.isEmpty(), "geen enkele schemaverwijzing gevonden; de test kijkt verkeerd");
+        List<String> ontbrekend =
+                verwijzingen.stream().filter(s -> !schemas.containsKey(s)).toList();
+        assertEquals(List.of(), ontbrekend, "verwijzingen naar schema's die niet in /q/openapi staan");
+    }
+
+    // De server weigert een te grote body voordat de applicatie hem ziet, met een lege body.
+    @Test
+    void teGroteAanvraag_inGepubliceerdeSpec_heeftGeenBody() {
+        for (String pad : List.of("/api/nmc/v1/centraal/notificaties", "/api/nmc/v1/decentraal/notificaties")) {
+            String antwoord = "paths.'" + pad + "'.post.responses.'413'";
+            assertNotNull(spec.get(antwoord), pad + " beschrijft geen 413");
+            Map<String, Object> content = spec.getMap(antwoord + ".content");
+            assertTrue(content == null || content.isEmpty(), pad + " beschrijft een body bij 413: " + content);
+        }
+    }
+
+    // Een foutantwoord met eigen content houdt het schema uit het contract.
+    @Test
+    void foutantwoordMetContent_inGepubliceerdeSpec_verwijstNaarProblem() {
+        assertEquals(
+                "#/components/schemas/Problem",
+                spec.getString("paths.'/api/nmc/v1/centraal/notificaties'.post.responses.'400'.content."
+                        + "'application/problem+json'.schema.$ref"));
+    }
+
     private List<String> gepubliceerdeEnum(String schema) {
         List<Object> ruw = spec.getList("components.schemas." + schema + ".enum");
         assertNotNull(ruw, "het schema " + schema + " of zijn enum ontbreekt in /q/openapi");

@@ -11,11 +11,11 @@
 #
 # De applicatieconfiguratie (DB-url/credentials, notify.api-key, hash.pepper,
 # QUARKUS_FLYWAY_MIGRATE_AT_START=true, ...) komt NIET uit deze workflow maar uit
-# de ZAD-deploymentconfig. Die config staat éénmalig per deployment in Operations
-# Manager: op 'stable' voor de main-deploy, op 'feature' als base waarvan PR-deploys
-# via `clone-from` erven. Zie docs/zad-deploy.md.
+# de ZAD-deploymentconfig. Die config staat in Operations Manager op de
+# 'stable'-deployment; de main-deploy gebruikt hem direct, PR-deploys erven hem via
+# `clone-from`. Zie docs/zad-deploy.md.
 #
-# TODO(#10): Deze env-vars worden nu handmatig op de 'feature'- en 'stable'-deployment
+# TODO(#10): Deze env-vars worden nu handmatig op de 'stable'-deployment
 # gezet. ZAD heeft een Operations Manager API — dit zou via een script geautomatiseerd
 # kunnen worden (idempotent env-vars zetten i.p.v. handmatige eenmalige setup).
 
@@ -123,9 +123,9 @@ jobs:
           # Deploy op digest (niet de mutable pr-N tag) zodat ZAD altijd de net
           # gebouwde image pullt i.p.v. een gecachete oude versie van dezelfde tag.
           image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ needs.build.outputs.digest }}
-          # Erf DB + secrets + env van de 'feature'-deployment (component nmcapi
+          # Erf DB + secrets + env van de 'stable'-deployment (component nmcapi
           # heeft daar DB-url/creds, notify-keys, hash.pepper, flyway-flag gezet).
-          clone-from: feature
+          clone-from: stable
           comment-on-pr: 'true'
           # Wacht tot de app daadwerkelijk up is; readiness bevat de datasource-check.
           wait-for-ready: 'true'
@@ -153,7 +153,7 @@ jobs:
   # Push/merge naar main → de persistente 'stable'-deployment in het dev-project (nd-j7s).
   # Config (DB-url/creds, notify.api-key, hash.pepper, flyway-flag, ...) staat éénmalig op de
   # 'stable'-deployment in Operations Manager — deze workflow draagt geen env, dus géén
-  # clone-from (in tegenstelling tot de PR-preview, die van 'feature' erft).
+  # clone-from (in tegenstelling tot de PR-preview, die van 'stable' erft).
   deploy-stable-dev:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build

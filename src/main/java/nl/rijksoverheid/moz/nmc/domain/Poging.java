@@ -196,9 +196,9 @@ public class Poging {
     }
 
     /**
-     * Legt de uitkomst uit een receipt zonder eigen tijdstip vast, met het moment van ontvangst als
+     * Legt de uitkomst uit een receipt zonder eigen tijdstip vast, met het moment van verwerken als
      * tijdstip. Zonder tijdstip van NotifyNL is de volgorde niet te bepalen, dus zo'n receipt gaat
-     * nooit vóór een al vastgelegde uitkomst. Het moment van ontvangst telt daarna wel als tijdstip
+     * nooit vóór een al vastgelegde uitkomst. Het moment van verwerken telt daarna wel als tijdstip
      * voor latere receipts, al staat het op de eigen klok.
      *
      * @return false als er al een uitkomst was

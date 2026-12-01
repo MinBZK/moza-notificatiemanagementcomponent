@@ -85,7 +85,9 @@ paths:
         '403':
           $ref: '#/components/responses/GeenToegang'
         '413':
-          description: De aanvraag is groter dan 1 MB
+          description: De aanvraag is groter dan 1 MB; het antwoord heeft geen body.
+          # Leeg, omdat quarkus-http-problem anders een problem+json-body toevoegt die dit antwoord niet heeft.
+          content: {}
         '429':
           description: >-
             Het quotum van de Dienstverlener voor vandaag is bereikt
@@ -149,7 +151,9 @@ paths:
         '403':
           $ref: '#/components/responses/GeenToegang'
         '413':
-          description: De aanvraag is groter dan 1 MB
+          description: De aanvraag is groter dan 1 MB; het antwoord heeft geen body.
+          # Leeg, omdat quarkus-http-problem anders een problem+json-body toevoegt die dit antwoord niet heeft.
+          content: {}
         '429':
           description: >-
             Het quotum van de Dienstverlener voor vandaag is bereikt

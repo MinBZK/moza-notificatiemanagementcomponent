@@ -7,7 +7,7 @@ ephemeral ZAD-omgeving (`pr-<nummer>`). Bij sluiten van de PR ruimt
 > **Scope:** ZAD is de **PR-preview**- en ontwikkelomgeving: PR-previews en `stable` in
 > `nd-j7s`, en `stable` en `pentest` in het tst-project `nt-8bl`. Echte releases draaien
 > op een ander cluster. De env-vars uit dit document (datasource, notify, pepper)
-> zijn nodig op elke deployomgeving; op ZAD staan ze op de `feature`-deployment,
+> zijn nodig op elke deployomgeving; op ZAD staan ze op de `stable`-deployment,
 > op het release-cluster op de eigen deploymentconfig.
 
 Issue: [#749](https://github.com/MinBZK/MijnOverheidZakelijk/issues/749).
@@ -19,7 +19,7 @@ De `RijksICTGilde/zad-actions/deploy` action zet alleen **welk container-image**
 optioneel **`clone-from`** (config erven van een bestaande deployment). De action
 zet **geen** app-config (DB-url, wachtwoorden, `hash.pepper`, notify-keys). Die
 config leeft in de deployment zelf, ingesteld in de ZAD **Operations Manager**.
-Een PR-deploy erft die via `clone-from feature`.
+Een PR-deploy erft die via `clone-from stable`.
 
 → Gevolg: er moet **eenmalig** een base-deployment met de juiste env bestaan,
 anders start de app zonder DB en gaat de deploy rood (`/q/health/ready` faalt).
@@ -38,8 +38,8 @@ anders start de app zonder DB en gaat de deploy rood (`/q/health/ready` faalt).
 ### 2. Applicatieconfiguratie in ZAD (managed DB + secrets)
 
 De `zad-actions/deploy` action zet **geen** env-vars of DB-config; de app krijgt
-die uit de ZAD-deploymentconfig. Dit is geregeld via de **`feature`-deployment**
-(component `nmcapi`), waar `clone-from: feature` in `deploy.yml` naar verwijst.
+die uit de ZAD-deploymentconfig. Dit is geregeld via de **`stable`-deployment**
+(component `nmcapi`), waar `clone-from: stable` in `deploy.yml` naar verwijst.
 PR-deploys erven die env.
 
 Benodigde env-vars op die deployment:
@@ -154,7 +154,7 @@ krijgen. Elke PR liet er dus een achter. De preview-URL staat in de PR-comment
 ## Gotchas (al opgelost in de workflow)
 
 - **JDBC-URL** moet volledig zijn: `jdbc:postgresql://host:5432/<db>` (env op
-  `feature/nmcapi`), niet enkel host of `jdbc://...`.
+  `stable/nmcapi`), niet enkel host of `jdbc://...`.
 - **Image-digest i.p.v. mutable `pr-N` tag**: ZAD/k8s pullt een gelijke tag niet
   opnieuw, waardoor image-wijzigingen niet live kwamen. Deploy gaat nu op digest.
 - **Swagger UI** alleen in preview-image via de Maven-flag
