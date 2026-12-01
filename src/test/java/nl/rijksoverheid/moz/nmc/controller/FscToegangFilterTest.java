@@ -48,6 +48,7 @@ class FscToegangFilterTest {
 
     private static final String DECENTRAAL = "/api/nmc/v1/decentraal/notificaties";
     private static final String FEED = "/api/nmc/v1/notificaties/events";
+    private static final String JWKS = "/api/nmc/v1/.well-known/jwks.json";
     private static final String CONTACTHERSTEL = "/api/nmc/v1/contactherstellen/" + UUID.randomUUID();
 
     private static final UUID DV_A = UUID.fromString("00000000-0000-4000-8000-00000000000a");
@@ -127,7 +128,7 @@ class FscToegangFilterTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {FEED, "/api/nmc/v1/contactherstellen/3f0e7a52-6f0b-4d0e-9d8c-1c2b3a4d5e6f"})
+    @ValueSource(strings = {FEED, JWKS, "/api/nmc/v1/contactherstellen/3f0e7a52-6f0b-4d0e-9d8c-1c2b3a4d5e6f"})
     void lezen_zonderToken_geeft401(String pad) {
         given().when().get(pad).then().statusCode(401);
     }
@@ -320,14 +321,14 @@ class FscToegangFilterTest {
         assertEquals(0, LeesHelper.aantalNotificaties());
     }
 
-    // De ontvanger van een webhook haalt de sleutels op zonder FSC.
     @Test
-    void jwksVanDeWebhook_zonderToken_blijftOpenbaar() {
-        given().when()
-                .get("/api/nmc/v1/.well-known/jwks.json")
-                .then()
-                .statusCode(200)
-                .body("keys", hasSize(1));
+    void jwksVanDeWebhook_metToken_geeftDeSleutels() {
+        metToken(OIN_A).when().get(JWKS).then().statusCode(200).body("keys", hasSize(1));
+    }
+
+    @Test
+    void jwksVanDeWebhook_oinDatNietInHetRegisterStaat_geeft403() {
+        metToken(OIN_ONBEKEND).when().get(JWKS).then().statusCode(403);
     }
 
     // NotifyNL roept de callback aan vanaf internet, met het eigen bearer-token en zonder FSC.
