@@ -379,7 +379,7 @@ versie 1 kan herwrappen.
 
 ZAD (project `nd-j7s`, component `nmcapi`) is de **PR-preview- en
 ontwikkelomgeving**. Elke PR krijgt een `pr-<nummer>`-deployment die zijn
-configuratie via `clone-from` erft van de `feature`-deployment; push naar `main`
+configuratie via `clone-from` erft van de `stable`-deployment; push naar `main`
 gaat naar de persistente `stable`-deployment. Dezelfde push deployt ook `stable` in
 het tst-project `nt-8bl` (NMC - tst); de `pentest`-deployment daar wordt nooit
 automatisch bijgewerkt, alleen met de hand via `deploy-pentest.yml`. Echte
