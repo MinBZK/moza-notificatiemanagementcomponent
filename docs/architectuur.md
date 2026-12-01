@@ -168,15 +168,15 @@ die grens geldt voor elk endpoint.
 
 **De dienstverlener komt uit het FSC-toegangstoken.** Een dienstverlener roept het NMC aan
 over FSC; de inway geeft het toegangstoken door in de header `Fsc-Authorization`.
-`FscToegangFilter` eist dat token op elke controller zonder `@BuitenFsc` (de
-NotifyNL-callback en de JWKS van de webhook hebben die annotatie). `FscTokenValidator` toetst
+`FscToegangFilter` eist dat token op elke controller zonder `@BuitenFsc` (alleen de
+NotifyNL-callback heeft die annotatie). `FscTokenValidator` toetst
 de handtekening aan de JWKS van de Manager (`nmc.fsc.jwks-url`), `exp` en `nbf`, en of `iss`,
 `aud`, `gid` en `svc` de geconfigureerde uitgever, inway, groep en dienst zijn; een token voor
 een gedelegeerde verbinding (`act`) wordt geweigerd. De binding aan het certificaat (`cnf`) kan
 alleen de inway toetsen. Wie een geldig token heeft en het NMC buiten de inway om bereikt, wordt
 dus tot `exp` op het token alleen beoordeeld. Deze endpoints moeten daarom op netwerkniveau
-alleen vanaf de inway bereikbaar zijn; alleen de NotifyNL-callback en de JWKS van de webhook
-horen publiek te zijn. Het NMC regelt en controleert dat niet zelf: het is een eis aan de
+alleen vanaf de inway bereikbaar zijn; alleen de NotifyNL-callback hoort publiek te zijn. Het
+NMC regelt en controleert dat niet zelf: het is een eis aan de
 omgeving (`docs/zad-deploy.md`). Het OIN in `sub` wijst de rij in `dienstverlener` aan;
 `DvProvider` levert de `dv_id` daarvan, die op elke notificatie en elk event staat. De feed, het
 quotum en de herkenning van een herhaalde aanvraag werken daarmee per dienstverlener.
@@ -316,8 +316,10 @@ push per overgang.
   bevestiging; die blijft de feedcursor. Een mislukte levering wacht steeds langer en pauzeert
   de webhook uiteindelijk.
 
-**De JWKS en een sleutelwissel.** Het antwoord van de JWKS draagt
-`Cache-Control: public, max-age=` met `nmc.webhook.jwt.jwks-max-age`, zodat een ontvanger weet
+**De JWKS en een sleutelwissel.** De JWKS staat uit beveiligingsoverweging achter FSC, net als
+de andere endpoints voor dienstverleners: zo is alleen de NotifyNL-callback publiek bereikbaar.
+Een ontvanger haalt de sleutels dus op over zijn outway. Het antwoord van de JWKS draagt
+`Cache-Control: private, max-age=` met `nmc.webhook.jwt.jwks-max-age`, zodat een ontvanger weet
 hoe lang hij het mag bewaren. Naast de eigen sleutel publiceert de JWKS de publieke sleutel uit
 `nmc.webhook.jwt.extra-public-key` met de id uit `nmc.webhook.jwt.extra-key-id`; het NMC
 ondertekent daar niet mee. Een wissel gaat daarmee in drie uitrollen:

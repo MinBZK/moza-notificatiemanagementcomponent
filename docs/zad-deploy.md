@@ -75,8 +75,8 @@ Benodigde env-vars op die deployment:
 > **Eis aan de omgeving, nog niet ingericht of gecontroleerd:** met `NMC_FSC_INGESCHAKELD=true`
 > moeten de endpoints voor dienstverleners op netwerkniveau alleen vanaf de inway bereikbaar zijn.
 > De NMC toetst het token, maar niet of de aanroeper het certificaat heeft waaraan het token
-> gebonden is; dat doet alleen de inway. Publiek blijven alleen
-> `/api/nmc/v1/notifynl-callback` en `/api/nmc/v1/.well-known/jwks.json`.
+> gebonden is; dat doet alleen de inway. Publiek blijft alleen
+> `/api/nmc/v1/notifynl-callback`.
 
 > De drie `QUARKUS_DATASOURCE_*` zijn geen env-vars maar **aliassen** op component `nmcapi`
 > (`zadctl alias list nmcapi`). Ze vertalen de variabelen die de `postgresql-database`-service

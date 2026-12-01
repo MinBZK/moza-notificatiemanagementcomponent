@@ -374,6 +374,8 @@ paths:
         `kid`.
       tags:
         - Sleutels
+      security:
+        - fscToegangstoken: []
       responses:
         '200':
           description: De publieke sleutels
@@ -385,12 +387,18 @@ paths:
             Cache-Control:
               schema:
                 type: string
-                example: public, max-age=3600
+                example: private, max-age=3600
               description: Hoe lang het antwoord bewaard mag worden
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/JsonWebKeySet'
+        '401':
+          $ref: '#/components/responses/NietGeautoriseerd'
+        '403':
+          $ref: '#/components/responses/GeenToegang'
+        '503':
+          $ref: '#/components/responses/TokenNietTeControleren'
 
 components:
   securitySchemes:
