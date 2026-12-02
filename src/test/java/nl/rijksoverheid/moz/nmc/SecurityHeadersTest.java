@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Controleert de security headers uit de API Design Rules (transport security) op elk soort antwoord, ook op
- * foutantwoorden die Vert.x of RESTEasy zelf maakt. HSTS staat er niet bij: dat zet het platform, waar TLS eindigt.
+ * foutantwoorden die Vert.x of RESTEasy zelf maakt.
  */
 @QuarkusTest
 class SecurityHeadersTest {
@@ -82,6 +82,7 @@ class SecurityHeadersTest {
         Headers headers = antwoord.getHeaders();
 
         assertEquals(status, antwoord.getStatusCode());
+        assertEquals(List.of("max-age=31536000; includeSubDomains"), headers.getValues("Strict-Transport-Security"));
         assertEquals(List.of("nosniff"), headers.getValues("X-Content-Type-Options"));
         assertEquals(List.of("DENY"), headers.getValues("X-Frame-Options"));
         assertEquals(List.of("frame-ancestors 'none'"), headers.getValues("Content-Security-Policy"));

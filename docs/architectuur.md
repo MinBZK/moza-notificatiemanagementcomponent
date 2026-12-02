@@ -143,11 +143,12 @@ ook alleen een identificatie doorgeven en de NMC de regie laten.
   dienstverlener.
 
 **Security headers.** Elk antwoord, ook een foutantwoord van Vert.x zelf, draagt de headers uit
-de API Design Rules (transport security): `X-Content-Type-Options`, `X-Frame-Options` en
-`Content-Security-Policy: frame-ancestors 'none'` via `quarkus.http.header`, en
-`Cache-Control: no-store` via `CacheControlFilter`, alleen als het antwoord geen eigen
-`Cache-Control` heeft. Zo houdt de JWKS zijn `max-age`. HSTS staat niet in de applicatie: op ZAD
-zet het platform die, waar TLS eindigt.
+de API Design Rules (transport security): `Strict-Transport-Security`, `X-Content-Type-Options`,
+`X-Frame-Options` en `Content-Security-Policy: frame-ancestors 'none'` via `quarkus.http.header`,
+en `Cache-Control: no-store` via `CacheControlFilter`, alleen als het antwoord geen eigen
+`Cache-Control` heeft. Zo houdt de JWKS zijn `max-age`. HSTS staat in de applicatie omdat via FSC
+de outway en de inway TLS afhandelen en hem niet zetten; op de directe route van ZAD zet het
+platform een eigen HSTS-header.
 
 ### Aanname
 
