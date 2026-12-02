@@ -64,10 +64,19 @@ abstract class MigratieTestBasis {
      *                   bereikpartitie van het eventlog boven de lopende transactie-id doorloopt
      */
     static void migreerTot(String jdbcUrl, String versie, int eventMarge) {
+        migreer(jdbcUrl, versie, Map.of(
+                "event_marge", String.valueOf(eventMarge),
+                "pentest", "false",
+                "pentest_webhook_1", "geen",
+                "pentest_webhook_2", "geen"));
+    }
+
+    /** Migreert tot en met {@code versie}, met precies deze Flyway-placeholders. */
+    static void migreer(String jdbcUrl, String versie, Map<String, String> placeholders) {
         Flyway.configure()
                 .dataSource(jdbcUrl, GEBRUIKER, WACHTWOORD)
                 .locations("classpath:db/migration")
-                .placeholders(Map.of("event_marge", String.valueOf(eventMarge)))
+                .placeholders(placeholders)
                 .target(versie)
                 .load()
                 .migrate();
