@@ -21,6 +21,7 @@ public class Dienstverlener {
     @Column(nullable = false, length = 20)
     private String oin;
 
+    // Ook de naam waaronder de Profielservice een voorkeur aan deze dienstverlener koppelt.
     @Column(nullable = false, length = 200)
     private String naam;
 

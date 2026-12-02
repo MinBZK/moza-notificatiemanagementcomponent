@@ -100,6 +100,22 @@ class FscToegangFilterTest {
         assertEquals(DV_B, LeesHelper.notificatie(vanB).getDvId());
     }
 
+    // De naam waarmee de Profielservice de voorkeur kiest, komt uit de rij van het OIN. Een aanvraag die het
+    // vervallen veld dienstverlener nog meestuurt, wordt aangenomen, maar het veld telt niet mee.
+    @Test
+    void centraleAanname_neemtDeNaamUitHetRegisterVanHetOin_nietUitDeAanvraag() {
+        String aanvraag = """
+                {"identificatieType": "KVK", "identificatieNummer": "12345678",
+                 "dienst": "Parkeervergunning", "berichtType": "Demo template"}""";
+        String metVervallenVeld = aanvraag.replace("{", "{\"dienstverlener\": \"Dienstverlener A\", ");
+
+        UUID vanA = neemAanCentraal(OIN_A, aanvraag);
+        UUID vanB = neemAanCentraal(OIN_B, metVervallenVeld);
+
+        assertEquals("Dienstverlener A", LeesHelper.notificatie(vanA).getDienstverlenerNaam());
+        assertEquals("Dienstverlener B", LeesHelper.notificatie(vanB).getDienstverlenerNaam());
+    }
+
     @Test
     void aanname_tokenMetBearerVooraf_wordtAangenomen() {
         given().header(FscToegangFilter.HEADER, "Bearer " + token(OIN_A))
@@ -358,6 +374,20 @@ class FscToegangFilterTest {
                 .body(AANVRAAG)
                 .when()
                 .post(DECENTRAAL)
+                .then()
+                .statusCode(202)
+                .extract()
+                .path("notificatieId");
+
+        return UUID.fromString(id);
+    }
+
+    private UUID neemAanCentraal(String oin, String aanvraag) {
+        String id = metToken(oin)
+                .contentType(ContentType.JSON)
+                .body(aanvraag)
+                .when()
+                .post("/api/nmc/v1/centraal/notificaties")
                 .then()
                 .statusCode(202)
                 .extract()

@@ -80,7 +80,6 @@ public class EndpointFuzzTest {
         ObjectNode body = objectMapper.createObjectNode();
         body.put("identificatieType", data.pickValue(new String[] {"BSN", "KVK", "RSIN", "INVALID"}));
         body.put("identificatieNummer", data.consumeString(20));
-        body.put("dienstverlener", data.consumeString(50));
         body.put("dienst", data.consumeString(50));
         body.put("berichtType", data.pickValue(new String[] {"Stuurgroep Agenda", "Demo template", "onbekend"}));
 
