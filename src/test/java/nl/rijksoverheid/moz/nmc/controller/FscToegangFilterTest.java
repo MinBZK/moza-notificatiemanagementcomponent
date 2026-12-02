@@ -337,6 +337,24 @@ class FscToegangFilterTest {
         assertEquals(0, LeesHelper.aantalNotificaties());
     }
 
+    // Na de storingstolerantie weigert de validator zonder zelf op te halen; er is dan geen oorzaak.
+    @Test
+    void aanname_storingLangerDanDeStoringstolerantie_geeft503() {
+        doThrow(new FscSleutelsOnbereikbaarException("storing")).when(validator).valideer(anyString());
+
+        metToken(OIN_A)
+                .contentType(ContentType.JSON)
+                .body(AANVRAAG)
+                .when()
+                .post(DECENTRAAL)
+                .then()
+                .statusCode(503)
+                .contentType("application/problem+json")
+                .header("API-Version", API_VERSIE);
+
+        assertEquals(0, LeesHelper.aantalNotificaties());
+    }
+
     @Test
     void jwksVanDeWebhook_metToken_geeftDeSleutels() {
         metToken(OIN_A).when().get(JWKS).then().statusCode(200).body("keys", hasSize(1));

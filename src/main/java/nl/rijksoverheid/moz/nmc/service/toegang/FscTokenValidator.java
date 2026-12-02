@@ -15,8 +15,8 @@ import org.jose4j.jwa.AlgorithmConstraints.ConstraintType;
 import org.jose4j.jwk.HttpsJwks;
 import org.jose4j.jws.AlgorithmIdentifiers;
 import org.jose4j.jwt.JwtClaims;
-import org.jose4j.jwt.MalformedClaimException;
 import org.jose4j.jwt.NumericDate;
+import org.jose4j.jwt.ReservedClaimNames;
 import org.jose4j.jwt.consumer.ErrorCodes;
 import org.jose4j.jwt.consumer.InvalidJwtException;
 import org.jose4j.jwt.consumer.JwtConsumerBuilder;
@@ -143,11 +143,8 @@ public class FscTokenValidator {
             throw new OngeldigFscTokenException("het token is uitgegeven voor een gedelegeerde verbinding (act)");
         }
 
-        try {
-            return claims.getSubject();
-        } catch (MalformedClaimException e) {
-            throw new OngeldigFscTokenException("sub is geen tekst");
-        }
+        // De controle hierboven weigert een sub die geen tekst is.
+        return claims.getClaimValueAsString(ReservedClaimNames.SUBJECT);
     }
 
     // jose4j verlengt de bewaarde sleutels bij elke mislukte ophaling opnieuw; de grens op de duur van
@@ -208,7 +205,7 @@ public class FscTokenValidator {
                 .distinct()
                 .collect(Collectors.joining(", "));
 
-        return new OngeldigFscTokenException(reden.isEmpty() ? "het token is niet te ontleden" : reden);
+        return new OngeldigFscTokenException(reden);
     }
 
     private static String omschrijving(int foutcode) {
@@ -218,12 +215,12 @@ public class FscTokenValidator {
             case ErrorCodes.EXPIRATION_MISSING -> "exp ontbreekt";
             case ErrorCodes.NOT_BEFORE_MISSING -> "nbf ontbreekt";
             case ErrorCodes.SUBJECT_MISSING -> "sub ontbreekt";
+            case ErrorCodes.MALFORMED_CLAIM -> "een claim heeft niet de verwachte vorm";
             case ErrorCodes.ISSUER_MISSING -> "iss ontbreekt";
             case ErrorCodes.ISSUER_INVALID -> "iss is niet de verwachte uitgever";
             case ErrorCodes.AUDIENCE_MISSING -> "aud ontbreekt";
             case ErrorCodes.AUDIENCE_INVALID -> "aud is niet het adres van de eigen inway";
             case ErrorCodes.SIGNATURE_INVALID -> "de handtekening klopt niet";
-            case ErrorCodes.SIGNATURE_MISSING -> "niet ondertekend";
             default -> "het token is niet te ontleden of niet toegestaan (jose4j-foutcode " + foutcode + ")";
         };
     }

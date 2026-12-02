@@ -172,6 +172,17 @@ class FscTokenValidatorTest {
     }
 
     @Test
+    void valideer_subIsGeenTekst_wordtGeweigerd() {
+        JwtClaims claims = claims();
+        claims.setClaim("sub", 1823288444000L);
+
+        OngeldigFscTokenException fout =
+                assertThrows(OngeldigFscTokenException.class, () -> validator.valideer(sleutel.token(claims)));
+
+        assertEquals("een claim heeft niet de verwachte vorm", fout.getMessage());
+    }
+
+    @Test
     void valideer_tokenVoorEenGedelegeerdeVerbinding_wordtGeweigerd() {
         JwtClaims claims = claims();
         claims.setClaim("act", Map.of("sub", "00000000000000200000"));
