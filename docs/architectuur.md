@@ -142,6 +142,13 @@ ook alleen een identificatie doorgeven en de NMC de regie laten.
   het starten met de gehashte ontvanger als betrokkene, de andere twee voorlopig met de
   dienstverlener.
 
+**Security headers.** Elk antwoord, ook een foutantwoord van Vert.x zelf, draagt de headers uit
+de API Design Rules (transport security): `X-Content-Type-Options`, `X-Frame-Options` en
+`Content-Security-Policy: frame-ancestors 'none'` via `quarkus.http.header`, en
+`Cache-Control: no-store` via `CacheControlFilter`, alleen als het antwoord geen eigen
+`Cache-Control` heeft. Zo houdt de JWKS zijn `max-age`. HSTS staat niet in de applicatie: op ZAD
+zet het platform die, waar TLS eindigt.
+
 ### Aanname
 
 Beide intakes gaan via `AannameService`: notificatie op `aangenomen` met event 0, de
