@@ -130,27 +130,16 @@ URL-patroon: `https://nmcapi-<deployment>-nt-8bl.rig.prd1.gn2.quattro.rijksapps.
 De pentest-peers `nmc-pentest-1` (OIN `00000000000000110000`) en `nmc-pentest-2`
 (`00000000000000120000`) komen in het register via de repeatable migratie
 `R__pentest_dienstverleners.sql`, niet met de hand: de databasegebruiker van het team mag
-alleen lezen. De migratie zit in elk image, maar doet alleen iets met deze env-vars op de
-`pentest`-deployment:
+alleen lezen. De migratie draait op elke database, ook op `stable`.
 
-| Env var | Waarde |
-| --- | --- |
-| `QUARKUS_FLYWAY_PLACEHOLDERS_PENTEST` | `true` |
-| `QUARKUS_FLYWAY_PLACEHOLDERS_PENTEST_WEBHOOK_1` | Webhook-URL van `nmc-pentest-1`, of `geen` |
-| `QUARKUS_FLYWAY_PLACEHOLDERS_PENTEST_WEBHOOK_2` | Webhook-URL van `nmc-pentest-2`, of `geen` |
-
-Flyway neemt de placeholderwaarden mee in de checksum van een repeatable migratie. Een nieuwe
-waarde laat het script dus bij de volgende start opnieuw draaien; een herstart van `pentest`
-is genoeg, zonder PR of nieuw image. Het id van een bestaande rij blijft gelijk.
-
-- Zet een webhook-URL vóór de eerste notificatie van de pentesters: een webhook krijgt alleen
-  events van na zijn eerste ronde.
-- Op `stable` en elke andere database staat het script als toegepast in de Flyway-historie,
-  zonder dat er iets veranderd is.
-- Haal het bestand niet uit de repo. Flyway weigert dan te starten op elke database waar het
-  gedraaid heeft ("Detected applied migration not resolved locally").
-- `QUARKUS_FLYWAY_LOCATIONS` per deployment werkt niet: `quarkus.flyway.locations` ligt vast
-  bij de build.
+- **Webhook-URL zetten:** pas de URL in het script aan via een PR. Flyway draait een
+  repeatable migratie opnieuw zodra de inhoud verandert; het id van een bestaande rij blijft
+  gelijk. Daarna **ZAD Deploy pentest** draaien, want `pentest` volgt `main` niet.
+- Zet de URL vóór de eerste notificatie van de pentesters: een webhook krijgt alleen events van
+  na zijn eerste ronde.
+- Haal het script niet uit de repo zolang de huidige databases bestaan. Flyway weigert dan te
+  starten op elke database waar het gedraaid heeft ("Detected applied migration not resolved
+  locally").
 
 ## Opruimen
 

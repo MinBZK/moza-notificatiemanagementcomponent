@@ -10,10 +10,9 @@ paths:
   een nieuwe toe in `src/main/resources/db/migration/`. Flyway bewaart een checksum per script:
   een gewijzigd script laat de migratie falen op elke database waar het al gedraaid heeft, ook
   op een previewcluster. De volgende is **V17**.
-- **`R__pentest_dienstverleners.sql` is een repeatable migratie** voor de ZAD-deployment `pentest`
-  (zie `docs/zad-deploy.md`). Hij doet niets zonder de placeholder `pentest=true`. Verwijder hem
-  niet: Flyway start dan niet meer op een database waar hij gedraaid heeft. Een nieuwe placeholder
-  in een migratie hoort ook in `MigratieTestBasis`, anders faalt Flyway daar.
+- **`R__pentest_dienstverleners.sql` is een repeatable migratie** (zie `docs/zad-deploy.md`):
+  aanpassen mag, Flyway draait hem dan opnieuw. Verwijder hem niet zolang de huidige databases
+  bestaan: Flyway start dan niet meer op een database waar hij gedraaid heeft.
 - **Houd de migratie en de entity gelijk.** In elk profiel staat
   `schema-management.strategy=validate`: wijkt een entity af van het schema, dan start de
   applicatie niet, en de testsuite dus ook niet.
