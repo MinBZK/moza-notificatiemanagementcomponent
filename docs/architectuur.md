@@ -157,7 +157,10 @@ pepperversie erbij. Twee gelijktijdige aanvragen met dezelfde referentie gaan na
 een `pg_advisory_xact_lock`; de unieke index `notificatie_dv_ref_idx` is het vangnet. De
 herkenning geldt zolang de rij bestaat. Dezelfde referentie met een andere inhoud is een nieuwe
 notificatie. Een andere `hash.pepper` geeft andere HMAC's: een herhaling van een aanvraag van
-vóór die wijziging wordt dan niet herkend. `pepper_versie` staat op de rij voor een latere
+vóór die wijziging wordt dan niet herkend. Hetzelfde geldt voor een aanvraag van vóór versie
+0.3.0, waarin `dienstverlener` nog in de inhoud meetelde, en voor een aanvraag van vóór het
+aanzetten van de FSC-controle, die op de rij uit de migratie staat: een herhaling daarna is een
+nieuwe notificatie. `pepper_versie` staat op de rij voor een latere
 rotatie; er is nu één versie.
 
 **Grenzen op de aanvraag.** Het identificerend nummer is 8 of 9 cijfers; `dienst` bestaat niet
@@ -214,7 +217,10 @@ of een adres zonder scope (`ProfielServiceAdapter`). Notificaties en events van 
 rij uit de migratie en horen niet bij een rij die later is toegevoegd.
 
 Met `nmc.fsc.ingeschakeld=false` (de waarde in dev en test) is er geen controle en telt elke
-aanroep voor de dienstverlener uit `nmc.dienstverlener.id`, de rij uit de migratie.
+aanroep voor de dienstverlener uit `nmc.dienstverlener.id`, de rij uit de migratie. De naam van
+die rij ("Geconfigureerde dienstverlener") is dan bij centrale regie de scope voor elke aanvraag:
+een voorkeur voor een andere dienstverlener vindt de lookup niet, tot beheer de naam van die rij
+bijwerkt.
 
 **Ontvanger en personalisation staan versleuteld op de rij** (`Sleutelbeheer`, een
 eigen sleutel per notificatie, gewrapt met de KEK): bij decentrale regie het
