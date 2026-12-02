@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -61,6 +62,21 @@ class HashHelperTest {
         assertFalse(
                 Arrays.equals(hmac, new HashHelper(Optional.of("ander-pepper")).hmac("doel-a", "waarde")),
                 "andere pepper");
+    }
+
+    // Bewaarde HMAC's en logboekpseudoniemen moeten na een wijziging van de code dezelfde blijven; de
+    // verwachte waarden zijn los berekend: HMAC-SHA-256 met de pepper, en voor hmac eerst een sleutel
+    // per doel als HMAC van het doel met de pepper.
+    @Test
+    void hashIdentifier_bekendeInvoer_levertDeVastgelegdeWaarde() {
+        assertEquals("1wPfxm2cLHNansGB3r9cp2c/elXjd8v0OJDKq+n3F2U=", hashHelper.hashIdentifier("12345678"));
+    }
+
+    @Test
+    void hmac_bekendeInvoer_levertDeVastgelegdeWaarde() {
+        assertEquals(
+                "0507503d17e19e3e7c79f91a8e1581c7c55f1bce4cdf0b77fe54b67c3dfcf197",
+                HexFormat.of().formatHex(hashHelper.hmac("doel-a", "waarde")));
     }
 
     @Test

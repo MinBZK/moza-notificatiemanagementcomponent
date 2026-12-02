@@ -158,7 +158,7 @@ public class ReceiptVerwerker {
         }
 
         // Met een uitkomst voor de lopende poging is de navraag klaar.
-        if (vorige == PogingStatus.VERZONDEN || vorige == PogingStatus.GEPLAND) {
+        if (vorige == PogingStatus.VERZONDEN) {
             taakRepository.verwijderOpen(TaakSoort.RECONCILIEREN, notificatie.getId());
         }
 
@@ -344,6 +344,7 @@ public class ReceiptVerwerker {
                             ? herverzendingOfVerlopen(verlopen)
                             : new Overgang(NotificatieStatus.TECHNISCH_MISLUKT, Reden.TECHNISCH, false);
                 case GEPLAND, VERZONDEN, ONBEKEND ->
+                    // onbereikbaar: NotifyNLAfleverstatus.naarUitkomst levert alleen de vier uitkomsten hierboven
                     throw new IllegalArgumentException("Geen receiptuitkomst: " + uitkomst);
             };
         }
