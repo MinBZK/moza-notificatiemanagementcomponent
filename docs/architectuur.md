@@ -84,8 +84,8 @@ Deze assen staan los van elkaar; haal ze niet door elkaar.
 NMC werkelijk verandert.
 
 - **Centraal profiel: de NMC heeft de regie.** De aanroeper levert alleen een
-  identificatie (BSN/KVK/RSIN + Dienstverlener + dienst + berichttype +
-  berichtspecifieke gegevens). De NMC:
+  identificatie (BSN/KVK/RSIN + dienst + berichttype + berichtspecifieke
+  gegevens); de Dienstverlener volgt uit het FSC-toegangstoken. De NMC:
   - vraagt de contactvoorkeur en contactgegevens op bij de Profielservice;
   - laat bij een mislukte bezorging het e-mailadres ongeldig verklaren, vraagt
     de Profielservice om opties voor contactherstel en valt terug op KvK/BRP/NHR
@@ -160,8 +160,8 @@ notificatie. Een andere `hash.pepper` geeft andere HMAC's: een herhaling van een
 vóór die wijziging wordt dan niet herkend. `pepper_versie` staat op de rij voor een latere
 rotatie; er is nu één versie.
 
-**Grenzen op de aanvraag.** Het identificerend nummer is 8 of 9 cijfers; `dienstverlener` en
-`dienst` bestaan niet alleen uit witruimte en bevatten geen regeleinde. De berichtgegevens zijn ten hoogste 50
+**Grenzen op de aanvraag.** Het identificerend nummer is 8 of 9 cijfers; `dienst` bestaat niet
+alleen uit witruimte en bevat geen regeleinde. De berichtgegevens zijn ten hoogste 50
 variabelen, met namen tot 100 en waarden tot 2000 tekens (`BerichtgegevensConstraintValidator`).
 Een body boven `quarkus.http.limits.max-body-size` (1 MB) krijgt 413 voordat hij is ingelezen;
 die grens geldt voor elk endpoint.
@@ -206,8 +206,11 @@ tegelijk (per pod) probeert het dan opnieuw; de andere krijgen direct 503 en wac
 die ophaling. Een ingetrokken sleutel geldt daarmee nog ten hoogste de bewaartijd plus de
 storingstolerantie.
 
-Een dienstverlener aansluiten is een rij in `dienstverlener` met zijn OIN; daar is nog geen
-beheerfunctie voor. Notificaties en events van vóór het aanzetten van de controle staan op de
+Een dienstverlener aansluiten is een rij in `dienstverlener` met zijn OIN en naam; daar is nog geen
+beheerfunctie voor. De naam gaat bij centrale regie als scope naar de Profielservice en moet daarom
+letterlijk de naam zijn waaronder de Profielservice de voorkeuren van deze dienstverlener kent. Wijkt
+hij af, dan vindt de lookup geen voorkeur voor deze dienstverlener en valt hij terug op het standaardadres
+of een adres zonder scope (`ProfielServiceAdapter`). Notificaties en events van vóór het aanzetten van de controle staan op de
 rij uit de migratie en horen niet bij een rij die later is toegevoegd.
 
 Met `nmc.fsc.ingeschakeld=false` (de waarde in dev en test) is er geen controle en telt elke

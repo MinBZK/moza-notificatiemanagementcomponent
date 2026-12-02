@@ -7,7 +7,8 @@ asynchrone bezorgstatus:
 
 1. Een Dienstverlener (rechtstreeks, of via een OMC) roept
    `POST /api/nmc/v1/centraal/notificaties` aan met een identificatie (BSN/KVK/RSIN),
-   dienstverlener/dienst, berichttype en optionele berichtgegevens.
+   dienst, berichttype en optionele berichtgegevens. De dienstverlener volgt uit
+   het FSC-toegangstoken.
 2. De NMC slaat de notificatie (status `aangenomen`, versleutelde ontvanger en
    berichtgegevens) en een verzendtaak op in één transactie en antwoordt `202` met
    het `notificatieId`.
@@ -93,8 +94,8 @@ los van elkaar, een keuze op de ene as zegt niets over de andere.
 ### As 2. Profieltype: centraal of decentraal
 
 - **Centraal profiel (NMC "in the lead"**): de aanroeper geeft alleen een
-  identificatie mee (BSN/KVK/RSIN + dienstverlener + dienst + berichttype +
-  berichtgegevens). De NMC:
+  identificatie mee (BSN/KVK/RSIN + dienst + berichttype + berichtgegevens);
+  de dienstverlener volgt uit het FSC-toegangstoken. De NMC:
   - haalt zelf de contactgegevens op bij de Profielservice,
   - regisseert bij een mislukte bezorging zelf het contactherstel (incl.
     eventueel terugvallen op KvK/BRP/NHR voor een adres),

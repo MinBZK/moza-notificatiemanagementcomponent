@@ -44,8 +44,9 @@ paths:
       description: |
         Neemt de notificatie aan op een identificerend nummer en antwoordt 202 zodra de
         notificatie is opgeslagen. De verzending volgt asynchroon: het NMC haalt dan het
-        e-mailadres op bij de Profieldienst en biedt het bericht aan bij NotifyNL. Is
-        er geen partij of geen e-mailadres, dan eindigt de notificatie in
+        e-mailadres op bij de Profieldienst, met de voorkeur die de ontvanger voor de
+        Dienstverlener uit het FSC-toegangstoken heeft opgegeven, en biedt het bericht aan
+        bij NotifyNL. Is er geen partij of geen e-mailadres, dan eindigt de notificatie in
         `niet-bezorgbaar` met reden `geen-contactgegevens`. Elke statusovergang staat in de
         eventfeed en gaat naar de webhook van de Dienstverlener, als die er een heeft.
       tags:
