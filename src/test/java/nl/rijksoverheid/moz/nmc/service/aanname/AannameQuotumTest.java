@@ -122,6 +122,6 @@ class AannameQuotumTest {
 
     private static AannameOpdracht opdracht() {
         return new AannameOpdracht(
-                Regie.DECENTRAAL, Ontvanger.email("burger@example.nl"), null, null, BerichtType.DEMO_TEMPLATE, null);
+                Regie.DECENTRAAL, Ontvanger.email("burger@example.nl"), null, BerichtType.DEMO_TEMPLATE, null);
     }
 }

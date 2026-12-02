@@ -741,7 +741,6 @@ class VerzendTaakHandlerTest {
                 Regie.DECENTRAAL,
                 Ontvanger.email(EMAIL),
                 null,
-                null,
                 BerichtType.DEMO_TEMPLATE,
                 Map.of("naam", "Voorbeeld BV"));
     }
@@ -750,7 +749,6 @@ class VerzendTaakHandlerTest {
         return new AannameOpdracht(
                 Regie.CENTRAAL,
                 new Ontvanger(Ontvanger.Soort.KVK, "12345678"),
-                "Gemeente Voorbeeld",
                 "Parkeervergunning",
                 BerichtType.DEMO_TEMPLATE,
                 Map.of("naam", "Voorbeeld BV"));

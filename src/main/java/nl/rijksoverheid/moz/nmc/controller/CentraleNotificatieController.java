@@ -63,7 +63,6 @@ public class CentraleNotificatieController implements CentraleNotificatiesApi {
         return new AannameOpdracht(
                 Regie.CENTRAAL,
                 new Ontvanger(soort(request.getIdentificatieType()), request.getIdentificatieNummer()),
-                request.getDienstverlener(),
                 request.getDienst(),
                 BerichtType.vanNaam(request.getBerichtType()),
                 request.getBerichtgegevens());

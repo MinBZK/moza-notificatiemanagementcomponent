@@ -131,7 +131,10 @@ class AannameServiceTest {
             assertEquals(Map.of(), taak.getPayload(), "de verzendgegevens staan op de notificatie");
             assertEquals(TEMPLATE_ID, notificatie.getTemplateId());
             assertEquals("CENTRAAL", notificatie.getRegie());
-            assertEquals("Gemeente Voorbeeld", notificatie.getDienstverlenerNaam());
+            assertEquals(
+                    "Geconfigureerde dienstverlener",
+                    notificatie.getDienstverlenerNaam(),
+                    "de naam komt uit het register, niet uit de aanvraag");
             assertEquals("Parkeervergunning", notificatie.getDienst());
             assertNull(taak.getLeaseTot());
         });
@@ -141,7 +144,7 @@ class AannameServiceTest {
     @Test
     void neemAan_decentraal_bewaartHetAdresVersleuteldEnLaatDienstverlenerUitDePayload() {
         UUID id = aannameService.neemAan(new AannameOpdracht(
-                Regie.DECENTRAAL, Ontvanger.email("burger@example.nl"), null, null, BerichtType.DEMO_TEMPLATE, null));
+                Regie.DECENTRAAL, Ontvanger.email("burger@example.nl"), null, BerichtType.DEMO_TEMPLATE, null));
 
         QuarkusTransaction.requiringNew().run(() -> {
             Notificatie notificatie = notificatieRepository.findById(id);
@@ -178,7 +181,6 @@ class AannameServiceTest {
                 new AannameOpdracht(
                         Regie.CENTRAAL,
                         new Ontvanger(Ontvanger.Soort.KVK, "12345678"),
-                        "Gemeente Voorbeeld",
                         "Parkeervergunning",
                         BerichtType.DEMO_TEMPLATE,
                         Map.of("naam", "Ander BV")),
@@ -187,7 +189,6 @@ class AannameServiceTest {
                 new AannameOpdracht(
                         Regie.CENTRAAL,
                         new Ontvanger(Ontvanger.Soort.KVK, "87654321"),
-                        "Gemeente Voorbeeld",
                         "Parkeervergunning",
                         BerichtType.DEMO_TEMPLATE,
                         Map.of("naam", "Voorbeeld BV")),
@@ -211,18 +212,12 @@ class AannameServiceTest {
                 arguments(
                         "regie",
                         new AannameOpdracht(
-                                Regie.DECENTRAAL,
-                                kvk,
-                                "Gemeente Voorbeeld",
-                                "Parkeervergunning",
-                                BerichtType.DEMO_TEMPLATE,
-                                gegevens)),
+                                Regie.DECENTRAAL, kvk, "Parkeervergunning", BerichtType.DEMO_TEMPLATE, gegevens)),
                 arguments(
                         "soort ontvanger",
                         new AannameOpdracht(
                                 Regie.CENTRAAL,
                                 new Ontvanger(Ontvanger.Soort.RSIN, "12345678"),
-                                "Gemeente Voorbeeld",
                                 "Parkeervergunning",
                                 BerichtType.DEMO_TEMPLATE,
                                 gegevens)),
@@ -231,47 +226,24 @@ class AannameServiceTest {
                         new AannameOpdracht(
                                 Regie.CENTRAAL,
                                 new Ontvanger(Ontvanger.Soort.KVK, "87654321"),
-                                "Gemeente Voorbeeld",
-                                "Parkeervergunning",
-                                BerichtType.DEMO_TEMPLATE,
-                                gegevens)),
-                arguments(
-                        "dienstverlener",
-                        new AannameOpdracht(
-                                Regie.CENTRAAL,
-                                kvk,
-                                "Gemeente Elders",
                                 "Parkeervergunning",
                                 BerichtType.DEMO_TEMPLATE,
                                 gegevens)),
                 arguments(
                         "dienst",
-                        new AannameOpdracht(
-                                Regie.CENTRAAL,
-                                kvk,
-                                "Gemeente Voorbeeld",
-                                "Subsidie",
-                                BerichtType.DEMO_TEMPLATE,
-                                gegevens)),
+                        new AannameOpdracht(Regie.CENTRAAL, kvk, "Subsidie", BerichtType.DEMO_TEMPLATE, gegevens)),
                 arguments(
                         "geen dienst",
-                        new AannameOpdracht(
-                                Regie.CENTRAAL, kvk, "Gemeente Voorbeeld", null, BerichtType.DEMO_TEMPLATE, gegevens)),
+                        new AannameOpdracht(Regie.CENTRAAL, kvk, null, BerichtType.DEMO_TEMPLATE, gegevens)),
                 arguments(
                         "berichttype",
                         new AannameOpdracht(
-                                Regie.CENTRAAL,
-                                kvk,
-                                "Gemeente Voorbeeld",
-                                "Parkeervergunning",
-                                BerichtType.STUURGROEP_AGENDA,
-                                gegevens)),
+                                Regie.CENTRAAL, kvk, "Parkeervergunning", BerichtType.STUURGROEP_AGENDA, gegevens)),
                 arguments(
                         "waarde van een berichtgegeven",
                         new AannameOpdracht(
                                 Regie.CENTRAAL,
                                 kvk,
-                                "Gemeente Voorbeeld",
                                 "Parkeervergunning",
                                 BerichtType.DEMO_TEMPLATE,
                                 Map.of("naam", "Ander BV"))),
@@ -280,7 +252,6 @@ class AannameServiceTest {
                         new AannameOpdracht(
                                 Regie.CENTRAAL,
                                 kvk,
-                                "Gemeente Voorbeeld",
                                 "Parkeervergunning",
                                 BerichtType.DEMO_TEMPLATE,
                                 Map.of("bedrijf", "Voorbeeld BV"))),
@@ -289,18 +260,16 @@ class AannameServiceTest {
                         new AannameOpdracht(
                                 Regie.CENTRAAL,
                                 kvk,
-                                "Gemeente Voorbeeld",
                                 "Parkeervergunning",
                                 BerichtType.DEMO_TEMPLATE,
                                 Map.of("naam", "Voorbeeld BV", "datum", "1 januari"))),
                 // Dezelfde tekens, anders over twee velden verdeeld.
                 arguments(
-                        "grens tussen dienstverlener en dienst",
+                        "grens tussen ontvanger en dienst",
                         new AannameOpdracht(
                                 Regie.CENTRAAL,
-                                kvk,
-                                "Gemeente VoorbeeldP",
-                                "arkeervergunning",
+                                new Ontvanger(Ontvanger.Soort.KVK, "1234567"),
+                                "8Parkeervergunning",
                                 BerichtType.DEMO_TEMPLATE,
                                 gegevens)));
     }
@@ -337,7 +306,6 @@ class AannameServiceTest {
         return new AannameOpdracht(
                 Regie.CENTRAAL,
                 new Ontvanger(Ontvanger.Soort.KVK, "12345678"),
-                "Gemeente Voorbeeld",
                 "Parkeervergunning",
                 BerichtType.DEMO_TEMPLATE,
                 berichtgegevens);
@@ -459,14 +427,13 @@ class AannameServiceTest {
     void aannameOpdracht_zonderOntvanger_weigert() {
         assertThrows(
                 NullPointerException.class,
-                () -> new AannameOpdracht(Regie.DECENTRAAL, null, null, null, BerichtType.DEMO_TEMPLATE, null));
+                () -> new AannameOpdracht(Regie.DECENTRAAL, null, null, BerichtType.DEMO_TEMPLATE, null));
     }
 
     private static AannameOpdracht centraal() {
         return new AannameOpdracht(
                 Regie.CENTRAAL,
                 new Ontvanger(Ontvanger.Soort.KVK, "12345678"),
-                "Gemeente Voorbeeld",
                 "Parkeervergunning",
                 BerichtType.DEMO_TEMPLATE,
                 Map.of("naam", "Voorbeeld BV"));

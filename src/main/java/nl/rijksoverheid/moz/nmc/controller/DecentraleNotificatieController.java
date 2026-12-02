@@ -65,7 +65,6 @@ public class DecentraleNotificatieController implements DecentraleNotificatiesAp
                 Regie.DECENTRAAL,
                 Ontvanger.email(request.getEmailAdres()),
                 null,
-                null,
                 BerichtType.vanNaam(request.getBerichtType()),
                 request.getBerichtgegevens());
     }

@@ -473,7 +473,6 @@ components:
       required:
         - identificatieType
         - identificatieNummer
-        - dienstverlener
         - berichtType
       properties:
         identificatieType:
@@ -486,11 +485,6 @@ components:
           description: >-
             BSN-, KVK- of RSIN-nummer van de ontvanger, alleen cijfers: een KVK-nummer heeft er 8,
             een BSN 8 of 9 en een RSIN 9
-        dienstverlener:
-          type: string
-          minLength: 1
-          pattern: '^.*\S.*$'
-          description: Naam van de dienstverlener namens wie de notificatie wordt verstuurd
         dienst:
           type: string
           minLength: 1
