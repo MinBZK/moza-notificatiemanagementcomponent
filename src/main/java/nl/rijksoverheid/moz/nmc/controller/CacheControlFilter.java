@@ -16,13 +16,13 @@ public class CacheControlFilter {
 
     // Quarkus hangt de filter als route op order -PRIORITEIT. Die moet vóór de body-limiet van Quarkus (order -2)
     // liggen, want die beantwoordt de 413 zelf; bij 2 of lager krijgt de 413 geen Cache-Control.
-    static final int PRIORITEIT = 100;
+    private static final int PRIORITEIT = 100;
 
     void registreer(@Observes Filters filters) {
         filters.register(CacheControlFilter::filter, PRIORITEIT);
     }
 
-    static void filter(RoutingContext context) {
+    private static void filter(RoutingContext context) {
         context.addHeadersEndHandler(v -> {
             if (!context.response().headers().contains(HttpHeaders.CACHE_CONTROL)) {
                 context.response().putHeader(HttpHeaders.CACHE_CONTROL, "no-store");
