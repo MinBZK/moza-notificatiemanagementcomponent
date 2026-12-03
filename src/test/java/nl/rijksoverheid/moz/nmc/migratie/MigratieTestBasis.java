@@ -64,13 +64,18 @@ abstract class MigratieTestBasis {
      *                   bereikpartitie van het eventlog boven de lopende transactie-id doorloopt
      */
     static void migreerTot(String jdbcUrl, String versie, int eventMarge) {
-        Flyway.configure()
+        var configuratie = Flyway.configure()
                 .dataSource(jdbcUrl, GEBRUIKER, WACHTWOORD)
                 .locations("classpath:db/migration")
                 .placeholders(Map.of("event_marge", String.valueOf(eventMarge)))
-                .target(versie)
-                .load()
-                .migrate();
+                .target(versie);
+        // Flyway draait repeatable migraties (R__) ook bij een target, maar die verwachten het volledige
+        // schema. Een prefix die geen bestand heeft, slaat ze over tot de migratie naar de laatste versie.
+        if (!"latest".equals(versie)) {
+            configuratie.repeatableSqlMigrationPrefix("GEEN_REPEATABLE");
+        }
+
+        configuratie.load().migrate();
     }
 
     static Connection verbind(String jdbcUrl) throws SQLException {

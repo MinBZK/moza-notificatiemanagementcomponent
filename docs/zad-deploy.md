@@ -125,6 +125,22 @@ WireMock en `QUARKUS_TLS_NOTIFY_TRUST_ALL` staat aan. Er zijn twee deployments:
 
 URL-patroon: `https://nmcapi-<deployment>-nt-8bl.rig.prd1.gn2.quattro.rijksapps.nl`.
 
+### Pentest-dienstverleners
+
+De pentest-peers `nmc-pentest-1` (OIN `00000000000000110000`) en `nmc-pentest-2`
+(`00000000000000120000`) komen in het register via de repeatable migratie
+`R__pentest_dienstverleners.sql`, niet met de hand: de databasegebruiker van het team mag
+alleen lezen. De migratie draait op elke database, ook op `stable`.
+
+- **Webhook-URL zetten:** pas de URL in het script aan via een PR. Flyway draait een
+  repeatable migratie opnieuw zodra de inhoud verandert; het id van een bestaande rij blijft
+  gelijk. Daarna **ZAD Deploy pentest** draaien, want `pentest` volgt `main` niet.
+- Zet de URL vóór de eerste notificatie van de pentesters: een webhook krijgt alleen events van
+  na zijn eerste ronde.
+- Haal het script niet uit de repo zolang de huidige databases bestaan. Flyway weigert dan te
+  starten op elke database waar het gedraaid heeft ("Detected applied migration not resolved
+  locally").
+
 ## Opruimen
 
 Twee workflows ruimen een preview op. Beide verwijderen de ZAD-deployment `pr-<n>` en het
