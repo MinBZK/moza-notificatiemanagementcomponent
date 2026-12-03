@@ -14,15 +14,15 @@ import jakarta.enterprise.event.Observes;
 @ApplicationScoped
 public class CacheControlFilter {
 
-    // Een filter via Filters draait vóór elke route, dus ook bij de antwoorden die Vert.x zelf maakt (404, 405,
-    // 413). De prioriteit bepaalt alleen de volgorde tussen filters.
-    static final int PRIORITEIT = 100;
+    // Quarkus hangt de filter als route op order -PRIORITEIT. Die moet vóór de body-limiet van Quarkus (order -2)
+    // liggen, want die beantwoordt de 413 zelf; bij 2 of lager krijgt de 413 geen Cache-Control.
+    private static final int PRIORITEIT = 100;
 
     void registreer(@Observes Filters filters) {
         filters.register(CacheControlFilter::filter, PRIORITEIT);
     }
 
-    static void filter(RoutingContext context) {
+    private static void filter(RoutingContext context) {
         context.addHeadersEndHandler(v -> {
             if (!context.response().headers().contains(HttpHeaders.CACHE_CONTROL)) {
                 context.response().putHeader(HttpHeaders.CACHE_CONTROL, "no-store");

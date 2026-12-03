@@ -1,8 +1,9 @@
 package nl.rijksoverheid.moz.nmc.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -40,12 +41,13 @@ class CacheControlFilterTest {
     }
 
     @Test
-    void registreer_meldtDeFilterAanBijQuarkus() {
-        Filters filters = mock(Filters.class);
+    void registreer_prioriteitLegtDeFilterVoorDeBodyLimiet() {
+        ArgumentCaptor<Integer> prioriteit = ArgumentCaptor.forClass(Integer.class);
 
-        new CacheControlFilter().registreer(filters);
+        verify(registreer()).register(any(), prioriteit.capture());
 
-        verify(filters).register(any(), eq(CacheControlFilter.PRIORITEIT));
+        // Quarkus hangt de filter op order -prioriteit; de body-limiet staat op order -2 en beantwoordt de 413 zelf.
+        assertTrue(prioriteit.getValue() > 2, "prioriteit " + prioriteit.getValue() + " ligt niet vóór order -2");
     }
 
     @Test
@@ -55,7 +57,15 @@ class CacheControlFilterTest {
         verify(context).next();
     }
 
-    // Roept de filter aan en daarna de handler die Vert.x vlak voor het schrijven van de headers aanroept.
+    private static Filters registreer() {
+        Filters filters = mock(Filters.class);
+        new CacheControlFilter().registreer(filters);
+
+        return filters;
+    }
+
+    // Roept de bij Quarkus geregistreerde filter aan en daarna de handler die Vert.x vlak voor het schrijven van de
+    // headers aanroept.
     @SuppressWarnings("unchecked")
     private void filterEnSchrijfHeaders() {
         HttpServerResponse response = mock(HttpServerResponse.class);
@@ -67,9 +77,11 @@ class CacheControlFilterTest {
 
                     return response;
                 });
+        ArgumentCaptor<Handler<RoutingContext>> filter = ArgumentCaptor.forClass(Handler.class);
+        verify(registreer()).register(filter.capture(), anyInt());
         ArgumentCaptor<Handler<Void>> headersEnd = ArgumentCaptor.forClass(Handler.class);
 
-        CacheControlFilter.filter(context);
+        filter.getValue().handle(context);
 
         verify(context).addHeadersEndHandler(headersEnd.capture());
         headersEnd.getValue().handle(null);
