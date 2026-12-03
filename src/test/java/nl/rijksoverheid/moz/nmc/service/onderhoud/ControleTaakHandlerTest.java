@@ -323,7 +323,7 @@ class ControleTaakHandlerTest {
         UUID verwijderd = UUID.randomUUID();
         UUID voorzien = UUID.randomUUID();
         UUID zonderTaak = UUID.randomUUID();
-        MetMocks mocks = new MetMocks();
+        MetMocks mocks = new MetMocks(clock);
         Notificatie voorzienMock = notificatieMock(voorzien);
         Notificatie zonderTaakMock = notificatieMock(zonderTaak);
         when(mocks.notificatieRepository.zonderTaak(any(), any(), anyInt()))
@@ -352,7 +352,7 @@ class ControleTaakHandlerTest {
     @ParameterizedTest
     @CsvSource({"0, 0", "99, 0", "100, 1", "199, 1", "200, 2"})
     void controle_veleNotificaties_verlengtDeLeasePerHonderd(int aantal, int verlengingen) {
-        MetMocks mocks = new MetMocks();
+        MetMocks mocks = new MetMocks(clock);
         when(mocks.notificatieRepository.zonderTaak(any(), any(), anyInt()))
                 .thenReturn(IntStream.range(0, aantal)
                         .mapToObj(i -> UUID.randomUUID())
@@ -368,11 +368,11 @@ class ControleTaakHandlerTest {
     // Een periodieke taak gaat na het maximum aantal pogingen niet op mislukt: niets maakt hem opnieuw aan.
     @Test
     void periodiek_isWaar() {
-        assertTrue(new MetMocks().handler.periodiek());
+        assertTrue(new MetMocks(clock).handler.periodiek());
     }
 
     /** De handler met gemockte repositories en overgangsfunctie, voor toestanden die alleen bij gelijktijdigheid ontstaan. */
-    private final class MetMocks {
+    private static final class MetMocks {
 
         final NotificatieRepository notificatieRepository = mock(NotificatieRepository.class);
         final PogingRepository pogingRepository = mock(PogingRepository.class);
@@ -380,7 +380,7 @@ class ControleTaakHandlerTest {
         final Overgangsfunctie overgangsfunctie = mock(Overgangsfunctie.class);
         final ControleTaakHandler handler;
 
-        MetMocks() {
+        MetMocks(Clock clock) {
             ControleConfig config = mock(ControleConfig.class);
             when(config.interval()).thenReturn(Duration.ofMinutes(5));
             when(config.maxPerRonde()).thenReturn(1000);

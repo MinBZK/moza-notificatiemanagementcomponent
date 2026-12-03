@@ -106,7 +106,7 @@ podman compose up -d                    # PostgreSQL voor dev-mode (docker compo
   gemarkeerde regel onder een drempel, verlaag die dan in dezelfde PR tot net onder de nieuwe waarde.
 - **Elke gewijzigde regel in `src/main/java` moet gedekt zijn.** CI controleert dat per PR met
   diff-cover tegen de basisbranch (`.github/diff-dekking/`). Code die geen test kan bereiken,
-  zoals een catch op `NoSuchAlgorithmException` voor HmacSHA256, krijgt
+  zoals een catch op `NoSuchAlgorithmException` voor SHA-256, krijgt
   `// onbereikbaar: <reden>` op de ongedekte regel zelf of de regel direct erboven, niet verder
   weg. Ongebruikte code haal je weg.
 - **`quarkus.jacoco.*` alleen onder `%test`**: de extensie is test-scoped en een onbekende
