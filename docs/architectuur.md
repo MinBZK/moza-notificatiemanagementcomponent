@@ -142,6 +142,15 @@ ook alleen een identificatie doorgeven en de NMC de regie laten.
   het starten met de gehashte ontvanger als betrokkene, de andere twee voorlopig met de
   dienstverlener.
 
+**Security headers.** Elk antwoord op de app-poort, ook een foutantwoord dat Quarkus zelf maakt
+(zoals de 413), draagt de headers uit de API Design Rules (transport security): `Strict-Transport-Security`, `X-Content-Type-Options`,
+`X-Frame-Options` en `Content-Security-Policy: frame-ancestors 'none'` via `quarkus.http.header`,
+en `Cache-Control: no-store` via `CacheControlFilter`, alleen als het antwoord geen eigen
+`Cache-Control` heeft. Zo houdt de JWKS zijn `max-age`. HSTS staat in de applicatie omdat via FSC
+de outway en de inway TLS afhandelen en hem niet zetten; op de directe route van ZAD zet het
+platform een eigen HSTS-header. De beheerpoort (`/q/metrics`) is niet publiek en krijgt deze
+headers niet.
+
 ### Aanname
 
 Beide intakes gaan via `AannameService`: notificatie op `aangenomen` met event 0, de
