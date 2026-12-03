@@ -333,7 +333,7 @@ class FscToegangFilterTest {
                 foutenBijAanname503());
     }
 
-    // Weigert de validator binnen de storingstolerantie zonder zelf op te halen, dan is er geen oorzaak; de
+    // Weigert de validator na de storingstolerantie zonder zelf op te halen, dan is er geen oorzaak; de
     // logregel krijgt dan geen "(null)".
     @Test
     void aanname_sleutelsOnbereikbaarZonderOorzaak_geeft503ZonderOorzaakInDeLog() {

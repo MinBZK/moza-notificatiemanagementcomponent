@@ -184,7 +184,7 @@ Het datamodel volgt ADR 0024 (georkestreerde state machine met eventlog):
   zodat het per partitie kan worden opgeruimd.
 - **`dienstverlener`** is het register uit de onboarding: per dienstverlener een
   rij met OIN en naam. Het OIN uit het FSC-toegangstoken wijst de rij aan, en haar
-  `dv_id` staat op elke notificatie en elk event. De optionele
+  `id` staat als `dv_id` op elke notificatie en elk event. De optionele
   `webhook_url`, `webhook_max_mislukkingen`, `webhook_bundel` en `max_cursorleeftijd`
   zet beheer; een registratie-API is er nog niet.
 - **`taak`** draagt de bijwerkingen (verzenden, receipts verwerken, navraag,
