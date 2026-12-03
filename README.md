@@ -7,7 +7,8 @@ asynchrone bezorgstatus:
 
 1. Een Dienstverlener (rechtstreeks, of via een OMC) roept
    `POST /api/nmc/v1/centraal/notificaties` aan met een identificatie (BSN/KVK/RSIN),
-   dienstverlener/dienst, berichttype en optionele berichtgegevens.
+   dienst, berichttype en optionele berichtgegevens. De dienstverlener volgt uit
+   het FSC-toegangstoken.
 2. De NMC slaat de notificatie (status `aangenomen`, versleutelde ontvanger en
    berichtgegevens) en een verzendtaak op in één transactie en antwoordt `202` met
    het `notificatieId`.
@@ -93,8 +94,8 @@ los van elkaar, een keuze op de ene as zegt niets over de andere.
 ### As 2. Profieltype: centraal of decentraal
 
 - **Centraal profiel (NMC "in the lead"**): de aanroeper geeft alleen een
-  identificatie mee (BSN/KVK/RSIN + dienstverlener + dienst + berichttype +
-  berichtgegevens). De NMC:
+  identificatie mee (BSN/KVK/RSIN + dienst + berichttype + berichtgegevens);
+  de dienstverlener volgt uit het FSC-toegangstoken. De NMC:
   - haalt zelf de contactgegevens op bij de Profielservice,
   - regisseert bij een mislukte bezorging zelf het contactherstel (incl.
     eventueel terugvallen op KvK/BRP/NHR voor een adres),
@@ -181,8 +182,9 @@ Het datamodel volgt ADR 0024 (georkestreerde state machine met eventlog):
   notificatie na de overgang. Elke rij draagt de transactie-id, zodat een latere
   feed het log op commitvolgorde kan lezen; het log is daarop gepartitioneerd,
   zodat het per partitie kan worden opgeruimd.
-- **`dienstverlener`** is het register uit de onboarding; nu één rij uit de
-  migratie, waarvan `dv_id` op elke notificatie en elk event staat. De optionele
+- **`dienstverlener`** is het register uit de onboarding: per dienstverlener een
+  rij met OIN en naam. Het OIN uit het FSC-toegangstoken wijst de rij aan, en haar
+  `id` staat als `dv_id` op elke notificatie en elk event. De optionele
   `webhook_url`, `webhook_max_mislukkingen`, `webhook_bundel` en `max_cursorleeftijd`
   zet beheer; een registratie-API is er nog niet.
 - **`taak`** draagt de bijwerkingen (verzenden, receipts verwerken, navraag,
@@ -252,7 +254,11 @@ schrijftransactie het watermerk van de feed vasthoudt.
 
 ## API
 
-De huidige endpoints zitten onder `/api/nmc/v1`:
+De huidige endpoints zitten onder `/api/nmc/v1`. Een Dienstverlener roept ze aan over FSC, met
+het FSC-toegangstoken in de header `Fsc-Authorization`; het OIN in dat token bepaalt van welke
+Dienstverlener de notificaties en events zijn. Zonder geldig token is het antwoord `401`, met
+een OIN dat niet is aangesloten `403`. Lokaal en in de tests staat die controle uit
+(`nmc.fsc.ingeschakeld=false`).
 
 - **`POST /centraal/notificaties`**: neemt de notificatie aan op een identificerend
   nummer; de verzendtaak haalt later het adres op bij de Profielservice.

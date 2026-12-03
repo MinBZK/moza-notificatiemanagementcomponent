@@ -132,11 +132,14 @@ class VersleuteldeOpslagIntegratieTest {
 
         String notificatieId = given().contentType(ContentType.JSON)
                 .body(Map.of(
-                        "identificatieType", "KVK",
-                        "identificatieNummer", KVK_NUMMER,
-                        "dienstverlener", "Gemeente Voorbeeld",
-                        "berichtType", "Stuurgroep Agenda",
-                        "berichtgegevens", PERSONALISATION))
+                        "identificatieType",
+                        "KVK",
+                        "identificatieNummer",
+                        KVK_NUMMER,
+                        "berichtType",
+                        "Stuurgroep Agenda",
+                        "berichtgegevens",
+                        PERSONALISATION))
                 .when()
                 .post("/api/nmc/v1/centraal/notificaties")
                 .then()

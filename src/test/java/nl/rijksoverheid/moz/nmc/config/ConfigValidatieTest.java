@@ -3,11 +3,16 @@ package nl.rijksoverheid.moz.nmc.config;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.when;
 
+import java.net.URI;
 import java.time.Duration;
+import java.util.Optional;
 import nl.rijksoverheid.moz.nmc.testhelper.TestConfig;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
 class ConfigValidatieTest {
@@ -47,6 +52,45 @@ class ConfigValidatieTest {
         assertTrue(fout.getMessage().contains("nmc.afleverbewijs.bewaartermijn"), fout.getMessage());
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "https://manager.example.nl/.well-known/jwks.json",
+                "http://localhost:8443/jwks.json",
+                "http://127.0.0.1:8443/jwks.json"
+            })
+    void fscIngeschakeldMetAlleWaarden_start(String jwksUrl) {
+        assertDoesNotThrow(() -> validatie(TestConfig.fsc(URI.create(jwksUrl))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"jwks-url", "uitgever", "inway-adres", "groep", "dienst"})
+    void fscIngeschakeldZonderVerplichteWaarde_weigertOpTeStarten(String ontbrekend) {
+        FscConfig fsc = TestConfig.fsc(URI.create("https://manager.example.nl/.well-known/jwks.json"));
+
+        switch (ontbrekend) {
+            case "jwks-url" -> when(fsc.jwksUrl()).thenReturn(Optional.empty());
+            case "uitgever" -> when(fsc.uitgever()).thenReturn(Optional.empty());
+            case "inway-adres" -> when(fsc.inwayAdres()).thenReturn(Optional.empty());
+            case "groep" -> when(fsc.groep()).thenReturn(Optional.empty());
+            default -> when(fsc.dienst()).thenReturn(Optional.empty());
+        }
+
+        IllegalStateException fout = assertThrows(IllegalStateException.class, () -> validatie(fsc));
+
+        assertTrue(fout.getMessage().contains("nmc.fsc." + ontbrekend), fout.getMessage());
+    }
+
+    // Een JWKS zonder TLS van een andere machine is onderweg te vervangen.
+    @ParameterizedTest
+    @ValueSource(strings = {"http://manager.example.nl/.well-known/jwks.json", "http://localhost.example.nl/jwks.json"})
+    void fscJwksZonderTlsVanEenAndereMachine_weigertOpTeStarten(String jwksUrl) {
+        IllegalStateException fout =
+                assertThrows(IllegalStateException.class, () -> validatie(TestConfig.fsc(URI.create(jwksUrl))));
+
+        assertTrue(fout.getMessage().contains("nmc.fsc.jwks-url"), fout.getMessage());
+    }
+
     private static ConfigValidatie validatie(
             Duration timeout, VerzendbudgetConfig verzendbudget, Duration wistermijn, Duration bewaartermijn) {
         return new ConfigValidatie(
@@ -54,6 +98,17 @@ class ConfigValidatieTest {
                 TestConfig.webhook(timeout),
                 verzendbudget,
                 TestConfig.wissen(wistermijn),
-                TestConfig.afleverbewijs(bewaartermijn));
+                TestConfig.afleverbewijs(bewaartermijn),
+                TestConfig.fscUit());
+    }
+
+    private static ConfigValidatie validatie(FscConfig fsc) {
+        return new ConfigValidatie(
+                TestConfig.taak(),
+                TestConfig.webhook(TIMEOUT),
+                TestConfig.verzendbudget(10, 5, 5),
+                TestConfig.wissen(WEEK),
+                TestConfig.afleverbewijs(WEEK),
+                fsc);
     }
 }

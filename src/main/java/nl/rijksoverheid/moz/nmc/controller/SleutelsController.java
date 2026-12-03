@@ -10,8 +10,8 @@ import nl.rijksoverheid.moz.nmc.config.WebhookConfig;
 import nl.rijksoverheid.moz.nmc.service.webhook.WebhookSleutel;
 
 /**
- * Publiceert de publieke helft van de webhook-sleutel als JWKS, zonder authenticatie. Het antwoord
- * zegt met {@code Cache-Control} hoe lang een ontvanger het mag bewaren.
+ * Publiceert de publieke helft van de webhook-sleutel als JWKS. Het antwoord zegt met
+ * {@code Cache-Control} hoe lang een ontvanger het mag bewaren.
  */
 public class SleutelsController implements SleutelsApi {
 
@@ -20,7 +20,7 @@ public class SleutelsController implements SleutelsApi {
 
     public SleutelsController(WebhookSleutel webhookSleutel, WebhookConfig config) {
         this.webhookSleutel = webhookSleutel;
-        this.cacheControl = "public, max-age=" + config.jwt().jwksMaxAge().toSeconds();
+        this.cacheControl = "private, max-age=" + config.jwt().jwksMaxAge().toSeconds();
     }
 
     @Override

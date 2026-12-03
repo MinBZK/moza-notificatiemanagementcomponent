@@ -6,6 +6,7 @@ import io.quarkus.runtime.Startup;
 import nl.rijksoverheid.moz.nmc.config.ConfigValidatie;
 import nl.rijksoverheid.moz.nmc.service.aanname.AannameService;
 import nl.rijksoverheid.moz.nmc.service.onderhoud.EventlogPartitiebeheer;
+import nl.rijksoverheid.moz.nmc.service.toegang.AanroeperDvProvider;
 import nl.rijksoverheid.moz.nmc.service.verzending.NotifyNLNavraagmomenten;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,7 +24,8 @@ class ConfiguratieBijOpstartenTest {
                 NotifyNLNavraagmomenten.class,
                 Verzendbeleid.class,
                 EventlogPartitiebeheer.class,
-                ConfigValidatie.class
+                ConfigValidatie.class,
+                AanroeperDvProvider.class
             })
     void beanMetConfiguratiecontrole_wordtBijHetOpstartenGemaakt(Class<?> bean) {
         assertTrue(bean.isAnnotationPresent(Startup.class), bean.getSimpleName() + " mist @Startup");

@@ -717,8 +717,7 @@ class HerverzendingTest {
     }
 
     private static AannameOpdracht opdracht(BerichtType berichtType) {
-        return new AannameOpdracht(
-                Regie.DECENTRAAL, Ontvanger.email("burger@example.nl"), null, null, berichtType, Map.of());
+        return new AannameOpdracht(Regie.DECENTRAAL, Ontvanger.email("burger@example.nl"), null, berichtType, Map.of());
     }
 
     private void verzetGeldigTot(UUID id) {

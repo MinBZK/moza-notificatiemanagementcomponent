@@ -248,7 +248,6 @@ public class NotificatieVerwerkingFuzzer {
         ObjectNode body = mapper.createObjectNode();
         body.put("identificatieType", data.pickValue(IDENTIFICATIE_TYPES));
         body.put("identificatieNummer", data.consumeString(20));
-        body.put("dienstverlener", data.consumeString(50));
         body.put("dienst", data.consumeString(50));
         body.put("berichtType", data.pickValue(BERICHT_TYPES));
         body.putObject("berichtgegevens").put(data.consumeString(20), data.consumeString(50));

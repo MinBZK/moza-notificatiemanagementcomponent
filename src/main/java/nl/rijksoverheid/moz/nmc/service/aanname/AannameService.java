@@ -21,6 +21,7 @@ import nl.rijksoverheid.moz.nmc.repository.NotificatieRepository;
 import nl.rijksoverheid.moz.nmc.repository.TaakRepository;
 import nl.rijksoverheid.moz.nmc.service.DvProvider;
 import nl.rijksoverheid.moz.nmc.service.Overgangsfunctie;
+import nl.rijksoverheid.moz.nmc.service.Regie;
 import nl.rijksoverheid.moz.nmc.service.Verzendbeleid;
 import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -112,7 +113,13 @@ public class AannameService {
             }
         }
 
-        toetsQuotum(dvId);
+        Dienstverlener dienstverlener = dienstverlenerRepository.findById(dvId);
+
+        if (dienstverlener == null) {
+            throw new IllegalStateException("Dienstverlener " + dvId + " staat niet in het register");
+        }
+
+        toetsQuotum(dvId, dienstverlener);
 
         // De versleutelde gegevens gaan vóór de aanname op de entity, zodat de insert ze meeneemt.
         Notificatie notificatie = new Notificatie(dvId, OffsetDateTime.now(clock));
@@ -123,11 +130,12 @@ public class AannameService {
 
         notificatie.bewaarVersleuteldeGegevens(
                 sleutelbeheer.versleutel(notificatie.getId(), opdracht.ontvanger(), opdracht.berichtgegevens()));
-        // Op de notificatie en niet in de taak, zodat ook een later geplande verzendtaak kan versturen.
+        // Op de notificatie en niet in de taak, zodat ook een later geplande verzendtaak kan versturen. De naam
+        // uit het register is de scope bij de Profielservice; bij decentrale regie is er geen lookup.
         notificatie.bewaarVerzendgegevens(
                 opdracht.berichtType().getTemplateId(),
                 opdracht.regie().name(),
-                opdracht.dienstverlener(),
+                opdracht.regie() == Regie.CENTRAAL ? dienstverlener.getNaam() : null,
                 opdracht.dienst());
         notificatie.bewaarVerzendbeleid(
                 opdracht.berichtType().name(),
@@ -153,7 +161,6 @@ public class AannameService {
         voegToe(tekst, opdracht.regie().name());
         voegToe(tekst, opdracht.ontvanger().soort().name());
         voegToe(tekst, opdracht.ontvanger().waarde());
-        voegToe(tekst, opdracht.dienstverlener());
         voegToe(tekst, opdracht.dienst());
         voegToe(tekst, opdracht.berichtType().name());
 
@@ -174,13 +181,7 @@ public class AannameService {
     // Per kalenderdag in UTC. Het quotum uit het register gaat voor; zonder quotum daar geldt de standaard.
     // De telling is niet vergrendeld: gelijktijdige aanvragen op meerdere pods kunnen het quotum met
     // enkele overschrijden. Het quotum begrenst, het rekent niet af, dus dat is aanvaard.
-    private void toetsQuotum(UUID dvId) {
-        Dienstverlener dienstverlener = dienstverlenerRepository.findById(dvId);
-
-        if (dienstverlener == null) {
-            throw new IllegalStateException("Dienstverlener " + dvId + " staat niet in het register");
-        }
-
+    private void toetsQuotum(UUID dvId, Dienstverlener dienstverlener) {
         dienstverlener.getQuotumPerDag().or(() -> standaardQuotumPerDag).ifPresent(quotum -> {
             OffsetDateTime beginVanDeDag = LocalDate.now(clock).atStartOfDay().atOffset(ZoneOffset.UTC);
 
