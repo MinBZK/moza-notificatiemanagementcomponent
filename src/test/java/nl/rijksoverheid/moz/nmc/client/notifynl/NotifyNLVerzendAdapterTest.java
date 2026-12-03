@@ -27,6 +27,8 @@ import nl.rijksoverheid.moz.nmc.testhelper.NotifyNLFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mockito;
 
 @Tag("unit")
@@ -293,20 +295,29 @@ class NotifyNLVerzendAdapterTest {
                 .thenReturn(antwoord);
     }
 
-    @Test
-    void vraagStatusOp_geeftStatusEnHetEersteBruikbareTijdstip() throws Exception {
+    // De volgorde is completed_at, sent_at, created_at; een leeg of onleesbaar tijdstip telt als afwezig.
+    @ParameterizedTest
+    @CsvSource({
+        "2030-01-01T10:00:00Z, 2030-01-01T09:00:00Z, 2030-01-01T08:00:00Z, 2030-01-01T10:00:00Z",
+        "onleesbaar, 2030-01-01T09:00:00Z, , 2030-01-01T09:00:00Z",
+        "onleesbaar, 2030-01-01T09:00:00Z, 2030-01-01T08:00:00Z, 2030-01-01T09:00:00Z",
+        "onleesbaar, ' ', 2030-01-01T08:00:00Z, 2030-01-01T08:00:00Z",
+        ", , 2030-01-01T08:00:00Z, 2030-01-01T08:00:00Z",
+    })
+    void vraagStatusOp_geeftStatusEnHetEersteBruikbareTijdstip(
+            String completedAt, String sentAt, String createdAt, String verwacht) throws Exception {
         UUID id = UUID.randomUUID();
         Mockito.when(getMessageDataApi.getMessageData(id.toString()))
                 .thenReturn(new GetOneMessageResponse()
                         .status("delivered")
-                        .completedAt("onleesbaar")
-                        .sentAt(" ")
-                        .createdAt("2030-01-01T10:00:00Z"));
+                        .completedAt(completedAt)
+                        .sentAt(sentAt)
+                        .createdAt(createdAt));
 
         NotifyNLAfleverstatus status = adapter.vraagStatusOp(id).orElseThrow();
 
         assertEquals("delivered", status.status());
-        assertEquals(OffsetDateTime.parse("2030-01-01T10:00:00Z"), status.tijdstip());
+        assertEquals(OffsetDateTime.parse(verwacht), status.tijdstip());
     }
 
     @Test

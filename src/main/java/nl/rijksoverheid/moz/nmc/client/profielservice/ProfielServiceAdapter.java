@@ -22,9 +22,9 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
  * Alleen een 404 of 422 gaat over de partij en wordt een {@link PartijNietGevondenException}. Elke
  * andere status, ook een 400, en een verbindingsfout worden een {@link ProfielServiceException}: een
  * 400 ligt aan het verzoek van het NMC, en een gewijzigd contract zou anders elke centrale notificatie
- * op een eindstatus zetten. Daarom weigert de intake al een {@code dienstverlener} of {@code dienst}
- * die alleen uit witruimte bestaat of een regeleinde bevat, want die wijst de Profielservice met een
- * 400 af.
+ * op een eindstatus zetten. Daarom weigert de intake al een {@code dienst} die alleen uit witruimte
+ * bestaat of een regeleinde bevat, want die wijst de Profielservice met een 400 af. De
+ * {@code dienstverlener} is de naam uit het register; die controleert het NMC niet op vorm.
  */
 @ApplicationScoped
 public class ProfielServiceAdapter {

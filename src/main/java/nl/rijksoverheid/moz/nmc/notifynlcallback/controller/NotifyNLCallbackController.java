@@ -4,6 +4,7 @@ import io.quarkus.logging.Log;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.stream.Stream;
+import nl.rijksoverheid.moz.nmc.controller.BuitenFsc;
 import nl.rijksoverheid.moz.nmc.notifynlcallback.api.NotifyNlCallbackApi;
 import nl.rijksoverheid.moz.nmc.notifynlcallback.api.model.AfleverstatusRequest;
 import nl.rijksoverheid.moz.nmc.notifynlcallback.filter.NotifyNLCallbackBeveiligd;
@@ -13,6 +14,7 @@ import nl.rijksoverheid.moz.nmc.service.receipt.ReceiptOpslag;
  * Ontvangt delivery receipts van NotifyNL en slaat ze op; de verwerking volgt als taak. Een receipt die
  * bij geen poging hoort krijgt ook een 2xx, zodat NotifyNL hem niet herhaalt; hij wordt geteld.
  */
+@BuitenFsc
 @NotifyNLCallbackBeveiligd
 public class NotifyNLCallbackController implements NotifyNlCallbackApi {
 

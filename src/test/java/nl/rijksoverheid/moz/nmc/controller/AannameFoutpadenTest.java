@@ -38,8 +38,7 @@ class AannameFoutpadenTest {
     enum Intake {
         CENTRAAL("/api/nmc/v1/centraal/notificaties", "identificatieNummer", """
                 "identificatieType": "KVK",
-                "identificatieNummer": "12345678",
-                "dienstverlener": "Gemeente Voorbeeld","""),
+                "identificatieNummer": "12345678","""),
         DECENTRAAL("/api/nmc/v1/decentraal/notificaties", "emailAdres", """
                 "emailAdres": "burger@example.nl",""");
 
@@ -68,7 +67,7 @@ class AannameFoutpadenTest {
         }
 
         String aanvraagZonderVerplichtVeld() {
-            return "{ \"identificatieType\": \"KVK\", \"dienstverlener\": \"Gemeente Voorbeeld\", \"berichtType\": \"Stuurgroep Agenda\" }";
+            return "{ \"identificatieType\": \"KVK\", \"berichtType\": \"Stuurgroep Agenda\" }";
         }
     }
 

@@ -33,7 +33,7 @@ public class WebhookClientProducer {
                 .build(WebhookClient.class);
     }
 
-    // Een MicroProfile REST-client implementeert altijd Closeable.
+    /** Sluit de client bij het opruimen van de bean; een MicroProfile REST-client implementeert altijd Closeable. */
     void sluit(@Disposes WebhookClient client) throws IOException {
         ((Closeable) client).close();
     }

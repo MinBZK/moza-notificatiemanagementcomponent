@@ -7,8 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Het register uit de onboarding. Nu één rij uit de migratie; de tokenvalidatie per dienstverlener
- * koppelt later het OIN uit het token aan deze rij.
+ * Het register uit de onboarding. Het OIN uit het FSC-toegangstoken van een aanroep wijst de rij aan.
  * <p>
  * De kolom {@code max_cursorleeftijd} (een {@code interval}, leeg is de default uit de configuratie) is
  * niet gemapt: alleen het opruimen van het eventlog leest hem, in native SQL.
@@ -22,6 +21,7 @@ public class Dienstverlener {
     @Column(nullable = false, length = 20)
     private String oin;
 
+    // Ook de naam waaronder de Profielservice een voorkeur aan deze dienstverlener koppelt.
     @Column(nullable = false, length = 200)
     private String naam;
 
@@ -43,6 +43,14 @@ public class Dienstverlener {
 
     protected Dienstverlener() {
         // Voor JPA
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public String getNaam() {
+        return naam;
     }
 
     /** Het maximum aantal aannames per dag, als dat begrensd is. */

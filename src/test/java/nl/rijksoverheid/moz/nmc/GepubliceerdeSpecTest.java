@@ -100,6 +100,37 @@ class GepubliceerdeSpecTest {
         assertNotNull(spec.get("paths.'/api/nmc/v1/.well-known/jwks.json'.get"));
     }
 
+    // Het filter eist het token op elke controller; het contract moet dat per operatie zeggen.
+    @Test
+    void elkeOperatieVanEenDienstverlener_vraagtHetFscToegangstoken() {
+        Map<String, Map<String, Map<String, Object>>> paden = spec.getMap("paths");
+        int operaties = 0;
+
+        for (Map.Entry<String, Map<String, Map<String, Object>>> pad : paden.entrySet()) {
+            for (Map.Entry<String, Map<String, Object>> operatie :
+                    pad.getValue().entrySet()) {
+                if (!HTTP_METHODES.contains(operatie.getKey())) {
+                    continue;
+                }
+
+                String naam = operatie.getKey() + " " + pad.getKey();
+                Object security = operatie.getValue().get("security");
+
+                assertEquals(List.of(Map.of("fscToegangstoken", List.of())), security, naam);
+                Map<?, ?> antwoorden = (Map<?, ?>) operatie.getValue().get("responses");
+                assertTrue(
+                        antwoorden.keySet().containsAll(List.of("401", "403", "503")),
+                        naam + ": " + antwoorden.keySet());
+                operaties++;
+            }
+        }
+
+        assertEquals(8, operaties, "elke operatie van het notificatie- en het contactherstelcontract");
+        assertEquals("Fsc-Authorization", spec.getString("components.securitySchemes.fscToegangstoken.name"));
+    }
+
+    private static final List<String> HTTP_METHODES = List.of("get", "post", "put", "patch", "delete");
+
     // quarkus-http-problem vult een foutantwoord zonder content aan met een verwijzing naar een schema; Swagger UI
     // toont een resolverfout als dat schema niet in het document staat.
     @Test

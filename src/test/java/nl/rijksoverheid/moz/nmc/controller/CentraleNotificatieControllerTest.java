@@ -121,7 +121,6 @@ class CentraleNotificatieControllerTest {
                         {
                           "identificatieType": "KVK",
                           "identificatieNummer": " ",
-                          "dienstverlener": "Gemeente Voorbeeld",
                           "berichtType": "Stuurgroep Agenda"
                         }
                         """).when().post(PAD).then().statusCode(400);
@@ -154,14 +153,8 @@ class CentraleNotificatieControllerTest {
 
     // De Profielservice wijst deze waarden met een 400 af; de intake weigert ze daarom zelf.
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "\"dienstverlener\": \" \"",
-                "\"dienstverlener\": \"Gemeente\\nVoorbeeld\"",
-                "\"dienstverlener\": \"Gemeente Voorbeeld\", \"dienst\": \" \"",
-                "\"dienstverlener\": \"Gemeente Voorbeeld\", \"dienst\": \"Parkeer\\nvergunning\""
-            })
-    void notificatieAannemen_dienstverlenerOfDienstBlancoOfMetRegeleinde_retourneert400(String velden) {
+    @ValueSource(strings = {"\"dienst\": \" \"", "\"dienst\": \"Parkeer\\nvergunning\""})
+    void notificatieAannemen_dienstBlancoOfMetRegeleinde_retourneert400(String velden) {
         given().contentType(ContentType.JSON)
                 .body("{\"identificatieType\": \"KVK\", \"identificatieNummer\": \"12345678\", " + velden
                         + ", \"berichtType\": \"Stuurgroep Agenda\"}")
@@ -221,7 +214,6 @@ class CentraleNotificatieControllerTest {
                 {
                   "identificatieType": "KVK",
                   "identificatieNummer": "12345678",
-                  "dienstverlener": "Gemeente Voorbeeld",
                   "berichtType": "Stuurgroep Agenda",
                   "berichtgegevens": %s
                 }
@@ -233,7 +225,6 @@ class CentraleNotificatieControllerTest {
                 {
                   "identificatieType": "KVK",
                   "identificatieNummer": "12345678",
-                  "dienstverlener": "Gemeente Voorbeeld",
                   %s
                   "berichtType": "%s",
                   "berichtgegevens": { "naam": "Voorbeeld BV" }
@@ -250,7 +241,6 @@ class CentraleNotificatieControllerTest {
                 {
                   "identificatieType": "%s",
                   "identificatieNummer": "%s",
-                  "dienstverlener": "Gemeente Voorbeeld",
                   "berichtType": "Stuurgroep Agenda"
                 }
                 """.formatted(identificatieType, identificatieNummer);

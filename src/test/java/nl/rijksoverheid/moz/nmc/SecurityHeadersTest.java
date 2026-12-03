@@ -75,7 +75,7 @@ class SecurityHeadersTest {
     // De JWKS mag een ontvanger bewaren; daar blijft de eigen Cache-Control staan, en alleen die.
     @Test
     void jwks_houdtEigenCacheControl() {
-        controleer(given().get(JWKS), 200, "public, max-age=3600");
+        controleer(given().get(JWKS), 200, "private, max-age=3600");
     }
 
     private static void controleer(Response antwoord, int status, String cacheControl) {
