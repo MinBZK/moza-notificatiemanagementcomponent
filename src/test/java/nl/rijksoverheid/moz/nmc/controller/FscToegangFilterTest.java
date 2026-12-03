@@ -21,8 +21,10 @@ import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.logging.Level;
 import nl.rijksoverheid.moz.nmc.FscIngeschakeldProfiel;
 import nl.rijksoverheid.moz.nmc.repository.BevestigingRepository;
 import nl.rijksoverheid.moz.nmc.service.toegang.FscSleutelsOnbereikbaarException;
@@ -30,6 +32,7 @@ import nl.rijksoverheid.moz.nmc.service.toegang.FscTokenValidator;
 import nl.rijksoverheid.moz.nmc.testhelper.FscManagerStub;
 import nl.rijksoverheid.moz.nmc.testhelper.FscManagerStub.Sleutel;
 import nl.rijksoverheid.moz.nmc.testhelper.LeesHelper;
+import nl.rijksoverheid.moz.nmc.testhelper.LogVanger;
 import nl.rijksoverheid.moz.nmc.testhelper.NotificatieFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.TaakFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.TestDatabase;
@@ -319,40 +322,42 @@ class FscToegangFilterTest {
     }
 
     @Test
-    void aanname_jwksNietOpTeHalen_geeft503() {
+    void aanname_jwksNietOpTeHalen_geeft503EnLogtDeOorzaak() {
         doThrow(new FscSleutelsOnbereikbaarException("storing", new IOException("geen verbinding")))
                 .when(validator)
                 .valideer(anyString());
 
-        metToken(OIN_A)
-                .contentType(ContentType.JSON)
-                .body(AANVRAAG)
-                .when()
-                .post(DECENTRAAL)
-                .then()
-                .statusCode(503)
-                .contentType("application/problem+json")
-                .header("API-Version", API_VERSIE);
-
-        assertEquals(0, LeesHelper.aantalNotificaties());
+        assertEquals(
+                List.of("Het FSC-toegangstoken is niet te controleren: storing"
+                        + " (java.io.IOException: geen verbinding)"),
+                foutenBijAanname503());
     }
 
-    // Na de storingstolerantie weigert de validator zonder zelf op te halen; er is dan geen oorzaak.
+    // Weigert de validator binnen de storingstolerantie zonder zelf op te halen, dan is er geen oorzaak; de
+    // logregel krijgt dan geen "(null)".
     @Test
-    void aanname_storingLangerDanDeStoringstolerantie_geeft503() {
+    void aanname_sleutelsOnbereikbaarZonderOorzaak_geeft503ZonderOorzaakInDeLog() {
         doThrow(new FscSleutelsOnbereikbaarException("storing")).when(validator).valideer(anyString());
 
-        metToken(OIN_A)
-                .contentType(ContentType.JSON)
-                .body(AANVRAAG)
-                .when()
-                .post(DECENTRAAL)
-                .then()
-                .statusCode(503)
-                .contentType("application/problem+json")
-                .header("API-Version", API_VERSIE);
+        assertEquals(List.of("Het FSC-toegangstoken is niet te controleren: storing"), foutenBijAanname503());
+    }
 
-        assertEquals(0, LeesHelper.aantalNotificaties());
+    private List<String> foutenBijAanname503() {
+        try (LogVanger vanger = LogVanger.van(FscToegangFilter.class)) {
+            metToken(OIN_A)
+                    .contentType(ContentType.JSON)
+                    .body(AANVRAAG)
+                    .when()
+                    .post(DECENTRAAL)
+                    .then()
+                    .statusCode(503)
+                    .contentType("application/problem+json")
+                    .header("API-Version", API_VERSIE);
+
+            assertEquals(0, LeesHelper.aantalNotificaties());
+
+            return vanger.regelsOpNiveau(Level.SEVERE);
+        }
     }
 
     @Test
