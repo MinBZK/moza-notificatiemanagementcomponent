@@ -1,0 +1,22 @@
+# Lokale Fundament-sandbox (k3d-fundament-plugin), met moza-mock in namespace `moza-mock`.
+image:
+  # Geen vaste pin: een image van main (main-<sha>), mee te geven met --set image.digest=sha256:...
+  # Zie "Een nieuw image en Flyway" in docs/fundament-deploy.md.
+  digest: ""
+
+profielservice:
+  url: http://moza-mock.moza-mock.svc:8080
+notify:
+  url: http://moza-mock.moza-mock.svc:8080/notifynl/lokaal
+
+webhook:
+  jwtKeyId: fundament-lokaal-1
+
+feed:
+  # Placeholder-OIN, net als de geconfigureerde dienstverlener uit migratie V8.
+  source: urn:nld:oin:00000000000000000000:systeem:nmc
+
+postgres:
+  storage:
+    size: 1Gi
+    storageClass: local-path
