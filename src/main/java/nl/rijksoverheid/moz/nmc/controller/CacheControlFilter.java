@@ -25,7 +25,7 @@ public class CacheControlFilter {
     private static void filter(RoutingContext context) {
         context.addHeadersEndHandler(v -> {
             if (!context.response().headers().contains(HttpHeaders.CACHE_CONTROL)) {
-                context.response().putHeader(HttpHeaders.CACHE_CONTROL, "no-store, max-age=0");
+                context.response().putHeader(HttpHeaders.CACHE_CONTROL, "no-cache, no-store");
             }
         });
         context.next();
