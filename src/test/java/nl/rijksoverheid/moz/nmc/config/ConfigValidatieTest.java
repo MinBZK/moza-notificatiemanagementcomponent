@@ -12,6 +12,7 @@ import nl.rijksoverheid.moz.nmc.testhelper.TestConfig;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
@@ -19,6 +20,8 @@ class ConfigValidatieTest {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
     private static final Duration WEEK = Duration.ofDays(7);
+    private static final long NOTIFY_CONNECT_MS = 2_000;
+    private static final long NOTIFY_READ_MS = 10_000;
 
     @Test
     void geldigeConfiguratie_start() {
@@ -33,6 +36,28 @@ class ConfigValidatieTest {
                 () -> validatie(TestConfig.LEASE, TestConfig.verzendbudget(10, 5, 5), WEEK, WEEK));
 
         assertTrue(fout.getMessage().contains("nmc.webhook.timeout"), fout.getMessage());
+    }
+
+    @Test
+    void notifyTimeoutsSamenNetKorterDanLease_start() {
+        assertDoesNotThrow(() -> validatie(2_000, TestConfig.LEASE.toMillis() - 2_001));
+    }
+
+    @Test
+    void notifyTimeoutsSamenNietKorterDanLease_weigertOpTeStarten() {
+        IllegalStateException fout =
+                assertThrows(IllegalStateException.class, () -> validatie(2_000, TestConfig.LEASE.toMillis() - 2_000));
+
+        assertTrue(fout.getMessage().contains("quarkus.rest-client.notify.read-timeout"), fout.getMessage());
+        assertTrue(fout.getMessage().contains("nmc.taak.lease"), fout.getMessage());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 10000", "2000, 0", "-1, 10000"})
+    void notifyTimeoutUitgezet_weigertOpTeStarten(long connectMs, long readMs) {
+        IllegalStateException fout = assertThrows(IllegalStateException.class, () -> validatie(connectMs, readMs));
+
+        assertTrue(fout.getMessage().contains("groter dan 0"), fout.getMessage());
     }
 
     @Test
@@ -99,7 +124,21 @@ class ConfigValidatieTest {
                 verzendbudget,
                 TestConfig.wissen(wistermijn),
                 TestConfig.afleverbewijs(bewaartermijn),
-                TestConfig.fscUit());
+                TestConfig.fscUit(),
+                NOTIFY_CONNECT_MS,
+                NOTIFY_READ_MS);
+    }
+
+    private static ConfigValidatie validatie(long notifyConnectMs, long notifyReadMs) {
+        return new ConfigValidatie(
+                TestConfig.taak(),
+                TestConfig.webhook(TIMEOUT),
+                TestConfig.verzendbudget(10, 5, 5),
+                TestConfig.wissen(WEEK),
+                TestConfig.afleverbewijs(WEEK),
+                TestConfig.fscUit(),
+                notifyConnectMs,
+                notifyReadMs);
     }
 
     private static ConfigValidatie validatie(FscConfig fsc) {
@@ -109,6 +148,8 @@ class ConfigValidatieTest {
                 TestConfig.verzendbudget(10, 5, 5),
                 TestConfig.wissen(WEEK),
                 TestConfig.afleverbewijs(WEEK),
-                fsc);
+                fsc,
+                NOTIFY_CONNECT_MS,
+                NOTIFY_READ_MS);
     }
 }
