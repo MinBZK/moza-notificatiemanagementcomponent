@@ -53,7 +53,7 @@ class ConfigValidatieTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"0, 10000", "2000, 0", "-1, 10000"})
+    @CsvSource({"0, 10000", "2000, 0", "-1, 10000", "2000, -1"})
     void notifyTimeoutUitgezet_weigertOpTeStarten(long connectMs, long readMs) {
         IllegalStateException fout = assertThrows(IllegalStateException.class, () -> validatie(connectMs, readMs));
 

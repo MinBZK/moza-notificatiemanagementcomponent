@@ -34,7 +34,8 @@ public class ConfigValidatie {
                     + ") zijn, is " + webhook.timeout());
         }
 
-        // Nul of minder zet de time-out van de client uit.
+        // Nul zet een time-out van de client uit; een negatieve waarde ook, of laat de client pas bij het
+        // eerste gebruik falen.
         if (notifyConnectTimeoutMs <= 0 || notifyReadTimeoutMs <= 0) {
             throw new IllegalStateException("quarkus.rest-client.notify.connect-timeout en"
                     + " quarkus.rest-client.notify.read-timeout moeten groter dan 0 zijn, zijn "
