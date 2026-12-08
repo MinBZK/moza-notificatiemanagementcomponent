@@ -4,11 +4,12 @@
 ephemeral ZAD-omgeving (`pr-<nummer>`). Bij sluiten van de PR ruimt
 `cleanup-preview` die weer op; zie [Opruimen](#opruimen).
 
-> **Scope:** ZAD is de **PR-preview**- en ontwikkelomgeving: PR-previews en `stable` in
-> `nd-j7s`, en `stable` en `pentest` in het tst-project `nt-8bl`. Echte releases draaien
+> **Scope:** ZAD is de **PR-preview**- en ontwikkelomgeving: PR-previews en `latest` in
+> `nd-j7s`, en `latest` en `pentest` in het tst-project `nt-8bl`. Echte releases draaien
 > op een ander cluster. De env-vars uit dit document (datasource, notify, pepper)
-> zijn nodig op elke deployomgeving; op ZAD staan ze op de `stable`-deployment,
-> op het release-cluster op de eigen deploymentconfig.
+> zijn nodig op elke deployomgeving; op ZAD staan ze op de `latest`-deployment,
+> op het release-cluster op de eigen deploymentconfig. `latest` is hier de naam van een
+> ZAD-deployment die `main` volgt, geen image-tag: de deploy gaat op digest.
 
 Issue: [#749](https://github.com/MinBZK/MijnOverheidZakelijk/issues/749).
 ZAD-project: `nd-j7s`.
@@ -19,7 +20,7 @@ De `RijksICTGilde/zad-actions/deploy` action zet alleen **welk container-image**
 optioneel **`clone-from`** (config erven van een bestaande deployment). De action
 zet **geen** app-config (DB-url, wachtwoorden, `hash.pepper`, notify-keys). Die
 config leeft in de deployment zelf, ingesteld in de ZAD **Operations Manager**.
-Een PR-deploy erft die via `clone-from stable`.
+Een PR-deploy erft die via `clone-from latest`.
 
 → Gevolg: er moet **eenmalig** een base-deployment met de juiste env bestaan,
 anders start de app zonder DB en gaat de deploy rood (`/q/health/ready` faalt).
@@ -31,15 +32,15 @@ anders start de app zonder DB en gaat de deploy rood (`/q/health/ready` faalt).
 | Secret | Waarvoor |
 | --- | --- |
 | `ZAD_API_KEY` | ZAD Operations Manager API key (deploy + cleanup) |
-| `ZAD_API_KEY_TST` | Idem voor het tst-project `nt-8bl` (alleen de `stable`-deploy) |
+| `ZAD_API_KEY_TST` | Idem voor het tst-project `nt-8bl` (alleen de `latest`-deploy) |
 
 `GITHUB_TOKEN` is automatisch beschikbaar (image push naar GHCR, PR-comment).
 
 ### 2. Applicatieconfiguratie in ZAD (managed DB + secrets)
 
 De `zad-actions/deploy` action zet **geen** env-vars of DB-config; de app krijgt
-die uit de ZAD-deploymentconfig. Dit is geregeld via de **`stable`-deployment**
-(component `nmcapi`), waar `clone-from: stable` in `deploy.yml` naar verwijst.
+die uit de ZAD-deploymentconfig. Dit is geregeld via de **`latest`-deployment**
+(component `nmcapi`), waar `clone-from: latest` in `deploy.yml` naar verwijst.
 PR-deploys erven die env.
 
 Benodigde env-vars op die deployment:
@@ -63,7 +64,7 @@ Benodigde env-vars op die deployment:
 | `NMC_WEBHOOK_JWT_EXTRA_PUBLIC_KEY`, `NMC_WEBHOOK_JWT_EXTRA_KEY_ID` | Optioneel, alleen tijdens een sleutelwissel: een tweede publieke RSA-sleutel (X.509-PEM, `openssl pkey -in sleutel.pem -pubout`) en zijn sleutel-id, die de JWKS naast de eigen sleutel publiceert. Zet beide of geen van beide; de stappen staan in `docs/architectuur.md` |
 | `NMC_WEBHOOK_JWT_JWKS_MAX_AGE` | Optioneel, default `1h`. Hoe lang een ontvanger de JWKS mag bewaren (`Cache-Control: max-age`) |
 | `NMC_FEED_SOURCE` | De `source` van elk CloudEvent: de URN van dit NMC volgens het NL GOV profiel, `urn:nld:oin:<OIN>:systeem:<naam>`. Ontbreekt hij of heeft hij een andere vorm, dan start de app niet |
-| `NMC_FSC_INGESCHAKELD` | Optioneel, default `true`. Met `true` eist de NMC op elke aanroep van een dienstverlener een geldig FSC-toegangstoken in de header `Fsc-Authorization`; de vijf waarden hieronder zijn dan verplicht en zonder start de app niet. Met `false` is er geen controle en telt elke aanroep voor de dienstverlener uit de migratie; de naam van die rij is dan ook de scope bij de Profielservice. De env-vars gelden voor het hele component: `stable`, `feature` en elke PR-preview krijgen dezelfde waarde, en een preview is met `true` alleen nog over FSC te bereiken |
+| `NMC_FSC_INGESCHAKELD` | Optioneel, default `true`. Met `true` eist de NMC op elke aanroep van een dienstverlener een geldig FSC-toegangstoken in de header `Fsc-Authorization`; de vijf waarden hieronder zijn dan verplicht en zonder start de app niet. Met `false` is er geen controle en telt elke aanroep voor de dienstverlener uit de migratie; de naam van die rij is dan ook de scope bij de Profielservice. De env-vars gelden voor het hele component: `latest`, `feature` en elke PR-preview krijgen dezelfde waarde, en een preview is met `true` alleen nog over FSC te bereiken |
 | `NMC_FSC_JWKS_URL` | Het adres van de JWKS van de Manager die de tokens uitgeeft: `https://<manager>/.well-known/jwks.json`. Alleen `https` |
 | `NMC_FSC_UITGEVER`, `NMC_FSC_GROEP`, `NMC_FSC_DIENST` | De verwachte `iss` (het PeerID van de peer die de NMC aanbiedt), `gid` (de FSC-groep) en `svc` (de naam waaronder de NMC op de inway staat) van het token |
 | `NMC_FSC_INWAY_ADRES` | De verwachte `aud` van het token: het adres van de inway waarop de NMC is gepubliceerd, letterlijk zoals de Manager het in het token zet (bijvoorbeeld `https://inway.example.nl:443`). Een token voor een andere inway wordt geweigerd |
@@ -126,12 +127,12 @@ URL-patroon: `https://nmcapi-pr-<n>-nd-j7s.rig.prd1.gn2.quattro.rijksapps.nl`
 Naast `nd-j7s` (NMC - dev) bestaat het ZAD-project `nt-8bl` (NMC - tst), met dezelfde opbouw:
 component `nmcapi`, `postgresql-database`, `publish-on-web` en de datasource-aliassen. De
 env-vars zijn de component-brede van `nd-j7s`, dus dezelfde als de PR-deploys krijgen, niet
-de `stable`-overrides. De `notify-cert`-bijlage ontbreekt bewust: de NMC praat hier met een
+de `latest`-overrides. De `notify-cert`-bijlage ontbreekt bewust: de NMC praat hier met een
 WireMock en `QUARKUS_TLS_NOTIFY_TRUST_ALL` staat aan. Er zijn twee deployments:
 
 | Deployment | Wordt bijgewerkt door |
 | --- | --- |
-| `stable` | `deploy-stable-tst` in `deploy.yml`, bij elke push naar `main` (secret `ZAD_API_KEY_TST`) |
+| `latest` | `deploy-latest-tst` in `deploy.yml`, bij elke push naar `main` (secret `ZAD_API_KEY_TST`) |
 | `pentest` | Alleen met de hand: Actions → **ZAD Deploy pentest** (`deploy-pentest.yml`) → *Run workflow*. Bouwt niets: zet het image `main-<sha7>` van de laatste geslaagde main-run van `deploy.yml` op digest op `pentest` |
 
 URL-patroon: `https://nmcapi-<deployment>-nt-8bl.rig.prd1.gn2.quattro.rijksapps.nl`.
@@ -141,7 +142,7 @@ URL-patroon: `https://nmcapi-<deployment>-nt-8bl.rig.prd1.gn2.quattro.rijksapps.
 De pentest-peers `nmc-pentest-1` (OIN `00000000000000110000`) en `nmc-pentest-2`
 (`00000000000000120000`) komen in het register via de repeatable migratie
 `R__pentest_dienstverleners.sql`, niet met de hand: de databasegebruiker van het team mag
-alleen lezen. De migratie draait op elke database, ook op `stable`.
+alleen lezen. De migratie draait op elke database, ook op `latest`.
 
 - **Webhook-URL zetten:** pas de URL in het script aan via een PR. Flyway draait een
   repeatable migratie opnieuw zodra de inhoud verandert; het id van een bestaande rij blijft
@@ -170,7 +171,7 @@ krijgen. Elke PR liet er dus een achter. De preview-URL staat in de PR-comment
 ## Gotchas (al opgelost in de workflow)
 
 - **JDBC-URL** moet volledig zijn: `jdbc:postgresql://host:5432/<db>` (env op
-  `stable/nmcapi`), niet enkel host of `jdbc://...`.
+  `latest/nmcapi`), niet enkel host of `jdbc://...`.
 - **Image-digest i.p.v. mutable `pr-N` tag**: ZAD/k8s pullt een gelijke tag niet
   opnieuw, waardoor image-wijzigingen niet live kwamen. Deploy gaat nu op digest.
 - **Swagger UI** alleen in preview-image via de Maven-flag
