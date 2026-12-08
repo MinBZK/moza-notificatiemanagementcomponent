@@ -183,6 +183,19 @@ class ConfigMappingTest {
         assertDoesNotThrow(() -> validatie(config));
     }
 
+    // Elke time-out apart: de andere houdt zijn waarde uit application.properties.
+    @ParameterizedTest
+    @ValueSource(strings = {"quarkus.rest-client.notify.connect-timeout", "quarkus.rest-client.notify.read-timeout"})
+    void notifyTimeoutNietKorterDanDeLease_weigertOpTeStarten(String property) {
+        Map<String, String> waarden = new HashMap<>(SLEUTEL);
+        waarden.put(property, "120000");
+        SmallRyeConfig config = bouw(waarden);
+
+        IllegalStateException fout = assertThrows(IllegalStateException.class, () -> validatie(config));
+
+        assertTrue(fout.getMessage().contains("samen korter dan nmc.taak.lease"), fout.getMessage());
+    }
+
     private static ConfigValidatie validatie(SmallRyeConfig config) {
         return new ConfigValidatie(
                 config.getConfigMapping(TaakConfig.class),
@@ -191,8 +204,7 @@ class ConfigMappingTest {
                 config.getConfigMapping(WissenConfig.class),
                 config.getConfigMapping(AfleverbewijsConfig.class),
                 config.getConfigMapping(FscConfig.class),
-                config.getValue("quarkus.rest-client.notify.connect-timeout", Long.class),
-                config.getValue("quarkus.rest-client.notify.read-timeout", Long.class));
+                config);
     }
 
     @Test

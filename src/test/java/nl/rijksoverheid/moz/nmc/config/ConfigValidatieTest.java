@@ -3,12 +3,14 @@ package nl.rijksoverheid.moz.nmc.config;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.net.URI;
 import java.time.Duration;
 import java.util.Optional;
 import nl.rijksoverheid.moz.nmc.testhelper.TestConfig;
+import org.eclipse.microprofile.config.Config;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -125,8 +127,7 @@ class ConfigValidatieTest {
                 TestConfig.wissen(wistermijn),
                 TestConfig.afleverbewijs(bewaartermijn),
                 TestConfig.fscUit(),
-                NOTIFY_CONNECT_MS,
-                NOTIFY_READ_MS);
+                notifyTimeouts(NOTIFY_CONNECT_MS, NOTIFY_READ_MS));
     }
 
     private static ConfigValidatie validatie(long notifyConnectMs, long notifyReadMs) {
@@ -137,8 +138,17 @@ class ConfigValidatieTest {
                 TestConfig.wissen(WEEK),
                 TestConfig.afleverbewijs(WEEK),
                 TestConfig.fscUit(),
-                notifyConnectMs,
-                notifyReadMs);
+                notifyTimeouts(notifyConnectMs, notifyReadMs));
+    }
+
+    private static Config notifyTimeouts(long connectMs, long readMs) {
+        Config config = mock(Config.class);
+        when(config.getValue("quarkus.rest-client.notify.connect-timeout", Long.class))
+                .thenReturn(connectMs);
+        when(config.getValue("quarkus.rest-client.notify.read-timeout", Long.class))
+                .thenReturn(readMs);
+
+        return config;
     }
 
     private static ConfigValidatie validatie(FscConfig fsc) {
@@ -149,7 +159,6 @@ class ConfigValidatieTest {
                 TestConfig.wissen(WEEK),
                 TestConfig.afleverbewijs(WEEK),
                 fsc,
-                NOTIFY_CONNECT_MS,
-                NOTIFY_READ_MS);
+                notifyTimeouts(NOTIFY_CONNECT_MS, NOTIFY_READ_MS));
     }
 }
