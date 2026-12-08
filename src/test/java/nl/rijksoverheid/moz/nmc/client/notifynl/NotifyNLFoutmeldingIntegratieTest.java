@@ -1,5 +1,6 @@
 package nl.rijksoverheid.moz.nmc.client.notifynl;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -48,6 +49,18 @@ class NotifyNLFoutmeldingIntegratieTest {
         assertFalse(e.getMessage().contains("burger@example.nl"), e.getMessage());
     }
 
+    // De grens van de adapter (500 ms) is korter dan de 3 s van het endpoint; zonder grens komt de 403
+    // van het endpoint terug.
+    @Test
+    void verstuurEmail_antwoordNaDeGrens_geldtAlsNietBereikbaar() {
+        NotifyNLVerzendException e = assertThrows(
+                NotifyNLVerzendException.class,
+                () -> adapter("traag").verstuurEmail("burger@example.nl", "template", Map.of()));
+
+        assertEquals(Optional.empty(), e.status());
+        assertTrue(e.getMessage().contains("niet bereikbaar"), e.getMessage());
+    }
+
     private NotifyNLVerzendAdapter adapter(String fout) {
         SendAMessageApi client = QuarkusRestClientBuilder.newBuilder()
                 .baseUri(URI.create(basis + "/" + fout))
@@ -63,6 +76,8 @@ class NotifyNLFoutmeldingIntegratieTest {
                 notifyNLJwtFactory,
                 notifyNLAuthorizationHolder,
                 Optional.of(
-                        "niet-voor-productie-00000000-0000-0000-0000-000000000000-11111111-1111-1111-1111-111111111111"));
+                        "niet-voor-productie-00000000-0000-0000-0000-000000000000-11111111-1111-1111-1111-111111111111"),
+                100,
+                400);
     }
 }

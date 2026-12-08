@@ -44,10 +44,8 @@ public class ConfigValidatie {
                     + notifyConnectTimeoutMs + " ms en " + notifyReadTimeoutMs + " ms");
         }
 
-        // De handler verlengt de lease vóór elke aanroep van NotifyNL, niet tijdens. De som is een
-        // benadering van de duur van een aanroep: de read-time-out geldt ook voor het wachten op een
-        // verbinding, dus een aanroep kan tot twee keer de read-time-out duren, en langer als NotifyNL
-        // zijn antwoord rekt.
+        // De handler verlengt de lease vóór elke aanroep van NotifyNL, niet tijdens; de adapter breekt een
+        // aanroep af na de som van beide time-outs.
         Duration notifyTimeout = Duration.ofMillis(notifyConnectTimeoutMs).plusMillis(notifyReadTimeoutMs);
 
         if (notifyTimeout.compareTo(taak.lease()) >= 0) {
