@@ -25,6 +25,7 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
+import java.net.ConnectException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -507,7 +508,8 @@ class VerzendTaakHandlerTest {
     // notificatie wordt bezorgd en de volgende ronde rondt de taak af zonder opnieuw te versturen.
     @Test
     void receiptTijdensHetWachtenNaEenTimeout_bezorgtZonderTweedeVerzending() {
-        when(sendAMessageApi.sendEmail(any())).thenThrow(new ProcessingException("connection timed out"));
+        when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom().failure(new ConnectException("connection timed out")));
         when(getMessageDataApi.getMultipleMessagesStatus(any(), any(), any(), any(), any()))
                 .thenThrow(new WebApplicationException(
                         Response.status(Response.Status.FORBIDDEN).build()));
@@ -571,7 +573,7 @@ class VerzendTaakHandlerTest {
     @Test
     void notifyNietBereikbaar_steltUit_enHerclaimZonderTrefferVerstuurtOpnieuwMetDezelfdePoging() {
         when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new ProcessingException("connection timed out"))
+                .thenReturn(Uni.createFrom().failure(new ConnectException("connection timed out")))
                 .thenReturn(Uni.createFrom()
                         .item(new SendEmailResponse().id(UUID.randomUUID().toString())));
         when(getMessageDataApi.getMultipleMessagesStatus(any(), any(), any(), any(), any()))

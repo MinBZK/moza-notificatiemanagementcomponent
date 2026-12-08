@@ -16,6 +16,7 @@ import java.time.format.DateTimeParseException;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletionException;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.api.GetMessageDataApi;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.api.SendAMessageApi;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.model.GetMultipleMessagesResponse;
@@ -159,12 +160,25 @@ public class NotifyNLVerzendAdapter {
     // De read-time-out van de client geldt tussen twee stukken antwoord en begrenst ook het wachten op
     // een verbinding; een NotifyNL die zijn antwoord rekt houdt de aanroep anders langer open dan de
     // lease van de taak.
+    //
+    // De client levert een fout zonder antwoord (geen verbinding, time-out, onleesbare body) kaal af,
+    // zonder ProcessingException eromheen; hier krijgt hij die terug, zodat hij als storing telt.
     private <T> T wacht(Uni<T> aanroep) {
-        return aanroep.ifNoItem()
-                .after(grens)
-                .failWith(() -> new ProcessingException("NotifyNL antwoordde niet binnen " + grens))
-                .await()
-                .indefinitely();
+        try {
+            return aanroep.ifNoItem()
+                    .after(grens)
+                    .failWith(() -> new ProcessingException("NotifyNL antwoordde niet binnen " + grens))
+                    .onFailure(
+                            fout -> !(fout instanceof WebApplicationException || fout instanceof ProcessingException))
+                    .transform(ProcessingException::new)
+                    .await()
+                    .indefinitely();
+        } catch (CompletionException e) {
+            // Alleen een onderbroken wachtende thread komt hier nog uit.
+            Thread.currentThread().interrupt();
+
+            throw new ProcessingException(e.getCause());
+        }
     }
 
     // Het eerste bruikbare tijdstip; een onleesbaar tijdstip telt als afwezig.
