@@ -11,14 +11,15 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 
 import io.smallrye.mutiny.Uni;
-import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
+import java.net.ConnectException;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeoutException;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.api.GetMessageDataApi;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.api.SendAMessageApi;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.model.GetMultipleMessagesResponse;
@@ -28,6 +29,7 @@ import nl.rijksoverheid.moz.nmc.testhelper.NotifyNLFixtures;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mockito;
@@ -203,8 +205,10 @@ class NotifyNLVerzendAdapterTest {
                         30));
     }
 
-    // De mock geeft nooit antwoord; de grens is de 20 ms plus 30 ms uit setUp.
+    // De mock geeft nooit antwoord; de grens is de 20 ms plus 30 ms uit setUp. Zonder grens wacht de
+    // test eindeloos, vandaar de time-out.
     @Test
+    @Timeout(5)
     void verstuurEmail_geenAntwoordBinnenDeGrens_gooitVerzendExceptionZonderStatus() {
         Mockito.when(sendAMessageApi.sendEmail(any()))
                 .thenReturn(Uni.createFrom().nothing());
@@ -218,6 +222,7 @@ class NotifyNLVerzendAdapterTest {
     }
 
     @Test
+    @Timeout(5)
     void zoekOpReference_geenAntwoordBinnenDeGrens_gooitVerzendException() {
         Mockito.when(getMessageDataApi.getMultipleMessagesStatus(isNull(), isNull(), eq(REFERENCE), isNull(), isNull()))
                 .thenReturn(Uni.createFrom().nothing());
@@ -229,6 +234,7 @@ class NotifyNLVerzendAdapterTest {
     }
 
     @Test
+    @Timeout(5)
     void vraagStatusOp_geenAntwoordBinnenDeGrens_gooitVerzendException() {
         UUID id = UUID.randomUUID();
         Mockito.when(getMessageDataApi.getMessageData(id.toString()))
@@ -240,8 +246,46 @@ class NotifyNLVerzendAdapterTest {
     }
 
     @Test
+    @Timeout(5)
+    void verstuurEmail_onderbrokenThread_gooitVerzendExceptionEnBlijftOnderbroken() {
+        Mockito.when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom().nothing());
+        Thread.currentThread().interrupt();
+
+        try {
+            NotifyNLVerzendException e = assertThrows(
+                    NotifyNLVerzendException.class,
+                    () -> adapter.verstuurEmail("burger@example.nl", TEST_TEMPLATE_ID, Map.of()));
+
+            assertEquals(Optional.empty(), e.status());
+            assertTrue(e.getCause().getCause() instanceof InterruptedException, String.valueOf(e.getCause()));
+            assertTrue(Thread.currentThread().isInterrupted(), "de onderbreking blijft staan");
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    // Ook een fout die geen checked exception is, zoals een onleesbare body, telt als storing.
+    @Test
+    void verstuurEmail_onverwachteFoutVanDeClient_gooitVerzendExceptionZonderStatus() {
+        IllegalStateException fout = new IllegalStateException("onleesbaar");
+        Mockito.when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom().failure(fout));
+
+        NotifyNLVerzendException e = assertThrows(
+                NotifyNLVerzendException.class,
+                () -> adapter.verstuurEmail("burger@example.nl", TEST_TEMPLATE_ID, Map.of()));
+
+        assertEquals(Optional.empty(), e.status());
+        assertSame(fout, e.getCause().getCause());
+        assertFalse(Thread.currentThread().isInterrupted(), "geen onderbreking zonder InterruptedException");
+    }
+
+    // De echte client levert een fout zonder antwoord als mislukte Uni af, niet als exception bij de aanroep.
+    @Test
     void verstuurEmail_nietBereikbaar_gooitVerzendExceptionZonderStatus() {
-        Mockito.when(sendAMessageApi.sendEmail(any())).thenThrow(new ProcessingException("time-out"));
+        Mockito.when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom().failure(new ConnectException("connection refused")));
 
         NotifyNLVerzendException e = assertThrows(
                 NotifyNLVerzendException.class,
@@ -327,14 +371,14 @@ class NotifyNLVerzendAdapterTest {
 
     @Test
     void zoekOpReference_nietBereikbaar_gooitVerzendExceptionZonderStatus() {
-        ProcessingException storing = new ProcessingException("time-out");
+        TimeoutException storing = new TimeoutException("time-out");
         Mockito.when(getMessageDataApi.getMultipleMessagesStatus(isNull(), isNull(), any(), isNull(), isNull()))
-                .thenThrow(storing);
+                .thenReturn(Uni.createFrom().failure(storing));
 
         NotifyNLVerzendException e =
                 assertThrows(NotifyNLVerzendException.class, () -> adapter.zoekOpReference("poging-1"));
 
-        assertSame(storing, e.getCause());
+        assertSame(storing, e.getCause().getCause());
         assertEquals(Optional.empty(), e.status());
     }
 
@@ -407,7 +451,7 @@ class NotifyNLVerzendAdapterTest {
         Mockito.when(getMessageDataApi.getMessageData(fout.toString()))
                 .thenThrow(new WebApplicationException(Response.status(500).build()));
         Mockito.when(getMessageDataApi.getMessageData(onbereikbaar.toString()))
-                .thenThrow(new ProcessingException("time-out"));
+                .thenReturn(Uni.createFrom().failure(new TimeoutException("time-out")));
         Mockito.when(getMessageDataApi.getMessageData(leeg.toString()))
                 .thenReturn(Uni.createFrom().item(new GetOneMessageResponse()));
 
@@ -474,7 +518,7 @@ class NotifyNLVerzendAdapterTest {
     void zoekOpReference_storingBijNotifyNL_gooitVerzendException() {
         Mockito.when(getMessageDataApi.getMultipleMessagesStatus(isNull(), isNull(), eq(REFERENCE), isNull(), isNull()))
                 .thenThrow(new WebApplicationException(Response.status(500).build()))
-                .thenThrow(new ProcessingException("time-out"));
+                .thenReturn(Uni.createFrom().failure(new ConnectException("connection refused")));
 
         assertThrows(NotifyNLVerzendException.class, () -> adapter.zoekOpReference(REFERENCE), "een 500");
         assertThrows(NotifyNLVerzendException.class, () -> adapter.zoekOpReference(REFERENCE), "niet bereikbaar");
