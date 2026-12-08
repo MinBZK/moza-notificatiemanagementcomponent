@@ -265,10 +265,10 @@ class NotifyNLVerzendAdapterTest {
         }
     }
 
-    // Ook een fout die geen checked exception is, zoals een onleesbare body, telt als storing.
+    // Ook een fout die geen checked exception is, telt als storing.
     @Test
     void verstuurEmail_onverwachteFoutVanDeClient_gooitVerzendExceptionZonderStatus() {
-        IllegalStateException fout = new IllegalStateException("onleesbaar");
+        IllegalStateException fout = new IllegalStateException("onverwacht");
         Mockito.when(sendAMessageApi.sendEmail(any()))
                 .thenReturn(Uni.createFrom().failure(fout));
 
