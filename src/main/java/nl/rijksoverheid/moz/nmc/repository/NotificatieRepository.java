@@ -116,7 +116,8 @@ public class NotificatieRepository implements PanacheRepositoryBase<Notificatie,
 
     /**
      * De gewrapte sleutel met de laagste KEK-versie boven {@code kekVersie}, zonder vergrendeling. Wie
-     * steeds de gevonden versie teruggeeft, krijgt van elke KEK-versie in de tabel één sleutel.
+     * de gevonden versie steeds aan de volgende aanroep meegeeft, krijgt van elke KEK-versie in de tabel
+     * één sleutel.
      */
     @SuppressWarnings("unchecked")
     public Optional<GewrapteSleutel> eersteSleutelBovenKekVersie(int kekVersie) {

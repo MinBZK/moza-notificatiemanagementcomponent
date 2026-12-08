@@ -7,17 +7,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
+import jakarta.annotation.PostConstruct;
 import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
-import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
-import java.util.logging.Level;
 import nl.rijksoverheid.moz.nmc.domain.Notificatie;
 import nl.rijksoverheid.moz.nmc.domain.Ontvanger;
+import nl.rijksoverheid.moz.nmc.repository.GewrapteSleutel;
 import nl.rijksoverheid.moz.nmc.repository.NotificatieRepository;
 import nl.rijksoverheid.moz.nmc.service.Overgangsfunctie;
-import nl.rijksoverheid.moz.nmc.testhelper.LogVanger;
 import nl.rijksoverheid.moz.nmc.testhelper.NotificatieFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.SleutelFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.TestDatabase;
@@ -42,6 +43,9 @@ class KekOpstartcontroleTest {
 
     @Inject
     NotificatieRepository notificatieRepository;
+
+    @Inject
+    EntityManager entityManager;
 
     @BeforeEach
     void setUp() {
@@ -68,10 +72,26 @@ class KekOpstartcontroleTest {
         assertDoesNotThrow(kekOpstartcontrole::controleer);
     }
 
+    // De test roept controleer() zelf aan; zonder deze annotatie draait hij bij het opstarten niet.
+    @Test
+    void controleer_draaitBijHetAanmakenVanDeBean() throws NoSuchMethodException {
+        assertTrue(KekOpstartcontrole.class.getDeclaredMethod("controleer").isAnnotationPresent(PostConstruct.class));
+    }
+
     @Test
     void controleer_gewisteSleutel_teltNietMee() {
         UUID id = opgeslagen(andereKek(2));
         QuarkusTransaction.requiringNew().run(() -> notificatieRepository.wisSleutel(id));
+
+        assertDoesNotThrow(kekOpstartcontrole::controleer);
+    }
+
+    // Wissen zet ook de KEK-versie op leeg; hier blijft die staan, zodat alleen het filter op de sleutel
+    // de rij buiten de controle houdt.
+    @Test
+    void controleer_rijMetKekVersieZonderSleutel_teltNietMee() {
+        UUID id = opgeslagen(andereKek(2));
+        QuarkusTransaction.requiringNew().run(() -> NotificatieFixtures.wisAlleenSleutel(entityManager, id));
 
         assertDoesNotThrow(kekOpstartcontrole::controleer);
     }
@@ -83,19 +103,37 @@ class KekOpstartcontroleTest {
         IllegalStateException fout = assertThrows(IllegalStateException.class, kekOpstartcontrole::controleer);
 
         assertTrue(
-                fout.getMessage().startsWith("nmc.kek.versie.2 opent de sleutel van notificatie " + id),
+                fout.getMessage().startsWith("nmc.kek.versie.2 past niet bij de sleutel van notificatie " + id),
                 fout.getMessage());
     }
 
     // De laagste versie klopt niet, de hogere wel: de controle stopt niet bij de eerste versie die opengaat.
+    // Een rij onder versie 2 heeft een kleiner id, zodat een volgorde op alleen het id versie 1 overslaat.
     @Test
     void controleer_laagsteVersieGewraptMetAndereKek_gooitIllegalStateException() {
-        opgeslagen(andereKek(1));
-        opgeslagen(juisteKek(2));
+        UUID fout1 = opgeslagen(andereKek(1));
+        plantVersie2MetKleinerIdDan(fout1);
 
         IllegalStateException fout = assertThrows(IllegalStateException.class, kekOpstartcontrole::controleer);
 
-        assertTrue(fout.getMessage().startsWith("nmc.kek.versie.1 "), fout.getMessage());
+        assertTrue(
+                fout.getMessage().startsWith("nmc.kek.versie.1 past niet bij de sleutel van notificatie " + fout1),
+                fout.getMessage());
+    }
+
+    @Test
+    void eersteSleutelBovenKekVersie_meerdereVersies_geeftPerAanroepDeVolgendeVersie() {
+        UUID versie1 = opgeslagen(juisteKek(1));
+        UUID kleinsteVersie2 = plantVersie2MetKleinerIdDan(versie1);
+
+        GewrapteSleutel eerste = eersteSleutelBoven(0).orElseThrow();
+        GewrapteSleutel tweede = eersteSleutelBoven(1).orElseThrow();
+
+        assertEquals(1, eerste.kekVersie());
+        assertEquals(versie1, eerste.notificatieId());
+        assertEquals(2, tweede.kekVersie());
+        assertEquals(kleinsteVersie2, tweede.notificatieId());
+        assertTrue(eersteSleutelBoven(2).isEmpty());
     }
 
     @Test
@@ -108,26 +146,33 @@ class KekOpstartcontroleTest {
         assertTrue(fout.getMessage().startsWith("nmc.kek.versie.2 "), fout.getMessage());
     }
 
-    // Tijdens de uitrol van een rotatie kent een oude pod de nieuwe versie niet; die moet kunnen herstarten.
-    // Na een versie die niet is geconfigureerd gaat de controle door met de volgende.
     @Test
-    void controleer_versiesNietGeconfigureerd_waarschuwtPerVersieEnSlaagt() {
+    void controleer_versieNietGeconfigureerd_gooitIllegalStateException() {
+        opgeslagen(juisteKek(1));
         opgeslagen(juisteKek(2));
         opgeslagen(andereKek(3));
-        opgeslagen(andereKek(3));
-        opgeslagen(andereKek(5));
 
-        try (LogVanger log = LogVanger.van(KekOpstartcontrole.class)) {
-            assertDoesNotThrow(kekOpstartcontrole::controleer);
+        IllegalStateException fout = assertThrows(IllegalStateException.class, kekOpstartcontrole::controleer);
 
-            assertEquals(
-                    List.of(
-                            "KEK-versie 3 is niet geconfigureerd, terwijl er notificaties met een sleutel onder die"
-                                    + " versie bestaan",
-                            "KEK-versie 5 is niet geconfigureerd, terwijl er notificaties met een sleutel onder die"
-                                    + " versie bestaan"),
-                    log.regelsOpNiveau(Level.WARNING));
+        assertTrue(fout.getMessage().startsWith("nmc.kek.versie.3 is niet geconfigureerd"), fout.getMessage());
+    }
+
+    // PostgreSQL sorteert een uuid op zijn bytes; dat is de volgorde van de tekstvorm, niet die van
+    // UUID.compareTo. Geeft het kleinste id onder versie 2 terug.
+    private UUID plantVersie2MetKleinerIdDan(UUID grens) {
+        UUID kleinste = opgeslagen(juisteKek(2));
+
+        while (kleinste.toString().compareTo(grens.toString()) > 0) {
+            UUID volgende = opgeslagen(juisteKek(2));
+            kleinste = volgende.toString().compareTo(kleinste.toString()) < 0 ? volgende : kleinste;
         }
+
+        return kleinste;
+    }
+
+    private Optional<GewrapteSleutel> eersteSleutelBoven(int kekVersie) {
+        return QuarkusTransaction.requiringNew()
+                .call(() -> notificatieRepository.eersteSleutelBovenKekVersie(kekVersie));
     }
 
     private static Sleutelbeheer juisteKek(int versie) {

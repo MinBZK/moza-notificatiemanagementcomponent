@@ -1,6 +1,5 @@
 package nl.rijksoverheid.moz.nmc.service.sleutel;
 
-import io.quarkus.logging.Log;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.runtime.Startup;
 import jakarta.annotation.PostConstruct;
@@ -16,9 +15,8 @@ import nl.rijksoverheid.moz.nmc.repository.NotificatieRepository;
  * enkele sleutel die onder die versie is gewrapt.
  * <p>
  * Van elke KEK-versie die in {@code notificatie} voorkomt, wordt één gewrapte sleutel uitgepakt: een
- * query per versie. Gaat die niet open, dan start de applicatie niet. Een versie zonder rijen valt niet
- * te controleren. Een versie die hier niet is geconfigureerd, houdt het opstarten niet tegen en geeft
- * alleen een waarschuwing: tijdens de uitrol van een rotatie kent een oude pod de nieuwe versie nog niet.
+ * query per versie. Gaat die niet open of is de versie niet geconfigureerd, dan start de applicatie
+ * niet. Een versie zonder rijen valt niet te controleren.
  */
 @Startup
 @ApplicationScoped
@@ -57,15 +55,15 @@ public class KekOpstartcontrole {
                     sleutel.notificatieId(),
                     new VersleuteldeGegevens(null, null, sleutel.sleutelGewrapt(), sleutel.kekVersie()));
         } catch (KekOntbreektException e) {
-            Log.warnf(
-                    "KEK-versie %d is niet geconfigureerd, terwijl er notificaties met een sleutel onder die"
-                            + " versie bestaan",
-                    sleutel.kekVersie());
+            throw new IllegalStateException(
+                    "nmc.kek.versie." + sleutel.kekVersie() + " is niet geconfigureerd, terwijl er notificaties"
+                            + " met een sleutel onder die versie bestaan",
+                    e);
         } catch (OntsleutelenMisluktException e) {
             throw new IllegalStateException(
-                    "nmc.kek.versie." + sleutel.kekVersie() + " opent de sleutel van notificatie "
-                            + sleutel.notificatieId() + " niet: de KEK van deze versie is een andere dan waarmee"
-                            + " de bestaande sleutels zijn gewrapt",
+                    "nmc.kek.versie." + sleutel.kekVersie() + " past niet bij de sleutel van notificatie "
+                            + sleutel.notificatieId() + ": de KEK is een andere dan waarmee de sleutels onder deze"
+                            + " versie zijn gewrapt, of de sleutel op deze rij is beschadigd",
                     e);
         }
     }
