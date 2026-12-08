@@ -190,7 +190,9 @@ class ConfigMappingTest {
                 config.getConfigMapping(VerzendbudgetConfig.class),
                 config.getConfigMapping(WissenConfig.class),
                 config.getConfigMapping(AfleverbewijsConfig.class),
-                config.getConfigMapping(FscConfig.class));
+                config.getConfigMapping(FscConfig.class),
+                config.getValue("quarkus.rest-client.notify.connect-timeout", Long.class),
+                config.getValue("quarkus.rest-client.notify.read-timeout", Long.class));
     }
 
     @Test

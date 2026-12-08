@@ -3,8 +3,10 @@ package nl.rijksoverheid.moz.nmc.config;
 import io.quarkus.runtime.Startup;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.net.URI;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.Set;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
  * Controleert bij het opstarten de regels die over meer dan één property gaan. Een geschonden regel
@@ -23,11 +25,30 @@ public class ConfigValidatie {
             VerzendbudgetConfig verzendbudget,
             WissenConfig wissen,
             AfleverbewijsConfig afleverbewijs,
-            FscConfig fsc) {
+            FscConfig fsc,
+            @ConfigProperty(name = "quarkus.rest-client.notify.connect-timeout") long notifyConnectTimeoutMs,
+            @ConfigProperty(name = "quarkus.rest-client.notify.read-timeout") long notifyReadTimeoutMs) {
         // Een aanroep die langer duurt dan de lease, laat een tweede worker dezelfde bundel nog eens afleveren.
         if (webhook.timeout().compareTo(taak.lease()) >= 0) {
             throw new IllegalStateException("nmc.webhook.timeout moet korter dan nmc.taak.lease (" + taak.lease()
                     + ") zijn, is " + webhook.timeout());
+        }
+
+        // Nul of minder zet de time-out van de client uit.
+        if (notifyConnectTimeoutMs <= 0 || notifyReadTimeoutMs <= 0) {
+            throw new IllegalStateException("quarkus.rest-client.notify.connect-timeout en"
+                    + " quarkus.rest-client.notify.read-timeout moeten groter dan 0 zijn, zijn "
+                    + notifyConnectTimeoutMs + " ms en " + notifyReadTimeoutMs + " ms");
+        }
+
+        // De handler verlengt de lease vóór elke aanroep van NotifyNL, niet tijdens.
+        Duration notifyTimeout = Duration.ofMillis(notifyConnectTimeoutMs).plusMillis(notifyReadTimeoutMs);
+
+        if (notifyTimeout.compareTo(taak.lease()) >= 0) {
+            throw new IllegalStateException("quarkus.rest-client.notify.connect-timeout en"
+                    + " quarkus.rest-client.notify.read-timeout moeten samen korter dan nmc.taak.lease ("
+                    + taak.lease() + ") zijn, zijn " + notifyConnectTimeoutMs + " ms + " + notifyReadTimeoutMs
+                    + " ms");
         }
 
         if ((long) verzendbudget.verzendReservering() + verzendbudget.navraagReservering()
