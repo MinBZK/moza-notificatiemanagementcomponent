@@ -22,6 +22,7 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.mockito.InjectSpy;
+import io.smallrye.mutiny.Uni;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
@@ -122,11 +123,12 @@ class HerverzendingTest {
         NotifyNLFixtures.stubJwt(notifyNLJwtFactory);
         // Elke poging krijgt een eigen NotifyNL-id, afgeleid van haar reference: notify_id is uniek.
         when(sendAMessageApi.sendEmail(any()))
-                .thenAnswer(a -> new SendEmailResponse()
-                        .id(UUID.nameUUIDFromBytes(a.<SendEmailRequest>getArgument(0)
-                                        .getReference()
-                                        .getBytes(StandardCharsets.UTF_8))
-                                .toString()));
+                .thenAnswer(a -> Uni.createFrom()
+                        .item(new SendEmailResponse()
+                                .id(UUID.nameUUIDFromBytes(a.<SendEmailRequest>getArgument(0)
+                                                .getReference()
+                                                .getBytes(StandardCharsets.UTF_8))
+                                        .toString())));
     }
 
     @ParameterizedTest
@@ -301,7 +303,7 @@ class HerverzendingTest {
                     receiptVerwerker.verwerk(
                             notifyId, aanroep.<SendEmailRequest>getArgument(0).getReference(), "delivered", clock.nu());
 
-                    return new SendEmailResponse().id(notifyId.toString());
+                    return Uni.createFrom().item(new SendEmailResponse().id(notifyId.toString()));
                 })
                 .when(sendAMessageApi)
                 .sendEmail(any());
@@ -375,7 +377,7 @@ class HerverzendingTest {
             return poging;
         });
         when(getMessageDataApi.getMultipleMessagesStatus(any(), any(), any(), any(), any()))
-                .thenReturn(new GetMultipleMessagesResponse().notifications(List.of()));
+                .thenReturn(Uni.createFrom().item(new GetMultipleMessagesResponse().notifications(List.of())));
         maakDue();
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -450,7 +452,7 @@ class HerverzendingTest {
                 .when(sendAMessageApi)
                 .sendEmail(any());
         when(getMessageDataApi.getMultipleMessagesStatus(any(), any(), any(), any(), any()))
-                .thenReturn(new GetMultipleMessagesResponse().notifications(List.of()));
+                .thenReturn(Uni.createFrom().item(new GetMultipleMessagesResponse().notifications(List.of())));
         UUID id = aannameService.neemAan(opdracht());
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
         assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());

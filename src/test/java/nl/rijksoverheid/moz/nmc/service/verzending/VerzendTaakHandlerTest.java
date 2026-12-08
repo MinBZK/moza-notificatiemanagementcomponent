@@ -20,6 +20,7 @@ import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.smallrye.mutiny.Uni;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
@@ -135,7 +136,8 @@ class VerzendTaakHandlerTest {
     @Test
     void decentraal_happyFlow_verzondenMetPogingNavraagtaakEnAfgerondeVerzendtaak() {
         UUID notifyId = UUID.randomUUID();
-        when(sendAMessageApi.sendEmail(any())).thenReturn(new SendEmailResponse().id(notifyId.toString()));
+        when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom().item(new SendEmailResponse().id(notifyId.toString())));
         UUID id = aannameService.neemAan(decentraal());
 
         assertEquals(1, TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN));
@@ -172,7 +174,8 @@ class VerzendTaakHandlerTest {
     void centraal_happyFlow_haaltHetAdresOpInDeVerzendtaakEnBewaartHetNiet() {
         when(profielApi.apiProfielserviceV1PartijPost(any())).thenReturn(partijMetEmail(EMAIL));
         when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(new SendEmailResponse().id(UUID.randomUUID().toString()));
+                .thenReturn(Uni.createFrom()
+                        .item(new SendEmailResponse().id(UUID.randomUUID().toString())));
         UUID id = aannameService.neemAan(centraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -251,7 +254,8 @@ class VerzendTaakHandlerTest {
     @Test
     void verzendtaakZonderPayload_verstuurtMetDeGegevensVanDeNotificatie() {
         when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(new SendEmailResponse().id(UUID.randomUUID().toString()));
+                .thenReturn(Uni.createFrom()
+                        .item(new SendEmailResponse().id(UUID.randomUUID().toString())));
         UUID id = aannameService.neemAan(decentraal());
         UUID dvId = notificatie(id).getDvId();
         QuarkusTransaction.requiringNew().run(() -> {
@@ -366,7 +370,8 @@ class VerzendTaakHandlerTest {
     // opnieuw lopen en nooit technisch-mislukt worden.
     @Test
     void notifyGeeftEenOngeldigNotificatieId_kostEenPoging() {
-        when(sendAMessageApi.sendEmail(any())).thenReturn(new SendEmailResponse().id("geen-uuid"));
+        when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom().item(new SendEmailResponse().id("geen-uuid")));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -583,10 +588,11 @@ class VerzendTaakHandlerTest {
         UUID notifyId = UUID.randomUUID();
         when(getMessageDataApi.getMultipleMessagesStatus(
                         isNull(), isNull(), eq(poging.getId().toString()), isNull(), isNull()))
-                .thenReturn(new GetMultipleMessagesResponse()
-                        .notifications(List.of(new GetOneMessageResponse()
-                                .id(notifyId.toString())
-                                .reference(poging.getId().toString()))));
+                .thenReturn(Uni.createFrom()
+                        .item(new GetMultipleMessagesResponse()
+                                .notifications(List.of(new GetOneMessageResponse()
+                                        .id(notifyId.toString())
+                                        .reference(poging.getId().toString())))));
         zetDue(uitgesteld, clock.nu().minusSeconds(1));
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -601,9 +607,10 @@ class VerzendTaakHandlerTest {
     void notifyNietBereikbaar_steltUit_enHerclaimZonderTrefferVerstuurtOpnieuwMetDezelfdePoging() {
         when(sendAMessageApi.sendEmail(any()))
                 .thenThrow(new ProcessingException("connection timed out"))
-                .thenReturn(new SendEmailResponse().id(UUID.randomUUID().toString()));
+                .thenReturn(Uni.createFrom()
+                        .item(new SendEmailResponse().id(UUID.randomUUID().toString())));
         when(getMessageDataApi.getMultipleMessagesStatus(any(), any(), any(), any(), any()))
-                .thenReturn(new GetMultipleMessagesResponse().notifications(List.of()));
+                .thenReturn(Uni.createFrom().item(new GetMultipleMessagesResponse().notifications(List.of())));
         UUID id = aannameService.neemAan(decentraal());
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
         zetDue(taken().getFirst(), clock.nu().minusSeconds(1));
@@ -625,7 +632,7 @@ class VerzendTaakHandlerTest {
             SendEmailRequest verzoek = aanroep.getArgument(0);
             receiptVerwerker.verwerk(notifyId, verzoek.getReference(), "delivered", clock.nu());
 
-            return new SendEmailResponse().id(notifyId.toString());
+            return Uni.createFrom().item(new SendEmailResponse().id(notifyId.toString()));
         });
         UUID id = aannameService.neemAan(decentraal());
 
@@ -780,7 +787,7 @@ class VerzendTaakHandlerTest {
             SendEmailRequest verzoek = aanroep.getArgument(0);
             receiptVerwerker.verwerk(eerder, verzoek.getReference(), "delivered", clock.nu());
 
-            return new SendEmailResponse().id(nieuw.toString());
+            return Uni.createFrom().item(new SendEmailResponse().id(nieuw.toString()));
         });
         UUID id = aannameService.neemAan(decentraal());
 
@@ -852,7 +859,8 @@ class VerzendTaakHandlerTest {
         when(sendAMessageApi.sendEmail(any())).thenAnswer(aanroep -> {
             claimDoorAndereWorker(taakId);
 
-            return new SendEmailResponse().id(UUID.randomUUID().toString());
+            return Uni.createFrom()
+                    .item(new SendEmailResponse().id(UUID.randomUUID().toString()));
         });
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -912,7 +920,8 @@ class VerzendTaakHandlerTest {
     // Een decentrale notificatie op verzonden, met een lopende poging en haar navraagtaak.
     private UUID verzonden() {
         when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(new SendEmailResponse().id(UUID.randomUUID().toString()));
+                .thenReturn(Uni.createFrom()
+                        .item(new SendEmailResponse().id(UUID.randomUUID().toString())));
         UUID id = aannameService.neemAan(decentraal());
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
         assertEquals(NotificatieStatus.VERZONDEN, notificatie(id).getStatus());

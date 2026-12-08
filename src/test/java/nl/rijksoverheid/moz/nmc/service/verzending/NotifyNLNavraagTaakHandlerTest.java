@@ -15,6 +15,7 @@ import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.smallrye.mutiny.Uni;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
@@ -91,7 +92,8 @@ class NotifyNLNavraagTaakHandlerTest {
         Verzonden verzonden = verzonden(clock.nu().minusHours(2));
         OffsetDateTime afgeleverd = clock.nu().minusHours(1).truncatedTo(ChronoUnit.MICROS);
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
-                .thenReturn(new GetOneMessageResponse().status("delivered").completedAt(afgeleverd.toString()));
+                .thenReturn(Uni.createFrom()
+                        .item(new GetOneMessageResponse().status("delivered").completedAt(afgeleverd.toString())));
 
         assertEquals(1, TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN));
 
@@ -142,7 +144,7 @@ class NotifyNLNavraagTaakHandlerTest {
         OffsetDateTime verzondenOp = clock.nu().minusHours(2).truncatedTo(ChronoUnit.MICROS);
         Verzonden verzonden = verzonden(verzondenOp);
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
-                .thenReturn(new GetOneMessageResponse().status("sending"));
+                .thenReturn(Uni.createFrom().item(new GetOneMessageResponse().status("sending")));
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
 
@@ -160,7 +162,7 @@ class NotifyNLNavraagTaakHandlerTest {
     void navraag_tussenstatusNaDeBewaartermijn_leidtTotBezorgstatusOnbekend() {
         Verzonden verzonden = verzonden(clock.nu().minusDays(8));
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
-                .thenReturn(new GetOneMessageResponse().status("pending"));
+                .thenReturn(Uni.createFrom().item(new GetOneMessageResponse().status("pending")));
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
 
@@ -293,7 +295,8 @@ class NotifyNLNavraagTaakHandlerTest {
             verzonden(clock.nu().minusHours(2));
         }
 
-        when(getMessageDataApi.getMessageData(any())).thenReturn(new GetOneMessageResponse().status("sending"));
+        when(getMessageDataApi.getMessageData(any()))
+                .thenReturn(Uni.createFrom().item(new GetOneMessageResponse().status("sending")));
 
         assertEquals(10, TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN));
         assertEquals(0, TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN), "de ruimte voor dit tijdvak is op");

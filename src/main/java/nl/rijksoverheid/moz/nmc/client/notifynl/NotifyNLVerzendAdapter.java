@@ -4,11 +4,13 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.logging.Log;
+import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Map;
@@ -29,6 +31,9 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
  * en vraagt een afleverstatus op. Elke aanroep krijgt een vers JWT: de adapter bouwt het met
  * {@link NotifyNLJwtFactory} en zet het in {@link NotifyNLAuthorizationHolder}, waarna
  * {@link NotifyNLCredentialsProvider} het als bearer token meegeeft.
+ * <p>
+ * Een aanroep duurt in totaal ten hoogste de connect- plus de read-time-out van de client; daarna
+ * geldt NotifyNL als niet bereikbaar.
  */
 @ApplicationScoped
 public class NotifyNLVerzendAdapter {
@@ -42,13 +47,16 @@ public class NotifyNLVerzendAdapter {
     private final NotifyNLJwtFactory notifyNLJwtFactory;
     private final NotifyNLAuthorizationHolder notifyNLAuthorizationHolder;
     private final String notifyApiKey;
+    private final Duration grens;
 
     public NotifyNLVerzendAdapter(
             @RestClient SendAMessageApi sendAMessageApi,
             @RestClient GetMessageDataApi getMessageDataApi,
             NotifyNLJwtFactory notifyNLJwtFactory,
             NotifyNLAuthorizationHolder notifyNLAuthorizationHolder,
-            @ConfigProperty(name = "notify.api-key") Optional<String> notifyApiKey) {
+            @ConfigProperty(name = "notify.api-key") Optional<String> notifyApiKey,
+            @ConfigProperty(name = "quarkus.rest-client.notify.connect-timeout") long connectTimeoutMs,
+            @ConfigProperty(name = "quarkus.rest-client.notify.read-timeout") long readTimeoutMs) {
         this.sendAMessageApi = sendAMessageApi;
         this.getMessageDataApi = getMessageDataApi;
         this.notifyNLJwtFactory = notifyNLJwtFactory;
@@ -56,6 +64,7 @@ public class NotifyNLVerzendAdapter {
         this.notifyApiKey = notifyApiKey
                 .filter(s -> !s.isBlank())
                 .orElseThrow(() -> new IllegalStateException("notify.api-key is niet geconfigureerd"));
+        this.grens = Duration.ofMillis(connectTimeoutMs).plusMillis(readTimeoutMs);
     }
 
     public UUID verstuurEmail(
@@ -97,7 +106,7 @@ public class NotifyNLVerzendAdapter {
 
         try {
             GetMultipleMessagesResponse antwoord =
-                    getMessageDataApi.getMultipleMessagesStatus(null, null, reference, null, null);
+                    wacht(getMessageDataApi.getMultipleMessagesStatus(null, null, reference, null, null));
 
             return antwoord == null || antwoord.getNotifications() == null
                     ? Optional.empty()
@@ -126,7 +135,7 @@ public class NotifyNLVerzendAdapter {
         autoriseer();
 
         try {
-            GetOneMessageResponse antwoord = getMessageDataApi.getMessageData(notifyId.toString());
+            GetOneMessageResponse antwoord = wacht(getMessageDataApi.getMessageData(notifyId.toString()));
 
             if (antwoord == null || antwoord.getStatus() == null) {
                 throw new NotifyNLVerzendException("NotifyNL gaf geen status terug voor " + notifyId);
@@ -145,6 +154,17 @@ public class NotifyNLVerzendAdapter {
         } catch (ProcessingException e) {
             throw new NotifyNLVerzendException("NotifyNL was niet bereikbaar bij de navraag", e);
         }
+    }
+
+    // De read-time-out van de client geldt tussen twee stukken antwoord en begrenst ook het wachten op
+    // een verbinding; een NotifyNL die zijn antwoord rekt houdt de aanroep anders langer open dan de
+    // lease van de taak.
+    private <T> T wacht(Uni<T> aanroep) {
+        return aanroep.ifNoItem()
+                .after(grens)
+                .failWith(() -> new ProcessingException("NotifyNL antwoordde niet binnen " + grens))
+                .await()
+                .indefinitely();
     }
 
     // Het eerste bruikbare tijdstip; een onleesbaar tijdstip telt als afwezig.
@@ -188,7 +208,7 @@ public class NotifyNLVerzendAdapter {
 
     private SendEmailResponse verstuur(SendEmailRequest notifyRequest) throws NotifyNLVerzendException {
         try {
-            return sendAMessageApi.sendEmail(notifyRequest);
+            return wacht(sendAMessageApi.sendEmail(notifyRequest));
         } catch (WebApplicationException e) {
             Response response = e.getResponse();
             String body = NotifyNLFoutmelding.body(response);
