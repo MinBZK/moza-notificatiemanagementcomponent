@@ -161,8 +161,9 @@ public class NotifyNLVerzendAdapter {
     // een verbinding; een NotifyNL die zijn antwoord rekt houdt de aanroep anders langer open dan de
     // lease van de taak.
     //
-    // De client levert een fout zonder antwoord (geen verbinding, time-out, onleesbare body) kaal af,
-    // zonder ProcessingException eromheen; hier krijgt hij die terug, zodat hij als storing telt.
+    // De client levert een fout zonder antwoord (geen verbinding, time-out, een antwoord van het
+    // verkeerde type) kaal af, zonder ProcessingException eromheen; hier krijgt hij die terug, zodat
+    // hij als storing telt.
     private <T> T wacht(Uni<T> aanroep) {
         try {
             return aanroep.ifNoItem()
@@ -174,9 +175,8 @@ public class NotifyNLVerzendAdapter {
                     .await()
                     .indefinitely();
         } catch (CompletionException e) {
-            // Alleen een onderbroken wachtende thread komt hier nog uit.
-            Thread.currentThread().interrupt();
-
+            // Alleen een onderbroken wachtende thread komt hier nog uit; Mutiny heeft de onderbreking dan
+            // al teruggezet op de thread.
             throw new ProcessingException(e.getCause());
         }
     }
