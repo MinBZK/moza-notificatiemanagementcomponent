@@ -130,7 +130,7 @@ applicatie niet, `notify.api-key` en `hash.pepper` falen pas bij het eerste gebr
 | `notify.callback.bearer-token` | `NotifyNLCallbackAuthFilter`: controle op de NotifyNL-callback |
 | `hash.pepper` | `HashHelper`: HMAC-SHA-256 om BSN/KVK/RSIN en e-mailadressen te pseudonimiseren voor het logboek, en voor de HMAC's van `dvRef` en de inhoud waaraan de aanname een herhaalde aanvraag herkent |
 | `nmc.kek.huidige-versie` | `ConfigKekProvider`: KEK-versie waarmee `Sleutelbeheer` nieuwe sleutels wrapt |
-| `nmc.kek.versie.<n>` | `ConfigKekProvider`: KEK per versie, base64 van 32 bytes; oudere versies zolang er rijen mee bestaan |
+| `nmc.kek.versie.<n>` | `ConfigKekProvider`: KEK per versie, base64 van 32 bytes; oudere versies zolang er rijen mee bestaan. `KekOpstartcontrole` laat de applicatie niet starten als een versie de bestaande sleutels niet opent |
 | `nmc.webhook.jwt.private-key` | `WebhookSleutel`: RSA-sleutel (PKCS#8-PEM, minstens 2048 bits) voor de webhook-JWT |
 | `nmc.webhook.jwt.key-id` | `WebhookSleutel`: `kid` in de JWT-header en de JWKS |
 | `nmc.fsc.jwks-url` | `FscTokenValidator`: de JWKS van de Manager die de FSC-toegangstokens uitgeeft |

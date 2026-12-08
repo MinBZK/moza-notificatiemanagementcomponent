@@ -234,7 +234,8 @@ bijwerkt.
 **Ontvanger en personalisation staan versleuteld op de rij** (`Sleutelbeheer`, een
 eigen sleutel per notificatie, gewrapt met de KEK): bij decentrale regie het
 e-mailadres van de aanroeper, bij centrale regie het identificerend nummer, nooit het
-adres uit de Profielservice.
+adres uit de Profielservice. Bij het opstarten toetst `KekOpstartcontrole` de geconfigureerde
+KEK's aan de sleutels die al in de database staan.
 
 ### Statusmodel en eventlog
 

@@ -47,6 +47,17 @@ public class NotificatieRepository implements PanacheRepositoryBase<Notificatie,
                FOR UPDATE SKIP LOCKED
             """;
 
+    // Native om dezelfde projectie; de partiële index op (kek_versie, id) levert de rij zonder de tabel
+    // door te lezen.
+    private static final String EERSTE_SLEUTEL_BOVEN_KEK_VERSIE_SQL = """
+            SELECT id, sleutel_gewrapt, kek_versie
+              FROM notificatie
+             WHERE kek_versie > ?1
+               AND sleutel_gewrapt IS NOT NULL
+             ORDER BY kek_versie, id
+             FETCH FIRST 1 ROWS ONLY
+            """;
+
     // Zonder de versie en zonder event: wissen en herwrappen zijn geen overgang. Native, omdat deze
     // kolommen op de entity updatable = false staan.
     private static final String WIS_SLEUTEL_SQL =
@@ -100,9 +111,29 @@ public class NotificatieRepository implements PanacheRepositoryBase<Notificatie,
                 .setParameter(3, maximum)
                 .getResultList();
 
-        return rijen.stream()
-                .map(rij -> new GewrapteSleutel((UUID) rij[0], (byte[]) rij[1], (Integer) rij[2]))
-                .toList();
+        return rijen.stream().map(NotificatieRepository::gewrapteSleutel).toList();
+    }
+
+    /**
+     * De gewrapte sleutel met de laagste KEK-versie boven {@code kekVersie}, zonder vergrendeling. Wie
+     * steeds de gevonden versie teruggeeft, krijgt van elke KEK-versie in de tabel één sleutel.
+     */
+    @SuppressWarnings("unchecked")
+    public Optional<GewrapteSleutel> eersteSleutelBovenKekVersie(int kekVersie) {
+        List<Object[]> rijen = getEntityManager()
+                .createNativeQuery(EERSTE_SLEUTEL_BOVEN_KEK_VERSIE_SQL)
+                .unwrap(NativeQuery.class)
+                .addScalar("id", UUID.class)
+                .addScalar("sleutel_gewrapt", StandardBasicTypes.BINARY)
+                .addScalar("kek_versie", StandardBasicTypes.INTEGER)
+                .setParameter(1, kekVersie)
+                .getResultList();
+
+        return rijen.stream().findFirst().map(NotificatieRepository::gewrapteSleutel);
+    }
+
+    private static GewrapteSleutel gewrapteSleutel(Object[] rij) {
+        return new GewrapteSleutel((UUID) rij[0], (byte[]) rij[1], (Integer) rij[2]);
     }
 
     /**

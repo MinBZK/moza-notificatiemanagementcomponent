@@ -126,7 +126,8 @@ public class Sleutelbeheer {
         return versleutelVeld(kek(kekVersie), aadSleutel(kekVersie, notificatieId), sleutel.getEncoded());
     }
 
-    // Package-private zodat SleutelbeheerTest het uitpakken los kan toetsen.
+    // Package-private voor KekOpstartcontrole, die alleen de gewrapte sleutel toetst, en zodat
+    // SleutelbeheerTest het uitpakken los kan toetsen.
     SecretKey pakUit(UUID notificatieId, VersleuteldeGegevens gegevens) {
         Objects.requireNonNull(notificatieId, "notificatieId is verplicht");
         Objects.requireNonNull(gegevens, "gegevens is verplicht");
