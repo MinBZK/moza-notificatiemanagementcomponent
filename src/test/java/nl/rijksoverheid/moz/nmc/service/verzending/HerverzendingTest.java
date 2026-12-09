@@ -11,7 +11,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -180,9 +179,10 @@ class HerverzendingTest {
                     receiptVerwerker.verwerk(
                             eerste.getNotifyId(), eerste.getId().toString(), "delivered", fout.plusMinutes(1));
 
-                    throw new WebApplicationException(Response.status(400)
-                            .entity(NotifyNLFixtures.ADRES_AFGEWEZEN)
-                            .build());
+                    return Uni.createFrom()
+                            .failure(new WebApplicationException(Response.status(400)
+                                    .entity(NotifyNLFixtures.ADRES_AFGEWEZEN)
+                                    .build()));
                 })
                 .when(sendAMessageApi)
                 .sendEmail(any());
@@ -448,7 +448,9 @@ class HerverzendingTest {
     // niet bij NotifyNL, dan verloopt de notificatie.
     @Test
     void uitstelVoorbijGeldigTot_verlooptAlsDePogingNietBijNotifyNLLigt() {
-        doThrow(new WebApplicationException(Response.status(503).build()))
+        doReturn(Uni.createFrom()
+                        .failure(
+                                new WebApplicationException(Response.status(503).build())))
                 .when(sendAMessageApi)
                 .sendEmail(any());
         when(getMessageDataApi.getMultipleMessagesStatus(any(), any(), any(), any(), any()))

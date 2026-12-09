@@ -113,8 +113,9 @@ class NotifyNLVerzendAdapterTest {
     @Test
     void verstuurEmail_notifyNlFout_gooitNotifyNLVerzendException() {
         Mockito.when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new WebApplicationException(
-                        Response.status(Response.Status.BAD_REQUEST).build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(
+                                Response.status(Response.Status.BAD_REQUEST).build())));
 
         assertThrows(
                 NotifyNLVerzendException.class,
@@ -124,7 +125,8 @@ class NotifyNLVerzendAdapterTest {
     @Test
     void verstuurEmail_validationErrorOpHetAdres_isAdresafwijzing() {
         Mockito.when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new WebApplicationException(fout(400, NotifyNLFixtures.ADRES_AFGEWEZEN)));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(fout(400, NotifyNLFixtures.ADRES_AFGEWEZEN))));
 
         NotifyNLVerzendException e = assertThrows(
                 NotifyNLVerzendException.class, () -> adapter.verstuurEmail("geen-adres", TEST_TEMPLATE_ID, Map.of()));
@@ -136,7 +138,8 @@ class NotifyNLVerzendAdapterTest {
     @Test
     void verstuurEmail_andere400_isGeenAdresafwijzing() {
         Mockito.when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new WebApplicationException(fout(400, NotifyNLFixtures.TEAM_KEY_FOUT)));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(fout(400, NotifyNLFixtures.TEAM_KEY_FOUT))));
 
         NotifyNLVerzendException e = assertThrows(
                 NotifyNLVerzendException.class,
@@ -311,11 +314,13 @@ class NotifyNLVerzendAdapterTest {
     @Test
     void verstuurEmail_validationErrorOpEenAnderVeld_isGeenAdresafwijzing() {
         Mockito.when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(
-                        new WebApplicationException(
-                                fout(
-                                        400,
-                                        "{\"errors\":[{\"error\":\"ValidationError\",\"message\":\"template_id is not a valid UUID\"}],\"status_code\":400}")));
+                .thenReturn(
+                        Uni.createFrom()
+                                .failure(
+                                        new WebApplicationException(
+                                                fout(
+                                                        400,
+                                                        "{\"errors\":[{\"error\":\"ValidationError\",\"message\":\"template_id is not a valid UUID\"}],\"status_code\":400}"))));
 
         NotifyNLVerzendException e = assertThrows(
                 NotifyNLVerzendException.class,
@@ -360,7 +365,9 @@ class NotifyNLVerzendAdapterTest {
     @Test
     void zoekOpReference_foutstatus_gooitVerzendExceptionMetStatus() {
         Mockito.when(getMessageDataApi.getMultipleMessagesStatus(isNull(), isNull(), any(), isNull(), isNull()))
-                .thenThrow(new WebApplicationException(Response.status(503).build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(
+                                new WebApplicationException(Response.status(503).build())));
 
         NotifyNLVerzendException e =
                 assertThrows(NotifyNLVerzendException.class, () -> adapter.zoekOpReference("poging-1"));
@@ -435,7 +442,9 @@ class NotifyNLVerzendAdapterTest {
     void vraagStatusOp_404_isLeeg() throws Exception {
         UUID id = UUID.randomUUID();
         Mockito.when(getMessageDataApi.getMessageData(id.toString()))
-                .thenThrow(new WebApplicationException(Response.status(404).build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(
+                                new WebApplicationException(Response.status(404).build())));
 
         assertTrue(adapter.vraagStatusOp(id).isEmpty());
     }
@@ -449,7 +458,9 @@ class NotifyNLVerzendAdapterTest {
         Mockito.when(getMessageDataApi.getMessageData(geenAntwoord.toString()))
                 .thenReturn(Uni.createFrom().nullItem());
         Mockito.when(getMessageDataApi.getMessageData(fout.toString()))
-                .thenThrow(new WebApplicationException(Response.status(500).build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(
+                                new WebApplicationException(Response.status(500).build())));
         Mockito.when(getMessageDataApi.getMessageData(onbereikbaar.toString()))
                 .thenReturn(Uni.createFrom().failure(new TimeoutException("time-out")));
         Mockito.when(getMessageDataApi.getMessageData(leeg.toString()))
@@ -517,7 +528,9 @@ class NotifyNLVerzendAdapterTest {
     @Test
     void zoekOpReference_storingBijNotifyNL_gooitVerzendException() {
         Mockito.when(getMessageDataApi.getMultipleMessagesStatus(isNull(), isNull(), eq(REFERENCE), isNull(), isNull()))
-                .thenThrow(new WebApplicationException(Response.status(500).build()))
+                .thenReturn(Uni.createFrom()
+                        .failure(
+                                new WebApplicationException(Response.status(500).build())))
                 .thenReturn(Uni.createFrom().failure(new ConnectException("connection refused")));
 
         assertThrows(NotifyNLVerzendException.class, () -> adapter.zoekOpReference(REFERENCE), "een 500");
