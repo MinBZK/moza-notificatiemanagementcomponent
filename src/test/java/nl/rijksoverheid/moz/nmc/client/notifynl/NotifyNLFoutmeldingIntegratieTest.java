@@ -1,5 +1,6 @@
 package nl.rijksoverheid.moz.nmc.client.notifynl;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -11,6 +12,7 @@ import jakarta.inject.Inject;
 import java.net.URI;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.api.GetMessageDataApi;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.api.SendAMessageApi;
 import org.junit.jupiter.api.Test;
@@ -48,13 +50,57 @@ class NotifyNLFoutmeldingIntegratieTest {
         assertFalse(e.getMessage().contains("burger@example.nl"), e.getMessage());
     }
 
+    // De grens van de adapter (500 ms) is korter dan de 3 s van het endpoint; zonder grens komt de 403
+    // van het endpoint terug.
+    @Test
+    void verstuurEmail_antwoordNaDeGrens_geldtAlsNietBereikbaar() {
+        NotifyNLVerzendException e = assertThrows(
+                NotifyNLVerzendException.class,
+                () -> adapter("traag").verstuurEmail("burger@example.nl", "template", Map.of()));
+
+        assertEquals(Optional.empty(), e.status());
+        assertTrue(e.getMessage().contains("niet bereikbaar"), e.getMessage());
+    }
+
+    // De read-time-out van de client (300 ms) gaat af vóór de grens van de adapter (2,5 s) en vóór de
+    // 3 s van het endpoint.
+    @Test
+    void verstuurEmail_readTimeoutVanDeClient_geldtAlsNietBereikbaar() {
+        NotifyNLVerzendAdapter adapter = adapter(URI.create(basis + "/traag"), 300, 2_400);
+
+        NotifyNLVerzendException e = assertThrows(
+                NotifyNLVerzendException.class, () -> adapter.verstuurEmail("burger@example.nl", "template", Map.of()));
+
+        assertEquals(Optional.empty(), e.status());
+        assertTrue(e.getMessage().contains("niet bereikbaar"), e.getMessage());
+        assertFalse(String.valueOf(e.getCause().getMessage()).contains("antwoordde niet binnen"), "niet de grens");
+    }
+
+    // Op poort 1 luistert niets.
+    @Test
+    void verstuurEmail_geenVerbinding_geldtAlsNietBereikbaar() {
+        NotifyNLVerzendAdapter adapter = adapter(URI.create("http://localhost:1"), 30_000, 30_000);
+
+        NotifyNLVerzendException e = assertThrows(
+                NotifyNLVerzendException.class, () -> adapter.verstuurEmail("burger@example.nl", "template", Map.of()));
+
+        assertEquals(Optional.empty(), e.status());
+        assertTrue(e.getMessage().contains("niet bereikbaar"), e.getMessage());
+    }
+
     private NotifyNLVerzendAdapter adapter(String fout) {
+        return adapter(URI.create(basis + "/" + fout), 30_000, 400);
+    }
+
+    private NotifyNLVerzendAdapter adapter(URI adres, long readTimeoutMs, long grensNaVerbindenMs) {
         SendAMessageApi client = QuarkusRestClientBuilder.newBuilder()
-                .baseUri(URI.create(basis + "/" + fout))
+                .baseUri(adres)
+                .readTimeout(readTimeoutMs, TimeUnit.MILLISECONDS)
                 .build(SendAMessageApi.class);
 
         GetMessageDataApi navraag = QuarkusRestClientBuilder.newBuilder()
-                .baseUri(URI.create(basis + "/" + fout))
+                .baseUri(adres)
+                .readTimeout(readTimeoutMs, TimeUnit.MILLISECONDS)
                 .build(GetMessageDataApi.class);
 
         return new NotifyNLVerzendAdapter(
@@ -63,6 +109,8 @@ class NotifyNLFoutmeldingIntegratieTest {
                 notifyNLJwtFactory,
                 notifyNLAuthorizationHolder,
                 Optional.of(
-                        "niet-voor-productie-00000000-0000-0000-0000-000000000000-11111111-1111-1111-1111-111111111111"));
+                        "niet-voor-productie-00000000-0000-0000-0000-000000000000-11111111-1111-1111-1111-111111111111"),
+                100,
+                grensNaVerbindenMs);
     }
 }

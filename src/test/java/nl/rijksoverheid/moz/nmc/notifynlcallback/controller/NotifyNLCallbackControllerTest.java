@@ -12,6 +12,7 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.mockito.InjectSpy;
 import io.restassured.http.ContentType;
+import io.smallrye.mutiny.Uni;
 import jakarta.inject.Inject;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -304,7 +305,8 @@ class NotifyNLCallbackControllerTest {
 
     private UUID verstuurNotificatie() {
         UUID notifyNlId = UUID.randomUUID();
-        Mockito.when(sendAMessageApi.sendEmail(any())).thenReturn(new SendEmailResponse().id(notifyNlId.toString()));
+        Mockito.when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom().item(new SendEmailResponse().id(notifyNlId.toString())));
 
         given().contentType(ContentType.JSON)
                 .body(AANVRAAG)

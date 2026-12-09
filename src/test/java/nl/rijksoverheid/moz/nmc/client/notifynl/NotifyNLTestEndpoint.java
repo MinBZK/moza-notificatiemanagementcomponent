@@ -5,13 +5,21 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.core.Response;
 
-/** Nep-NotifyNL: antwoordt op het verzendpad met de fout uit het pad. */
+/** Nep-NotifyNL: antwoordt op het verzendpad met de fout uit het pad; {@code traag} antwoordt pas na 3 s. */
 @Path("/test/notifynl/{fout}")
 public class NotifyNLTestEndpoint {
 
     @POST
     @Path("/v2/notifications/email")
     public Response verstuur(@PathParam("fout") String fout) {
+        if ("traag".equals(fout)) {
+            try {
+                Thread.sleep(3_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
         return switch (fout) {
             case "auth" ->
                 Response.status(403)

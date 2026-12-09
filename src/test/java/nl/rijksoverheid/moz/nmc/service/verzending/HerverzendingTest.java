@@ -11,7 +11,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -22,6 +21,7 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.mockito.InjectSpy;
+import io.smallrye.mutiny.Uni;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
@@ -122,11 +122,12 @@ class HerverzendingTest {
         NotifyNLFixtures.stubJwt(notifyNLJwtFactory);
         // Elke poging krijgt een eigen NotifyNL-id, afgeleid van haar reference: notify_id is uniek.
         when(sendAMessageApi.sendEmail(any()))
-                .thenAnswer(a -> new SendEmailResponse()
-                        .id(UUID.nameUUIDFromBytes(a.<SendEmailRequest>getArgument(0)
-                                        .getReference()
-                                        .getBytes(StandardCharsets.UTF_8))
-                                .toString()));
+                .thenAnswer(a -> Uni.createFrom()
+                        .item(new SendEmailResponse()
+                                .id(UUID.nameUUIDFromBytes(a.<SendEmailRequest>getArgument(0)
+                                                .getReference()
+                                                .getBytes(StandardCharsets.UTF_8))
+                                        .toString())));
     }
 
     @ParameterizedTest
@@ -178,9 +179,10 @@ class HerverzendingTest {
                     receiptVerwerker.verwerk(
                             eerste.getNotifyId(), eerste.getId().toString(), "delivered", fout.plusMinutes(1));
 
-                    throw new WebApplicationException(Response.status(400)
-                            .entity(NotifyNLFixtures.ADRES_AFGEWEZEN)
-                            .build());
+                    return Uni.createFrom()
+                            .failure(new WebApplicationException(Response.status(400)
+                                    .entity(NotifyNLFixtures.ADRES_AFGEWEZEN)
+                                    .build()));
                 })
                 .when(sendAMessageApi)
                 .sendEmail(any());
@@ -301,7 +303,7 @@ class HerverzendingTest {
                     receiptVerwerker.verwerk(
                             notifyId, aanroep.<SendEmailRequest>getArgument(0).getReference(), "delivered", clock.nu());
 
-                    return new SendEmailResponse().id(notifyId.toString());
+                    return Uni.createFrom().item(new SendEmailResponse().id(notifyId.toString()));
                 })
                 .when(sendAMessageApi)
                 .sendEmail(any());
@@ -375,7 +377,7 @@ class HerverzendingTest {
             return poging;
         });
         when(getMessageDataApi.getMultipleMessagesStatus(any(), any(), any(), any(), any()))
-                .thenReturn(new GetMultipleMessagesResponse().notifications(List.of()));
+                .thenReturn(Uni.createFrom().item(new GetMultipleMessagesResponse().notifications(List.of())));
         maakDue();
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -446,11 +448,13 @@ class HerverzendingTest {
     // niet bij NotifyNL, dan verloopt de notificatie.
     @Test
     void uitstelVoorbijGeldigTot_verlooptAlsDePogingNietBijNotifyNLLigt() {
-        doThrow(new WebApplicationException(Response.status(503).build()))
+        doReturn(Uni.createFrom()
+                        .failure(
+                                new WebApplicationException(Response.status(503).build())))
                 .when(sendAMessageApi)
                 .sendEmail(any());
         when(getMessageDataApi.getMultipleMessagesStatus(any(), any(), any(), any(), any()))
-                .thenReturn(new GetMultipleMessagesResponse().notifications(List.of()));
+                .thenReturn(Uni.createFrom().item(new GetMultipleMessagesResponse().notifications(List.of())));
         UUID id = aannameService.neemAan(opdracht());
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
         assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());
