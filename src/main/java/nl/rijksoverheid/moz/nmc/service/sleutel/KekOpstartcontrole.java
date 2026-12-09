@@ -60,7 +60,10 @@ public class KekOpstartcontrole {
         this.sleutelbeheer = sleutelbeheer;
     }
 
-    // Package-private zodat KekOpstartcontroleTest de controle kan herhalen op rijen die de test zelf plant.
+    /**
+     * Voert de controle uit bij het aanmaken van de bean. Package-private zodat KekOpstartcontroleTest de
+     * controle kan herhalen op rijen die de test zelf plant.
+     */
     @PostConstruct
     void controleer() {
         int kekVersie = 0;
