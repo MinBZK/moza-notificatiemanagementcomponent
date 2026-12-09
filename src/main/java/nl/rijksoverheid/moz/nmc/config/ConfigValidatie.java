@@ -32,19 +32,18 @@ public class ConfigValidatie {
                     + ") zijn, is " + webhook.timeout());
         }
 
-        // De handler verlengt de lease vóór elke aanroep van NotifyNL, niet tijdens. De som is een
-        // benadering van de duur van een aanroep: de read-time-out geldt ook voor het wachten op een
-        // verbinding, dus een aanroep kan tot twee keer de read-time-out duren, en langer als NotifyNL
-        // zijn antwoord rekt.
-        Duration notifyTimeout =
-                Duration.ofMillis(notifyClient.connectTimeout()).plusMillis(notifyClient.readTimeout());
+        // De handler verlengt de lease vóór elke aanroep van NotifyNL, niet tijdens. De read-time-out
+        // geldt ook voor het wachten op een verbinding, dus het verbinden duurt tot de grootste van de
+        // twee time-outs en het lezen daarna tot de read-time-out. Rekt NotifyNL zijn antwoord, dan duurt
+        // een aanroep langer; deze controle begrenst dat niet.
+        long verbindenMs = Math.max(notifyClient.connectTimeout(), notifyClient.readTimeout());
+        Duration notifyTimeout = Duration.ofMillis(verbindenMs).plusMillis(notifyClient.readTimeout());
 
         if (notifyTimeout.compareTo(taak.lease()) >= 0) {
-            throw new IllegalStateException("quarkus.rest-client.notify.connect-timeout en"
-                    + " quarkus.rest-client.notify.read-timeout moeten samen korter dan nmc.taak.lease ("
-                    + taak.lease() + ") zijn, zijn " + notifyClient.connectTimeout() + " ms + "
-                    + notifyClient.readTimeout()
-                    + " ms");
+            throw new IllegalStateException("de grootste van quarkus.rest-client.notify.connect-timeout en"
+                    + " quarkus.rest-client.notify.read-timeout, plus de read-time-out, moet korter dan"
+                    + " nmc.taak.lease (" + taak.lease() + ") zijn, is " + verbindenMs + " ms + "
+                    + notifyClient.readTimeout() + " ms");
         }
 
         if ((long) verzendbudget.verzendReservering() + verzendbudget.navraagReservering()

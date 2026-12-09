@@ -37,18 +37,35 @@ class ConfigValidatieTest {
         assertTrue(fout.getMessage().contains("nmc.webhook.timeout"), fout.getMessage());
     }
 
+    // Read-time-out groter dan connect: het verbinden kan tot de read-time-out duren, dus telt hij twee keer.
     @Test
-    void notifyTimeoutsSamenNetKorterDanLease_start() {
-        assertDoesNotThrow(() -> validatie(2_000, TestConfig.LEASE.toMillis() - 2_001));
+    void notifyTweeKeerReadNetKorterDanLease_start() {
+        assertDoesNotThrow(() -> validatie(2_000, TestConfig.LEASE.toMillis() / 2 - 1));
     }
 
+    // De som connect + read (62 s) is korter dan de lease, maar twee keer de read-time-out niet.
     @Test
-    void notifyTimeoutsSamenNietKorterDanLease_weigertOpTeStarten() {
+    void notifyTweeKeerReadNietKorterDanLease_weigertOpTeStarten() {
         IllegalStateException fout =
-                assertThrows(IllegalStateException.class, () -> validatie(2_000, TestConfig.LEASE.toMillis() - 2_000));
+                assertThrows(IllegalStateException.class, () -> validatie(2_000, TestConfig.LEASE.toMillis() / 2));
 
         assertTrue(fout.getMessage().contains("quarkus.rest-client.notify.read-timeout"), fout.getMessage());
         assertTrue(fout.getMessage().contains("nmc.taak.lease"), fout.getMessage());
+        assertTrue(fout.getMessage().contains("is 60000 ms + 60000 ms"), fout.getMessage());
+    }
+
+    // Connect-time-out groter dan read: dan telt de connect-time-out voor het verbinden.
+    @Test
+    void notifyConnectPlusReadNetKorterDanLease_start() {
+        assertDoesNotThrow(() -> validatie(TestConfig.LEASE.toMillis() - 10_001, 10_000));
+    }
+
+    @Test
+    void notifyConnectPlusReadNietKorterDanLease_weigertOpTeStarten() {
+        IllegalStateException fout = assertThrows(
+                IllegalStateException.class, () -> validatie(TestConfig.LEASE.toMillis() - 10_000, 10_000));
+
+        assertTrue(fout.getMessage().contains("is 110000 ms + 10000 ms"), fout.getMessage());
     }
 
     @Test
