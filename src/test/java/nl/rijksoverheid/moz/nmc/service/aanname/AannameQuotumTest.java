@@ -1,13 +1,16 @@
 package nl.rijksoverheid.moz.nmc.service.aanname;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,7 +20,7 @@ import java.util.Optional;
 import java.util.UUID;
 import nl.rijksoverheid.moz.nmc.domain.Dienstverlener;
 import nl.rijksoverheid.moz.nmc.domain.Ontvanger;
-import nl.rijksoverheid.moz.nmc.helper.HashHelper;
+import nl.rijksoverheid.moz.nmc.domain.VersleuteldeGegevens;
 import nl.rijksoverheid.moz.nmc.repository.DienstverlenerRepository;
 import nl.rijksoverheid.moz.nmc.repository.NotificatieRepository;
 import nl.rijksoverheid.moz.nmc.repository.TaakRepository;
@@ -26,6 +29,7 @@ import nl.rijksoverheid.moz.nmc.service.Overgangsfunctie;
 import nl.rijksoverheid.moz.nmc.service.Regie;
 import nl.rijksoverheid.moz.nmc.service.Verzendbeleid;
 import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -37,6 +41,8 @@ class AannameQuotumTest {
 
     private final DienstverlenerRepository dienstverlenerRepository = mock(DienstverlenerRepository.class);
     private final NotificatieRepository notificatieRepository = mock(NotificatieRepository.class);
+    private final Overgangsfunctie overgangsfunctie = mock(Overgangsfunctie.class);
+    private final TaakRepository taakRepository = mock(TaakRepository.class);
 
     @Test
     void neemAan_geenQuotumInHetRegister_gebruiktHetStandaardquotum() {
@@ -82,6 +88,57 @@ class AannameQuotumTest {
         assertEquals("Dienstverlener " + DV_ID + " staat niet in het register", fout.getMessage());
     }
 
+    // De controle vooraf gaat voor het register en het quotum: een herhaling is geen nieuwe aanvraag.
+    @Test
+    void neemAan_referentieIdBestaatAl_weigertVoorHetQuotumEnSlaatNietsOp() {
+        zetRegister(Optional.of(1), 1);
+        AannameOpdracht opdracht = opdracht();
+        when(notificatieRepository.bestaatMetReferentieId(DV_ID, opdracht.referentieId()))
+                .thenReturn(true);
+
+        assertThrows(
+                ReferentieIdBestaatAlException.class,
+                () -> aannameService(Optional.empty()).neemAan(opdracht));
+
+        verifyNoInteractions(overgangsfunctie, taakRepository, dienstverlenerRepository);
+    }
+
+    // Twee gelijktijdige aanvragen komen allebei langs de controle vooraf; de tweede botst op de unieke index.
+    @Test
+    void neemAan_insertBotstOpDeIndexVanDeReferentieId_weigertEnPlantGeenVerzendtaak() {
+        zetRegister(Optional.empty(), 0);
+        when(overgangsfunctie.neemAan(any()))
+                .thenThrow(new ConstraintViolationException(
+                        "dubbel", new SQLException("dubbel"), NotificatieRepository.REFERENTIE_ID_INDEX));
+        AannameOpdracht opdracht = opdracht();
+
+        ReferentieIdBestaatAlException fout = assertThrows(
+                ReferentieIdBestaatAlException.class,
+                () -> aannameService(Optional.empty()).neemAan(opdracht));
+
+        assertEquals(
+                "Er is al een notificatie aangenomen met referentieId " + opdracht.referentieId()
+                        + ". Elke notificatie moet een unieke referentieId hebben.",
+                fout.getMessage());
+        verifyNoInteractions(taakRepository);
+    }
+
+    // Een botsing op iets anders dan de referentieId is geen herhaling en mag er niet voor doorgaan.
+    @Test
+    void neemAan_insertBotstOpEenAndereConstraint_gooitDieFoutDoor() {
+        zetRegister(Optional.empty(), 0);
+        ConstraintViolationException andere =
+                new ConstraintViolationException("anders", new SQLException("anders"), "notificatie_pkey");
+        when(overgangsfunctie.neemAan(any())).thenThrow(andere);
+
+        ConstraintViolationException fout = assertThrows(
+                ConstraintViolationException.class,
+                () -> aannameService(Optional.empty()).neemAan(opdracht()));
+
+        assertSame(andere, fout);
+        verifyNoInteractions(taakRepository);
+    }
+
     @Test
     void standaardquotumNul_laatDeApplicatieNietStarten() {
         assertThrows(IllegalStateException.class, () -> aannameService(Optional.of(0)));
@@ -101,16 +158,23 @@ class AannameQuotumTest {
 
     private AannameService aannameService(Optional<Integer> standaardQuotum, Clock clock) {
         return new AannameService(
-                mock(Overgangsfunctie.class),
-                mock(Sleutelbeheer.class),
+                overgangsfunctie,
+                sleutelbeheer(),
                 () -> DV_ID,
                 dienstverlenerRepository,
                 notificatieRepository,
-                mock(TaakRepository.class),
+                taakRepository,
                 verzendbeleid(),
                 clock,
-                mock(HashHelper.class),
                 standaardQuotum);
+    }
+
+    private static Sleutelbeheer sleutelbeheer() {
+        Sleutelbeheer sleutelbeheer = mock(Sleutelbeheer.class);
+        when(sleutelbeheer.versleutel(any(), any(), any()))
+                .thenReturn(new VersleuteldeGegevens(new byte[] {1}, new byte[] {2}, new byte[] {3}, 1));
+
+        return sleutelbeheer;
     }
 
     private static Verzendbeleid verzendbeleid() {
@@ -122,6 +186,11 @@ class AannameQuotumTest {
 
     private static AannameOpdracht opdracht() {
         return new AannameOpdracht(
-                Regie.DECENTRAAL, Ontvanger.email("burger@example.nl"), null, BerichtType.DEMO_TEMPLATE, null);
+                UUID.randomUUID(),
+                Regie.DECENTRAAL,
+                Ontvanger.email("burger@example.nl"),
+                null,
+                BerichtType.DEMO_TEMPLATE,
+                null);
     }
 }

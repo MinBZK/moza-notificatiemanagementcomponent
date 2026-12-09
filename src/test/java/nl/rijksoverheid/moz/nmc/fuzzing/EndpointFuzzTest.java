@@ -78,6 +78,7 @@ public class EndpointFuzzTest {
     @FuzzTest
     public void fuzzCentraleNotificatie(FuzzedDataProvider data) {
         ObjectNode body = objectMapper.createObjectNode();
+        body.put("referentieId", referentieId(data));
         body.put("identificatieType", data.pickValue(new String[] {"BSN", "KVK", "RSIN", "INVALID"}));
         body.put("identificatieNummer", data.consumeString(20));
         body.put("dienst", data.consumeString(50));
@@ -86,9 +87,17 @@ public class EndpointFuzzTest {
         post("/api/nmc/v1/centraal/notificaties", body.toString(), null);
     }
 
+    // De meeste invoer krijgt een geldige referentieId, zodat ze voorbij de validatie komt.
+    private static String referentieId(FuzzedDataProvider data) {
+        return data.consumeInt(0, 9) > 0
+                ? new UUID(data.consumeLong(), data.consumeLong()).toString()
+                : data.consumeString(40);
+    }
+
     @FuzzTest
     public void fuzzDecentraleNotificatie(FuzzedDataProvider data) {
         ObjectNode body = objectMapper.createObjectNode();
+        body.put("referentieId", referentieId(data));
         body.put("emailAdres", data.consumeString(60));
         body.put("berichtType", data.pickValue(new String[] {"Stuurgroep Agenda", "Demo template", "onbekend"}));
 

@@ -61,6 +61,7 @@ class NotifyNLCallbackControllerTest {
 
     private static final String AANVRAAG = """
             {
+              "referentieId": "%s",
               "identificatieType": "KVK",
               "identificatieNummer": "12345678",
               "dienst": "Parkeervergunning",
@@ -307,7 +308,7 @@ class NotifyNLCallbackControllerTest {
         Mockito.when(sendAMessageApi.sendEmail(any())).thenReturn(new SendEmailResponse().id(notifyNlId.toString()));
 
         given().contentType(ContentType.JSON)
-                .body(AANVRAAG)
+                .body(AANVRAAG.formatted(UUID.randomUUID()))
                 .when()
                 .post("/api/nmc/v1/centraal/notificaties")
                 .then()

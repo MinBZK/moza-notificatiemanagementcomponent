@@ -7,6 +7,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Map;
 import java.util.UUID;
+import nl.rijksoverheid.moz.nmc.config.FlywaySessievergrendeling;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -68,6 +69,8 @@ abstract class MigratieTestBasis {
                 .dataSource(jdbcUrl, GEBRUIKER, WACHTWOORD)
                 .locations("classpath:db/migration")
                 .placeholders(Map.of("event_marge", String.valueOf(eventMarge)))
+                // Zoals de applicatie: anders wacht CREATE INDEX CONCURRENTLY op Flyways eigen transactie.
+                .configuration(Map.of(FlywaySessievergrendeling.INSTELLING, "false"))
                 .target(versie);
         // Flyway draait repeatable migraties (R__) ook bij een target, maar die verwachten het volledige
         // schema. Een prefix die geen bestand heeft, slaat ze over tot de migratie naar de laatste versie.

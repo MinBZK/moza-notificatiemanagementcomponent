@@ -368,8 +368,8 @@ class EventfeedTest {
 
     // Het eventlog heeft geen foreign key naar notificatie, dus een los event volstaat.
     private long voegEventToe(UUID dvId) {
-        Event event =
-                new Event(dvId, UUID.randomUUID(), 0, null, NotificatieStatus.AANGENOMEN, null, OffsetDateTime.now());
+        Event event = new Event(
+                dvId, UUID.randomUUID(), null, 0, null, NotificatieStatus.AANGENOMEN, null, OffsetDateTime.now());
         eventRepository.persist(event);
 
         return event.getId();

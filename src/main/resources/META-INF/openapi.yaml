@@ -7,7 +7,7 @@ info:
     De Dienstverlener roept deze API aan over FSC. Elke aanroep draagt het FSC-toegangstoken in de
     header `Fsc-Authorization`; het NMC herkent de Dienstverlener aan het OIN in dat token. Een
     Dienstverlener ziet alleen zijn eigen notificaties en events.
-  version: 0.3.0
+  version: 0.4.0
   contact:
     name: MijnOverheid Zakelijk Team
     email: moza@minbzk.nl
@@ -75,8 +75,8 @@ paths:
                 $ref: '#/components/schemas/NotificatieResponse'
         '400':
           description: >-
-            Ongeldige aanvraag, zoals een ontbrekend identificatienummer of een onbekend
-            berichttype. Bij een ongeldig veld noemt `violations` het veld.
+            Ongeldige aanvraag, zoals een ontbrekende of ongeldige `referentieId`, een ontbrekend
+            identificatienummer of een onbekend berichttype. Bij een ongeldig veld noemt `violations` het veld.
           content:
             application/problem+json:
               schema:
@@ -85,6 +85,16 @@ paths:
           $ref: '#/components/responses/NietGeautoriseerd'
         '403':
           $ref: '#/components/responses/GeenToegang'
+        '409':
+          description: >-
+            De Dienstverlener heeft al een notificatie aangeboden met deze `referentieId`
+            (`type` `https://mijnoverheidzakelijk.nl/nmc/problemen/referentie-id-bestaat-al`). Er is geen
+            tweede notificatie aangemaakt en de aanvraag telt niet mee voor het quotum. Na een aanvraag
+            waarvan het antwoord niet aankwam, betekent dit dat de eerste aanvraag is aangenomen.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '413':
           description: De aanvraag is groter dan 1 MB; het antwoord heeft geen body.
           # Leeg, omdat quarkus-http-problem anders een problem+json-body toevoegt die dit antwoord niet heeft.
@@ -141,8 +151,8 @@ paths:
                 $ref: '#/components/schemas/NotificatieResponse'
         '400':
           description: >-
-            Ongeldige aanvraag, zoals een ontbrekend of ongeldig e-mailadres of een onbekend
-            berichttype. Bij een ongeldig veld noemt `violations` het veld.
+            Ongeldige aanvraag, zoals een ontbrekende of ongeldige `referentieId`, een ontbrekend of
+            ongeldig e-mailadres of een onbekend berichttype. Bij een ongeldig veld noemt `violations` het veld.
           content:
             application/problem+json:
               schema:
@@ -151,6 +161,16 @@ paths:
           $ref: '#/components/responses/NietGeautoriseerd'
         '403':
           $ref: '#/components/responses/GeenToegang'
+        '409':
+          description: >-
+            De Dienstverlener heeft al een notificatie aangeboden met deze `referentieId`
+            (`type` `https://mijnoverheidzakelijk.nl/nmc/problemen/referentie-id-bestaat-al`). Er is geen
+            tweede notificatie aangemaakt en de aanvraag telt niet mee voor het quotum. Na een aanvraag
+            waarvan het antwoord niet aankwam, betekent dit dat de eerste aanvraag is aangenomen.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '413':
           description: De aanvraag is groter dan 1 MB; het antwoord heeft geen body.
           # Leeg, omdat quarkus-http-problem anders een problem+json-body toevoegt die dit antwoord niet heeft.
@@ -472,6 +492,7 @@ components:
       type: object
       description: Aanvraag om een notificatie te versturen
       required:
+        - referentieId
         - identificatieType
         - identificatieNummer
         - berichtType
@@ -495,15 +516,17 @@ components:
           type: string
           minLength: 1
           description: "Type bericht dat verstuurd wordt (bepaalt de te gebruiken template). Geaccepteerde berichttype(n) zijn:\n- Stuurgroep Agenda\n- Demo template"
-        dvRef:
+        referentieId:
           type: string
-          minLength: 1
-          maxLength: 100
+          format: uuid
           description: >-
-            De eigen referentie van de Dienstverlener voor deze aanvraag. Een latere aanvraag met dezelfde
-            referentie en dezelfde inhoud maakt geen tweede notificatie: het antwoord is 202 met het
-            `notificatieId` van de eerste. Daarmee is een aanvraag veilig te herhalen als het antwoord niet
-            aankwam. Het NMC bewaart de referentie niet in leesbare vorm.
+            De eigen referentie van de Dienstverlener voor deze notificatie. Maak per notificatie een nieuwe
+            UUID aan. Aan deze referentie volgt de Dienstverlener de notificatie: zij staat in het antwoord
+            en als `subject` in elk event. Kwam het antwoord op een aanvraag niet aan, stuur de aanvraag dan
+            opnieuw met dezelfde referentie: is de eerste aanvraag aangenomen, dan is het antwoord 409 en
+            komt er geen tweede notificatie. Een referentie is bezet zolang het NMC de notificatie bewaart;
+            daarna mag dezelfde referentie opnieuw worden gebruikt.
+          example: 3f1a2b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b
         berichtgegevens:
           type: object
           description: Templatevariabelen voor het bericht, ten hoogste 50, met namen tot 100 tekens en waarden tot 2000 tekens
@@ -520,6 +543,7 @@ components:
         Aanvraag om een notificatie te versturen naar een reeds bekend e-mailadres
         (decentraal profiel; geen lookup bij de Profieldienst)
       required:
+        - referentieId
         - emailAdres
         - berichtType
       properties:
@@ -534,15 +558,17 @@ components:
           type: string
           minLength: 1
           description: "Type bericht dat verstuurd wordt (bepaalt de te gebruiken template). Geaccepteerde berichttype(n) zijn:\n- Stuurgroep Agenda\n- Demo template"
-        dvRef:
+        referentieId:
           type: string
-          minLength: 1
-          maxLength: 100
+          format: uuid
           description: >-
-            De eigen referentie van de Dienstverlener voor deze aanvraag. Een latere aanvraag met dezelfde
-            referentie en dezelfde inhoud maakt geen tweede notificatie: het antwoord is 202 met het
-            `notificatieId` van de eerste. Daarmee is een aanvraag veilig te herhalen als het antwoord niet
-            aankwam. Het NMC bewaart de referentie niet in leesbare vorm.
+            De eigen referentie van de Dienstverlener voor deze notificatie. Maak per notificatie een nieuwe
+            UUID aan. Aan deze referentie volgt de Dienstverlener de notificatie: zij staat in het antwoord
+            en als `subject` in elk event. Kwam het antwoord op een aanvraag niet aan, stuur de aanvraag dan
+            opnieuw met dezelfde referentie: is de eerste aanvraag aangenomen, dan is het antwoord 409 en
+            komt er geen tweede notificatie. Een referentie is bezet zolang het NMC de notificatie bewaart;
+            daarna mag dezelfde referentie opnieuw worden gebruikt.
+          example: 3f1a2b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b
         berichtgegevens:
           type: object
           description: Templatevariabelen voor het bericht, ten hoogste 50, met namen tot 100 tekens en waarden tot 2000 tekens
@@ -556,12 +582,14 @@ components:
     NotificatieResponse:
       type: object
       required:
-        - notificatieId
+        - referentieId
       properties:
-        notificatieId:
+        referentieId:
           type: string
           format: uuid
-          description: NMC-interne referentie voor deze notificatie
+          description: >-
+            De `referentieId` uit de aanvraag. Dezelfde waarde staat als `subject` in elk event van deze
+            notificatie.
 
     NotificatieStatusEvent:
       type: object
@@ -605,8 +633,10 @@ components:
           example: urn:nld:oin:00000001823288444000:systeem:nmc
         subject:
           type: string
-          description: De notificatie-id die bij de aanvraag is teruggegeven
-          example: 3f1a...
+          description: >-
+            De `referentieId` die de Dienstverlener bij de aanvraag meegaf. Bij een notificatie die is
+            aangenomen voordat `referentieId` bestond, staat hier het `notificatieId` uit het antwoord van toen.
+          example: 3f1a2b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b
         time:
           type: string
           format: date-time

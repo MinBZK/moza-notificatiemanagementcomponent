@@ -2,34 +2,32 @@ package nl.rijksoverheid.moz.nmc.service.aanname;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.mockito.InjectSpy;
 import jakarta.inject.Inject;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Stream;
-import javax.sql.DataSource;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.api.SendAMessageApi;
 import nl.rijksoverheid.moz.nmc.client.profielservice.generated.api.ProfielApi;
 import nl.rijksoverheid.moz.nmc.domain.Event;
@@ -53,9 +51,6 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 
 @QuarkusTest
 class AannameServiceTest {
@@ -76,11 +71,8 @@ class AannameServiceTest {
     @Inject
     AannameService aannameService;
 
-    @Inject
+    @InjectSpy
     NotificatieRepository notificatieRepository;
-
-    @Inject
-    DataSource dataSource;
 
     @Inject
     EventRepository eventRepository;
@@ -104,10 +96,14 @@ class AannameServiceTest {
 
     @Test
     void neemAan_centraal_slaatNotificatieEventEnVerzendtaakOpZonderExterneAanroep() {
-        UUID id = aannameService.neemAan(centraal());
+        UUID referentieId = UUID.randomUUID();
+
+        UUID id = aannameService.neemAan(centraal(referentieId));
 
         QuarkusTransaction.requiringNew().run(() -> {
             Notificatie notificatie = notificatieRepository.findById(id);
+            assertNotEquals(referentieId, id, "het interne id is niet de referentie van de dienstverlener");
+            assertEquals(referentieId, notificatie.getReferentieId());
             assertEquals(NotificatieStatus.AANGENOMEN, notificatie.getStatus());
             assertEquals(0, notificatie.getVersie());
             assertEquals(NotificatieFixtures.DV_ID, notificatie.getDvId());
@@ -122,6 +118,7 @@ class AannameServiceTest {
             List<Event> events = eventRepository.findByNotificatie(id);
             assertEquals(1, events.size());
             assertEquals(NotificatieStatus.AANGENOMEN, events.getFirst().getNaar());
+            assertEquals(referentieId, events.getFirst().getExternId(), "het event draagt de referentie");
 
             Taak taak = taakRepository.listAll().getFirst();
             assertEquals(TaakSoort.VERZENDEN, taak.getTaakSoort());
@@ -144,7 +141,12 @@ class AannameServiceTest {
     @Test
     void neemAan_decentraal_bewaartHetAdresVersleuteldEnLaatDienstverlenerUitDePayload() {
         UUID id = aannameService.neemAan(new AannameOpdracht(
-                Regie.DECENTRAAL, Ontvanger.email("burger@example.nl"), null, BerichtType.DEMO_TEMPLATE, null));
+                UUID.randomUUID(),
+                Regie.DECENTRAAL,
+                Ontvanger.email("burger@example.nl"),
+                null,
+                BerichtType.DEMO_TEMPLATE,
+                null));
 
         QuarkusTransaction.requiringNew().run(() -> {
             Notificatie notificatie = notificatieRepository.findById(id);
@@ -159,185 +161,60 @@ class AannameServiceTest {
         verifyNoInteractions(profielApi, sendAMessageApi);
     }
 
-    // Een Dienstverlener die de 202 niet zag en opnieuw aanbiedt, krijgt dezelfde notificatie terug: de
-    // ontvanger krijgt het bericht niet twee keer.
+    // Een Dienstverlener die de 202 niet zag en opnieuw aanbiedt, krijgt een weigering: de ontvanger krijgt
+    // het bericht niet twee keer. De inhoud doet er niet toe, alleen de referentieId.
     @Test
-    void neemAan_zelfdeDvRefEnInhoudOpnieuw_geeftHetzelfdeIdEnMaaktNietsAan() {
-        UUID eerste = aannameService.neemAan(centraal(), "order-1");
+    void neemAan_zelfdeReferentieIdOpnieuw_weigertOngeachtDeInhoudEnMaaktNietsAan() {
+        UUID referentieId = UUID.randomUUID();
+        aannameService.neemAan(centraal(referentieId));
 
-        UUID tweede = aannameService.neemAan(centraal(), "order-1");
+        ReferentieIdBestaatAlException zelfdeInhoud = assertThrows(
+                ReferentieIdBestaatAlException.class, () -> aannameService.neemAan(centraal(referentieId)));
+        assertThrows(
+                ReferentieIdBestaatAlException.class,
+                () -> aannameService.neemAan(new AannameOpdracht(
+                        referentieId,
+                        Regie.DECENTRAAL,
+                        Ontvanger.email("burger@example.nl"),
+                        null,
+                        BerichtType.STUURGROEP_AGENDA,
+                        null)));
 
-        assertEquals(eerste, tweede);
+        assertEquals(
+                "Er is al een notificatie aangenomen met referentieId " + referentieId
+                        + ". Elke notificatie moet een unieke referentieId hebben.",
+                zelfdeInhoud.getMessage());
         assertEquals(1, LeesHelper.aantalNotificaties());
         assertEquals(1, LeesHelper.aantalTaken(TaakSoort.VERZENDEN));
     }
 
-    // De herkenning rust op referentie én inhoud: een andere ontvanger of andere berichtgegevens onder
-    // dezelfde referentie is een andere notificatie, net als dezelfde inhoud onder een andere referentie.
     @Test
-    void neemAan_andereInhoudOfAndereDvRef_maaktEenNieuweNotificatie() {
-        UUID eerste = aannameService.neemAan(centraal(), "order-1");
-        UUID andereGegevens = aannameService.neemAan(
-                new AannameOpdracht(
-                        Regie.CENTRAAL,
-                        new Ontvanger(Ontvanger.Soort.KVK, "12345678"),
-                        "Parkeervergunning",
-                        BerichtType.DEMO_TEMPLATE,
-                        Map.of("naam", "Ander BV")),
-                "order-1");
-        UUID andereOntvanger = aannameService.neemAan(
-                new AannameOpdracht(
-                        Regie.CENTRAAL,
-                        new Ontvanger(Ontvanger.Soort.KVK, "87654321"),
-                        "Parkeervergunning",
-                        BerichtType.DEMO_TEMPLATE,
-                        Map.of("naam", "Voorbeeld BV")),
-                "order-1");
-        UUID andereReferentie = aannameService.neemAan(centraal(), "order-2");
-
-        assertEquals(
-                4,
-                Set.of(eerste, andereGegevens, andereOntvanger, andereReferentie)
-                        .size());
-        assertEquals(4, LeesHelper.aantalNotificaties());
-    }
-
-    // Elk veld van de aanvraag telt mee in de inhoud: verschilt er één, dan is het een andere aanvraag en
-    // mag de eerdere notificatie niet terugkomen, want dan wordt deze nooit verstuurd.
-    static Stream<Arguments> aanvragenMetEenAfwijkendVeld() {
-        Ontvanger kvk = new Ontvanger(Ontvanger.Soort.KVK, "12345678");
-        Map<String, String> gegevens = Map.of("naam", "Voorbeeld BV");
-
-        return Stream.of(
-                arguments(
-                        "regie",
-                        new AannameOpdracht(
-                                Regie.DECENTRAAL, kvk, "Parkeervergunning", BerichtType.DEMO_TEMPLATE, gegevens)),
-                arguments(
-                        "soort ontvanger",
-                        new AannameOpdracht(
-                                Regie.CENTRAAL,
-                                new Ontvanger(Ontvanger.Soort.RSIN, "12345678"),
-                                "Parkeervergunning",
-                                BerichtType.DEMO_TEMPLATE,
-                                gegevens)),
-                arguments(
-                        "ontvanger",
-                        new AannameOpdracht(
-                                Regie.CENTRAAL,
-                                new Ontvanger(Ontvanger.Soort.KVK, "87654321"),
-                                "Parkeervergunning",
-                                BerichtType.DEMO_TEMPLATE,
-                                gegevens)),
-                arguments(
-                        "dienst",
-                        new AannameOpdracht(Regie.CENTRAAL, kvk, "Subsidie", BerichtType.DEMO_TEMPLATE, gegevens)),
-                arguments(
-                        "geen dienst",
-                        new AannameOpdracht(Regie.CENTRAAL, kvk, null, BerichtType.DEMO_TEMPLATE, gegevens)),
-                arguments(
-                        "berichttype",
-                        new AannameOpdracht(
-                                Regie.CENTRAAL, kvk, "Parkeervergunning", BerichtType.STUURGROEP_AGENDA, gegevens)),
-                arguments(
-                        "waarde van een berichtgegeven",
-                        new AannameOpdracht(
-                                Regie.CENTRAAL,
-                                kvk,
-                                "Parkeervergunning",
-                                BerichtType.DEMO_TEMPLATE,
-                                Map.of("naam", "Ander BV"))),
-                arguments(
-                        "naam van een berichtgegeven",
-                        new AannameOpdracht(
-                                Regie.CENTRAAL,
-                                kvk,
-                                "Parkeervergunning",
-                                BerichtType.DEMO_TEMPLATE,
-                                Map.of("bedrijf", "Voorbeeld BV"))),
-                arguments(
-                        "extra berichtgegeven",
-                        new AannameOpdracht(
-                                Regie.CENTRAAL,
-                                kvk,
-                                "Parkeervergunning",
-                                BerichtType.DEMO_TEMPLATE,
-                                Map.of("naam", "Voorbeeld BV", "datum", "1 januari"))),
-                arguments(
-                        "geen berichtgegevens",
-                        new AannameOpdracht(Regie.CENTRAAL, kvk, "Parkeervergunning", BerichtType.DEMO_TEMPLATE, null)),
-                // Dezelfde tekens, anders over twee velden verdeeld.
-                arguments(
-                        "grens tussen ontvanger en dienst",
-                        new AannameOpdracht(
-                                Regie.CENTRAAL,
-                                new Ontvanger(Ontvanger.Soort.KVK, "1234567"),
-                                "8Parkeervergunning",
-                                BerichtType.DEMO_TEMPLATE,
-                                gegevens)));
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("aanvragenMetEenAfwijkendVeld")
-    void neemAan_zelfdeDvRefMetEenAfwijkendVeld_maaktEenNieuweNotificatie(String veld, AannameOpdracht afwijkend) {
-        UUID eerste = aannameService.neemAan(centraal(), "order-1");
-
-        UUID tweede = aannameService.neemAan(afwijkend, "order-1");
+    void neemAan_andereReferentieIdMetDezelfdeInhoud_maaktEenNieuweNotificatie() {
+        UUID eerste = aannameService.neemAan(centraal());
+        UUID tweede = aannameService.neemAan(centraal());
 
         assertNotEquals(eerste, tweede);
         assertEquals(2, LeesHelper.aantalNotificaties());
     }
 
-    // JSON kent geen volgorde van velden: dezelfde berichtgegevens in een andere volgorde zijn dezelfde aanvraag.
+    // Een herhaling is geen nieuwe notificatie: ook bij een bereikt quotum is het antwoord dat de
+    // referentieId al bestaat, zodat de Dienstverlener weet dat de eerste aanvraag is aangekomen.
     @Test
-    void neemAan_berichtgegevensInEenAndereVolgorde_isDezelfdeAanvraag() {
-        Map<String, String> heen = new LinkedHashMap<>();
-        heen.put("naam", "Voorbeeld BV");
-        heen.put("datum", "1 januari");
-        heen.put("bedrag", "100");
-        Map<String, String> terug = new LinkedHashMap<>();
-        terug.put("bedrag", "100");
-        terug.put("datum", "1 januari");
-        terug.put("naam", "Voorbeeld BV");
-
-        UUID eerste = aannameService.neemAan(metBerichtgegevens(heen), "order-1");
-
-        assertEquals(eerste, aannameService.neemAan(metBerichtgegevens(terug), "order-1"));
-    }
-
-    private static AannameOpdracht metBerichtgegevens(Map<String, String> berichtgegevens) {
-        return new AannameOpdracht(
-                Regie.CENTRAAL,
-                new Ontvanger(Ontvanger.Soort.KVK, "12345678"),
-                "Parkeervergunning",
-                BerichtType.DEMO_TEMPLATE,
-                berichtgegevens);
-    }
-
-    @Test
-    void neemAan_zonderDvRef_maaktElkeKeerEenNotificatie() {
-        UUID eerste = aannameService.neemAan(centraal());
-        UUID tweede = aannameService.neemAan(centraal(), null);
-
-        assertNotEquals(eerste, tweede);
-        assertNull(LeesHelper.notificatie(eerste).getDvRefHmac());
-    }
-
-    // Een herhaling is geen nieuwe notificatie en mag dus ook niet op het quotum stuklopen.
-    @Test
-    void neemAan_herhalingBijEenBereiktQuotum_geeftHetEerdereId() {
+    void neemAan_herhalingBijEenBereiktQuotum_weigertAlsHerhalingEnNietOpHetQuotum() {
         TaakFixtures.zetQuotumPerDag(1);
-        UUID eerste = aannameService.neemAan(centraal(), "order-1");
+        UUID referentieId = UUID.randomUUID();
+        aannameService.neemAan(centraal(referentieId));
 
-        assertEquals(eerste, aannameService.neemAan(centraal(), "order-1"));
-        assertThrows(QuotumOverschredenException.class, () -> aannameService.neemAan(centraal(), "order-2"));
+        assertThrows(ReferentieIdBestaatAlException.class, () -> aannameService.neemAan(centraal(referentieId)));
+        assertThrows(QuotumOverschredenException.class, () -> aannameService.neemAan(centraal()));
     }
 
-    // Twee aanvragen met dezelfde referentie tegelijk, zoals een time-out met een directe herhaling:
-    // samen één notificatie.
+    // Twee aanvragen met dezelfde referentieId tegelijk, zoals een time-out met een directe herhaling:
+    // precies één wordt aangenomen, de rest krijgt de weigering en geen andere fout.
     @Test
-    void neemAan_zelfdeDvRefTegelijk_maaktEenNotificatie() throws Exception {
+    void neemAan_zelfdeReferentieIdTegelijk_neemtErEenAanEnWeigertDeRest() throws Exception {
         int aantal = 8;
+        UUID referentieId = UUID.randomUUID();
         ExecutorService executor = Executors.newFixedThreadPool(aantal);
         CountDownLatch start = new CountDownLatch(1);
 
@@ -347,47 +224,68 @@ class AannameServiceTest {
                 aanvragen.add(executor.submit(() -> {
                     start.await();
 
-                    return aannameService.neemAan(centraal(), "order-tegelijk");
+                    return aannameService.neemAan(centraal(referentieId));
                 }));
             }
             start.countDown();
 
-            Set<UUID> ids = new HashSet<>();
+            int aangenomen = 0;
+            int geweigerd = 0;
             for (Future<UUID> aanvraag : aanvragen) {
-                ids.add(aanvraag.get(30, TimeUnit.SECONDS));
+                try {
+                    aanvraag.get(30, TimeUnit.SECONDS);
+                    aangenomen++;
+                } catch (ExecutionException e) {
+                    assertInstanceOf(ReferentieIdBestaatAlException.class, e.getCause());
+                    geweigerd++;
+                }
             }
 
-            assertEquals(1, ids.size());
+            assertEquals(1, aangenomen);
+            assertEquals(aantal - 1, geweigerd);
             assertEquals(1, LeesHelper.aantalNotificaties());
+            assertEquals(1, LeesHelper.aantalTaken(TaakSoort.VERZENDEN));
         } finally {
             executor.shutdownNow();
         }
     }
 
-    // De Dienstverlener kiest de referentie zelf, dus er kan een naam of nummer in staan. Op de rij staat
-    // alleen een HMAC van 32 bytes; de referentie zelf is in geen enkele kolom terug te vinden.
+    // De controle vooraf ziet een gelijktijdige aanvraag niet; dan beslist de unieke index. Hier slaat de
+    // controle vooraf niet aan, zodat de insert zelf op de index botst.
     @Test
-    void neemAan_metDvRef_bewaartDeReferentieNietLeesbaar() throws Exception {
-        String dvRef = "order-van-jan-jansen-2030";
+    void neemAan_controleVoorafMistDeEerdereNotificatie_weigertOpDeUniekeIndexEnMaaktNietsAan() {
+        UUID referentieId = UUID.randomUUID();
+        aannameService.neemAan(centraal(referentieId));
+        doReturn(false).when(notificatieRepository).bestaatMetReferentieId(any(), any());
 
-        UUID id = aannameService.neemAan(centraal(), dvRef);
+        assertThrows(ReferentieIdBestaatAlException.class, () -> aannameService.neemAan(centraal(referentieId)));
 
-        Map<String, byte[]> rij = NotificatieFixtures.leesRuweRij(dataSource, id);
-        assertEquals(32, rij.get("dv_ref_hmac").length);
-        assertEquals(32, rij.get("payload_hash").length);
-        assertEquals("1", new String(rij.get("pepper_versie"), StandardCharsets.UTF_8));
-        rij.forEach((kolom, waarde) -> assertFalse(
-                waarde != null && new String(waarde, StandardCharsets.ISO_8859_1).contains(dvRef),
-                "kolom " + kolom + " bevat de referentie"));
+        assertEquals(1, LeesHelper.aantalNotificaties());
+        assertEquals(1, LeesHelper.aantalTaken(TaakSoort.VERZENDEN));
+        assertEquals(1L, (long) QuarkusTransaction.requiringNew().call(eventRepository::count));
     }
 
-    // De herkenning geldt zolang de rij er is, ook nadat de sleutel van de notificatie gewist is.
+    // De referentieId blijft bezet zolang de rij er is, ook nadat de sleutel van de notificatie gewist is.
     @Test
-    void neemAan_herhalingNaHetWissenVanDeSleutel_geeftHetEerdereId() {
-        UUID eerste = aannameService.neemAan(centraal(), "order-1");
+    void neemAan_herhalingNaHetWissenVanDeSleutel_weigert() {
+        UUID referentieId = UUID.randomUUID();
+        UUID eerste = aannameService.neemAan(centraal(referentieId));
         QuarkusTransaction.requiringNew().run(() -> notificatieRepository.wisSleutel(eerste));
 
-        assertEquals(eerste, aannameService.neemAan(centraal(), "order-1"));
+        assertThrows(ReferentieIdBestaatAlException.class, () -> aannameService.neemAan(centraal(referentieId)));
+    }
+
+    // Is de notificatie opgeruimd, dan is haar referentieId weer vrij.
+    @Test
+    void neemAan_referentieIdVanEenVerwijderdeNotificatie_wordtOpnieuwAangenomen() {
+        UUID referentieId = UUID.randomUUID();
+        UUID eerste = aannameService.neemAan(centraal(referentieId));
+        QuarkusTransaction.requiringNew().run(() -> notificatieRepository.deleteById(eerste));
+
+        UUID tweede = aannameService.neemAan(centraal(referentieId));
+
+        assertNotEquals(eerste, tweede);
+        assertEquals(referentieId, LeesHelper.notificatie(tweede).getReferentieId());
     }
 
     // Het quotum telt per dienstverlener per dag; zonder quotum in het register is er geen grens.
@@ -430,11 +328,30 @@ class AannameServiceTest {
     void aannameOpdracht_zonderOntvanger_weigert() {
         assertThrows(
                 NullPointerException.class,
-                () -> new AannameOpdracht(Regie.DECENTRAAL, null, null, BerichtType.DEMO_TEMPLATE, null));
+                () -> new AannameOpdracht(
+                        UUID.randomUUID(), Regie.DECENTRAAL, null, null, BerichtType.DEMO_TEMPLATE, null));
+    }
+
+    @Test
+    void aannameOpdracht_zonderReferentieId_weigert() {
+        assertThrows(
+                NullPointerException.class,
+                () -> new AannameOpdracht(
+                        null,
+                        Regie.DECENTRAAL,
+                        Ontvanger.email("burger@example.nl"),
+                        null,
+                        BerichtType.DEMO_TEMPLATE,
+                        null));
     }
 
     private static AannameOpdracht centraal() {
+        return centraal(UUID.randomUUID());
+    }
+
+    private static AannameOpdracht centraal(UUID referentieId) {
         return new AannameOpdracht(
+                referentieId,
                 Regie.CENTRAAL,
                 new Ontvanger(Ontvanger.Soort.KVK, "12345678"),
                 "Parkeervergunning",

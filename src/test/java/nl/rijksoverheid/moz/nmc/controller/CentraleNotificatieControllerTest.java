@@ -2,7 +2,9 @@ package nl.rijksoverheid.moz.nmc.controller;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import io.quarkus.test.InjectMock;
@@ -62,15 +64,17 @@ class CentraleNotificatieControllerTest {
                 .then()
                 .statusCode(202)
                 .header("API-Version", ConfigProvider.getConfig().getValue("mp.openapi.info.version", String.class))
-                .body("notificatieId", notNullValue())
+                .body("referentieId", notNullValue())
+                .body("notificatieId", nullValue())
                 .extract()
-                .path("notificatieId");
+                .path("referentieId");
 
+        // De referentie uit het antwoord is die uit de aanvraag: de notificatie staat eronder opgeslagen.
+        Notificatie notificatie = LeesHelper.notificatieMetReferentie(UUID.fromString(id));
+        assertEquals(NotificatieStatus.AANGENOMEN, notificatie.getStatus());
+        assertNotEquals(UUID.fromString(id), notificatie.getId(), "het interne id gaat niet naar buiten");
         assertEquals(
-                NotificatieStatus.AANGENOMEN,
-                LeesHelper.notificatie(UUID.fromString(id)).getStatus());
-        assertEquals(
-                UUID.fromString(id), LeesHelper.enigeTaak(TaakSoort.VERZENDEN).getNotificatieId());
+                notificatie.getId(), LeesHelper.enigeTaak(TaakSoort.VERZENDEN).getNotificatieId());
         verifyNoInteractions(profielApi, sendAMessageApi);
     }
 
@@ -85,9 +89,9 @@ class CentraleNotificatieControllerTest {
                 .then()
                 .statusCode(202)
                 .extract()
-                .path("notificatieId");
+                .path("referentieId");
 
-        Notificatie notificatie = LeesHelper.notificatie(UUID.fromString(id));
+        Notificatie notificatie = LeesHelper.notificatieMetReferentie(UUID.fromString(id));
         assertEquals(
                 new Ontvanger(Ontvanger.Soort.valueOf(type), nummer),
                 sleutelbeheer.ontsleutelOntvanger(notificatie.getId(), notificatie.getVersleuteldeGegevens()));
@@ -117,13 +121,19 @@ class CentraleNotificatieControllerTest {
 
     @Test
     void notificatieAannemen_leegIdentificatieNummer_retourneert400() {
-        given().contentType(ContentType.JSON).body("""
+        given().contentType(ContentType.JSON)
+                .body("""
                         {
+                          "referentieId": "%s",
                           "identificatieType": "KVK",
                           "identificatieNummer": " ",
                           "berichtType": "Stuurgroep Agenda"
                         }
-                        """).when().post(PAD).then().statusCode(400);
+                        """.formatted(UUID.randomUUID()))
+                .when()
+                .post(PAD)
+                .then()
+                .statusCode(400);
     }
 
     // Een KVK-nummer is 8 cijfers, een BSN 8 of 9 en een RSIN 9; al het andere is geen nummer.
@@ -156,7 +166,8 @@ class CentraleNotificatieControllerTest {
     @ValueSource(strings = {"\"dienst\": \" \"", "\"dienst\": \"Parkeer\\nvergunning\""})
     void notificatieAannemen_dienstBlancoOfMetRegeleinde_retourneert400(String velden) {
         given().contentType(ContentType.JSON)
-                .body("{\"identificatieType\": \"KVK\", \"identificatieNummer\": \"12345678\", " + velden
+                .body("{\"referentieId\": \"" + UUID.randomUUID()
+                        + "\", \"identificatieType\": \"KVK\", \"identificatieNummer\": \"12345678\", " + velden
                         + ", \"berichtType\": \"Stuurgroep Agenda\"}")
                 .when()
                 .post(PAD)
@@ -212,24 +223,26 @@ class CentraleNotificatieControllerTest {
     private static String aanvraagMetBerichtgegevens(String berichtgegevens) {
         return """
                 {
+                  "referentieId": "%s",
                   "identificatieType": "KVK",
                   "identificatieNummer": "12345678",
                   "berichtType": "Stuurgroep Agenda",
                   "berichtgegevens": %s
                 }
-                """.formatted(berichtgegevens);
+                """.formatted(UUID.randomUUID(), berichtgegevens);
     }
 
     private static String aanvraag(String berichtType, String extraVeld) {
         return """
                 {
+                  "referentieId": "%s",
                   "identificatieType": "KVK",
                   "identificatieNummer": "12345678",
                   %s
                   "berichtType": "%s",
                   "berichtgegevens": { "naam": "Voorbeeld BV" }
                 }
-                """.formatted(extraVeld, berichtType);
+                """.formatted(UUID.randomUUID(), extraVeld, berichtType);
     }
 
     private static String aanvraagMetNummer(String identificatieNummer) {
@@ -239,10 +252,11 @@ class CentraleNotificatieControllerTest {
     private static String aanvraagMetIdentificatie(String identificatieType, String identificatieNummer) {
         return """
                 {
+                  "referentieId": "%s",
                   "identificatieType": "%s",
                   "identificatieNummer": "%s",
                   "berichtType": "Stuurgroep Agenda"
                 }
-                """.formatted(identificatieType, identificatieNummer);
+                """.formatted(UUID.randomUUID(), identificatieType, identificatieNummer);
     }
 }

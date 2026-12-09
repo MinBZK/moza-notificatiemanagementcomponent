@@ -12,6 +12,7 @@ import io.restassured.path.json.JsonPath;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import nl.rijksoverheid.moz.nmc.domain.NotificatieStatus;
 import nl.rijksoverheid.moz.nmc.domain.Reden;
 import org.junit.jupiter.api.BeforeEach;
@@ -81,6 +82,25 @@ class GepubliceerdeSpecTest {
         Map<String, Object> paden = spec.getMap("paths");
 
         assertFalse(paden.containsKey("/api/nmc/v1/notifynl-callback"), "de NotifyNL-callback is gepubliceerd");
+    }
+
+    // De referentieId is het id van de notificatie naar buiten; het interne id staat niet in het antwoord.
+    @Test
+    void deIntakecontractenEisenEenReferentieIdEnGevenAlleenDieTerug() {
+        for (String schema : List.of("NotificatieAanvraagRequest", "DecentraleNotificatieAanvraagRequest")) {
+            String pad = "components.schemas." + schema;
+            assertTrue(spec.getList(pad + ".required").contains("referentieId"), schema + " eist geen referentieId");
+            assertEquals("uuid", spec.getString(pad + ".properties.referentieId.format"));
+            assertFalse(spec.getMap(pad + ".properties").containsKey("dvRef"), schema + " kent dvRef nog");
+        }
+
+        for (String pad : List.of("/api/nmc/v1/centraal/notificaties", "/api/nmc/v1/decentraal/notificaties")) {
+            assertNotNull(spec.get("paths.'" + pad + "'.post.responses.'409'"), pad + " beschrijft de 409 niet");
+        }
+
+        assertEquals(
+                Set.of("referentieId"),
+                spec.getMap("components.schemas.NotificatieResponse.properties").keySet());
     }
 
     // De statusupdate gaat naar de webhook uit het register; een callbackUrl per aanvraag bestaat niet meer.

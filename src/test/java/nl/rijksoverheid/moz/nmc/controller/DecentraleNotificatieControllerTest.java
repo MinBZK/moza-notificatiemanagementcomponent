@@ -4,7 +4,9 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import io.quarkus.test.InjectMock;
@@ -50,17 +52,19 @@ class DecentraleNotificatieControllerTest {
                 .post(PAD)
                 .then()
                 .statusCode(202)
-                .body("notificatieId", notNullValue())
+                .body("referentieId", notNullValue())
+                .body("notificatieId", nullValue())
                 .extract()
-                .path("notificatieId");
+                .path("referentieId");
 
-        Notificatie notificatie = LeesHelper.notificatie(UUID.fromString(id));
+        Notificatie notificatie = LeesHelper.notificatieMetReferentie(UUID.fromString(id));
+        assertNotEquals(UUID.fromString(id), notificatie.getId(), "het interne id gaat niet naar buiten");
         assertEquals(NotificatieStatus.AANGENOMEN, notificatie.getStatus());
         assertEquals(
                 Ontvanger.email("burger@example.nl"),
                 sleutelbeheer.ontsleutelOntvanger(notificatie.getId(), notificatie.getVersleuteldeGegevens()));
         assertEquals(
-                UUID.fromString(id), LeesHelper.enigeTaak(TaakSoort.VERZENDEN).getNotificatieId());
+                notificatie.getId(), LeesHelper.enigeTaak(TaakSoort.VERZENDEN).getNotificatieId());
         verifyNoInteractions(sendAMessageApi);
     }
 
@@ -79,11 +83,12 @@ class DecentraleNotificatieControllerTest {
     private static String aanvraag(String emailAdres, String berichtType, String extraVeld) {
         return """
                 {
+                  "referentieId": "%s",
                   "emailAdres": "%s",
                   %s
                   "berichtType": "%s",
                   "berichtgegevens": { "naam": "Voorbeeld BV" }
                 }
-                """.formatted(emailAdres, extraVeld, berichtType);
+                """.formatted(UUID.randomUUID(), emailAdres, extraVeld, berichtType);
     }
 }

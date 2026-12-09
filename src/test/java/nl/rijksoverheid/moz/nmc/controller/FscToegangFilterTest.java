@@ -22,6 +22,7 @@ import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.logging.Level;
@@ -64,11 +65,20 @@ class FscToegangFilterTest {
 
     private static final String AANVRAAG = """
             {
+              "referentieId": "%s",
               "emailAdres": "burger@example.nl",
               "berichtType": "Stuurgroep Agenda",
               "berichtgegevens": { "naam": "Voorbeeld BV" }
             }
             """;
+
+    private static String aanvraag() {
+        return aanvraag(UUID.randomUUID());
+    }
+
+    private static String aanvraag(UUID referentieId) {
+        return AANVRAAG.formatted(referentieId);
+    }
 
     @ConfigProperty(name = FscIngeschakeldProfiel.PRIVATE_SLEUTEL)
     String privateSleutel;
@@ -108,12 +118,12 @@ class FscToegangFilterTest {
     @Test
     void centraleAanname_neemtDeNaamUitHetRegisterVanHetOin_nietUitDeAanvraag() {
         String aanvraag = """
-                {"identificatieType": "KVK", "identificatieNummer": "12345678",
+                {"referentieId": "%s", "identificatieType": "KVK", "identificatieNummer": "12345678",
                  "dienst": "Parkeervergunning", "berichtType": "Demo template"}""";
         String metVervallenVeld = aanvraag.replace("{", "{\"dienstverlener\": \"Dienstverlener A\", ");
 
-        UUID vanA = neemAanCentraal(OIN_A, aanvraag);
-        UUID vanB = neemAanCentraal(OIN_B, metVervallenVeld);
+        UUID vanA = neemAanCentraal(OIN_A, aanvraag.formatted(UUID.randomUUID()));
+        UUID vanB = neemAanCentraal(OIN_B, metVervallenVeld.formatted(UUID.randomUUID()));
 
         assertEquals("Dienstverlener A", LeesHelper.notificatie(vanA).getDienstverlenerNaam());
         assertEquals("Dienstverlener B", LeesHelper.notificatie(vanB).getDienstverlenerNaam());
@@ -123,7 +133,7 @@ class FscToegangFilterTest {
     void aanname_tokenMetBearerVooraf_wordtAangenomen() {
         given().header(FscToegangFilter.HEADER, "Bearer " + token(OIN_A))
                 .contentType(ContentType.JSON)
-                .body(AANVRAAG)
+                .body(aanvraag())
                 .when()
                 .post(DECENTRAAL)
                 .then()
@@ -134,7 +144,7 @@ class FscToegangFilterTest {
     @ValueSource(strings = {DECENTRAAL, "/api/nmc/v1/centraal/notificaties", "/api/nmc/v1/contactherstellen"})
     void aanname_zonderToken_geeft401EnSlaatNietsOp(String pad) {
         given().contentType(ContentType.JSON)
-                .body(AANVRAAG)
+                .body(aanvraag())
                 .when()
                 .post(pad)
                 .then()
@@ -179,7 +189,7 @@ class FscToegangFilterTest {
     void aanname_headerZonderBruikbaarToken_geeft401(String header) {
         given().header(FscToegangFilter.HEADER, header)
                 .contentType(ContentType.JSON)
-                .body(AANVRAAG)
+                .body(aanvraag())
                 .when()
                 .post(DECENTRAAL)
                 .then()
@@ -194,7 +204,7 @@ class FscToegangFilterTest {
 
         given().header(FscToegangFilter.HEADER, vervalst)
                 .contentType(ContentType.JSON)
-                .body(AANVRAAG)
+                .body(aanvraag())
                 .when()
                 .post(DECENTRAAL)
                 .then()
@@ -210,7 +220,7 @@ class FscToegangFilterTest {
 
         given().header(FscToegangFilter.HEADER, sleutel.token(claims))
                 .contentType(ContentType.JSON)
-                .body(AANVRAAG)
+                .body(aanvraag())
                 .when()
                 .post(DECENTRAAL)
                 .then()
@@ -221,7 +231,7 @@ class FscToegangFilterTest {
     void aanname_oinDatNietInHetRegisterStaat_geeft403EnSlaatNietsOp() {
         metToken(OIN_ONBEKEND)
                 .contentType(ContentType.JSON)
-                .body(AANVRAAG)
+                .body(aanvraag())
                 .when()
                 .post(DECENTRAAL)
                 .then()
@@ -248,19 +258,45 @@ class FscToegangFilterTest {
         metToken(OIN_B).when().get(FEED).then().statusCode(200).body("events", hasSize(0));
     }
 
-    // Een referentie is van de dienstverlener die hem koos: dezelfde referentie en inhoud van een ander
-    // levert niet diens notificatie op.
+    // Een referentieId is uniek per dienstverlener: dezelfde referentie van een ander wordt gewoon
+    // aangenomen, en de 409 verraadt dus niet welke referenties een ander gebruikt.
     @Test
-    void aanname_tweeDienstverlenersMetDezelfdeDvRefEnInhoud_krijgenElkEenEigenNotificatie() {
-        UUID vanA = neemAanMetDvRef(OIN_A, "aanvraag-1");
-        UUID vanB = neemAanMetDvRef(OIN_B, "aanvraag-1");
+    void aanname_tweeDienstverlenersMetDezelfdeReferentieId_krijgenElkEenEigenNotificatie() {
+        UUID referentieId = UUID.randomUUID();
+
+        UUID vanA = neemAan(OIN_A, referentieId);
+        UUID vanB = neemAan(OIN_B, referentieId);
 
         assertNotEquals(vanA, vanB);
         assertEquals(DV_A, LeesHelper.notificatie(vanA).getDvId());
         assertEquals(DV_B, LeesHelper.notificatie(vanB).getDvId());
-        assertEquals(vanA, neemAanMetDvRef(OIN_A, "aanvraag-1"), "de herhaling van A geeft de notificatie van A");
-        assertEquals(vanB, neemAanMetDvRef(OIN_B, "aanvraag-1"), "de herhaling van B geeft de notificatie van B");
+
+        for (String oin : List.of(OIN_A, OIN_B)) {
+            metToken(oin)
+                    .contentType(ContentType.JSON)
+                    .body(aanvraag(referentieId))
+                    .when()
+                    .post(DECENTRAAL)
+                    .then()
+                    .statusCode(409);
+        }
+
         assertEquals(2, LeesHelper.aantalNotificaties());
+    }
+
+    // Elke dienstverlener ziet in zijn events zijn eigen referentieId als subject, niet het interne id.
+    @Test
+    void eventfeed_subjectIsDeReferentieIdVanDeDienstverlener() {
+        UUID referentieId = UUID.randomUUID();
+        neemAan(OIN_A, referentieId);
+
+        metToken(OIN_A)
+                .when()
+                .get(FEED)
+                .then()
+                .statusCode(200)
+                .body("events", hasSize(1))
+                .body("events[0].subject", equalTo(referentieId.toString()));
     }
 
     @Test
@@ -270,7 +306,7 @@ class FscToegangFilterTest {
 
         metToken(OIN_A)
                 .contentType(ContentType.JSON)
-                .body(AANVRAAG)
+                .body(aanvraag())
                 .when()
                 .post(DECENTRAAL)
                 .then()
@@ -346,7 +382,7 @@ class FscToegangFilterTest {
         try (LogVanger vanger = LogVanger.van(FscToegangFilter.class)) {
             metToken(OIN_A)
                     .contentType(ContentType.JSON)
-                    .body(AANVRAAG)
+                    .body(aanvraag())
                     .when()
                     .post(DECENTRAAL)
                     .then()
@@ -392,21 +428,35 @@ class FscToegangFilterTest {
     }
 
     private UUID neemAan(String oin) {
-        String id = metToken(oin)
+        return neemAan(oin, UUID.randomUUID());
+    }
+
+    /** Neemt een notificatie aan en geeft haar interne id terug. */
+    private UUID neemAan(String oin, UUID referentieId) {
+        metToken(oin)
                 .contentType(ContentType.JSON)
-                .body(AANVRAAG)
+                .body(aanvraag(referentieId))
                 .when()
                 .post(DECENTRAAL)
                 .then()
                 .statusCode(202)
-                .extract()
-                .path("notificatieId");
+                .body("referentieId", equalTo(referentieId.toString()));
 
-        return UUID.fromString(id);
+        return interneId(oin, referentieId);
+    }
+
+    private static UUID interneId(String oin, UUID referentieId) {
+        UUID dvId = Map.of(OIN_A, DV_A, OIN_B, DV_B).getOrDefault(oin, NotificatieFixtures.DV_ID);
+
+        return LeesHelper.notificatiesMetReferentie(referentieId).stream()
+                .filter(notificatie -> notificatie.getDvId().equals(dvId))
+                .findFirst()
+                .orElseThrow()
+                .getId();
     }
 
     private UUID neemAanCentraal(String oin, String aanvraag) {
-        String id = metToken(oin)
+        String referentieId = metToken(oin)
                 .contentType(ContentType.JSON)
                 .body(aanvraag)
                 .when()
@@ -414,24 +464,9 @@ class FscToegangFilterTest {
                 .then()
                 .statusCode(202)
                 .extract()
-                .path("notificatieId");
+                .path("referentieId");
 
-        return UUID.fromString(id);
-    }
-
-    private UUID neemAanMetDvRef(String oin, String dvRef) {
-        String aanvraag = AANVRAAG.replace("\"emailAdres\"", "\"dvRef\": \"" + dvRef + "\", \"emailAdres\"");
-        String id = metToken(oin)
-                .contentType(ContentType.JSON)
-                .body(aanvraag)
-                .when()
-                .post(DECENTRAAL)
-                .then()
-                .statusCode(202)
-                .extract()
-                .path("notificatieId");
-
-        return UUID.fromString(id);
+        return interneId(oin, UUID.fromString(referentieId));
     }
 
     private Optional<String> bevestigdeCursor(UUID dvId) {

@@ -6,13 +6,13 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.mockito.InjectSpy;
 import io.restassured.http.ContentType;
+import java.util.UUID;
 import nl.rijksoverheid.moz.nmc.service.aanname.AannameService;
 import nl.rijksoverheid.moz.nmc.testhelper.LeesHelper;
 import nl.rijksoverheid.moz.nmc.testhelper.TaakFixtures;
@@ -53,13 +53,18 @@ class AannameFoutpadenTest {
         }
 
         String aanvraag(String berichtType, String berichtgegevens) {
-            return "{ %s \"berichtType\": \"%s\", \"berichtgegevens\": %s }"
-                    .formatted(ontvangerVelden, berichtType, berichtgegevens);
+            return "{ \"referentieId\": \"%s\", %s \"berichtType\": \"%s\", \"berichtgegevens\": %s }"
+                    .formatted(UUID.randomUUID(), ontvangerVelden, berichtType, berichtgegevens);
         }
 
-        String aanvraagMetDvRef(String dvRef) {
-            return "{ %s \"dvRef\": \"%s\", \"berichtType\": \"Stuurgroep Agenda\", \"berichtgegevens\": { \"naam\": \"Voorbeeld BV\" } }"
-                    .formatted(ontvangerVelden, dvRef);
+        // De referentieId als ruwe JSON-waarde, zodat ook een ontbrekende of ongeldige waarde past.
+        String aanvraagMetReferentieId(String referentieVeld) {
+            return "{ %s %s \"berichtType\": \"Stuurgroep Agenda\", \"berichtgegevens\": { \"naam\": \"Voorbeeld BV\" } }"
+                    .formatted(referentieVeld, ontvangerVelden);
+        }
+
+        String aanvraagMetReferentieId(UUID referentieId) {
+            return aanvraagMetReferentieId("\"referentieId\": \"" + referentieId + "\",");
         }
 
         String aanvraag() {
@@ -67,7 +72,8 @@ class AannameFoutpadenTest {
         }
 
         String aanvraagZonderVerplichtVeld() {
-            return "{ \"identificatieType\": \"KVK\", \"berichtType\": \"Stuurgroep Agenda\" }";
+            return "{ \"referentieId\": \"%s\", \"identificatieType\": \"KVK\", \"berichtType\": \"Stuurgroep Agenda\" }"
+                    .formatted(UUID.randomUUID());
         }
     }
 
@@ -167,52 +173,93 @@ class AannameFoutpadenTest {
         assertEquals(0, LeesHelper.aantalNotificaties());
     }
 
+    // Een herhaling na een antwoord dat niet aankwam: de 409 zegt dat de eerste aanvraag is aangenomen.
     @ParameterizedTest
     @EnumSource(Intake.class)
-    void aanname_zelfdeDvRefEnInhoudOpnieuw_retourneert202MetHetzelfdeNotificatieId(Intake intake) {
-        String eerste = given().contentType(ContentType.JSON)
-                .body(intake.aanvraagMetDvRef("order-1"))
+    void aanname_zelfdeReferentieIdOpnieuw_retourneert409MetEigenTypeEnMaaktNietsAan(Intake intake) {
+        UUID referentieId = UUID.randomUUID();
+        given().contentType(ContentType.JSON)
+                .body(intake.aanvraagMetReferentieId(referentieId))
                 .when()
                 .post(intake.pad)
                 .then()
                 .statusCode(202)
-                .extract()
-                .path("notificatieId");
+                .body("referentieId", equalTo(referentieId.toString()));
 
-        String tweede = given().contentType(ContentType.JSON)
-                .body(intake.aanvraagMetDvRef("order-1"))
+        given().contentType(ContentType.JSON)
+                .body(intake.aanvraagMetReferentieId(referentieId))
                 .when()
                 .post(intake.pad)
                 .then()
-                .statusCode(202)
-                .extract()
-                .path("notificatieId");
-        String andere = given().contentType(ContentType.JSON)
-                .body(intake.aanvraagMetDvRef("order-2"))
-                .when()
-                .post(intake.pad)
-                .then()
-                .statusCode(202)
-                .extract()
-                .path("notificatieId");
+                .statusCode(409)
+                .header("API-Version", API_VERSIE)
+                .contentType(PROBLEM_JSON)
+                .body("type", equalTo("https://mijnoverheidzakelijk.nl/nmc/problemen/referentie-id-bestaat-al"))
+                .body("title", equalTo("ReferentieId bestaat al"))
+                .body(
+                        "detail",
+                        equalTo("Er is al een notificatie aangenomen met referentieId " + referentieId
+                                + ". Elke notificatie moet een unieke referentieId hebben."));
 
-        assertEquals(eerste, tweede);
-        assertNotEquals(eerste, andere);
+        assertEquals(1, LeesHelper.aantalNotificaties());
+        assertEquals(1, LeesHelper.aantalTaken());
+    }
+
+    // De 409 telt niet voor het quotum: na de herhaling past er nog precies één nieuwe notificatie in.
+    @ParameterizedTest
+    @EnumSource(Intake.class)
+    void aanname_herhaaldeReferentieId_teltNietMeeVoorHetQuotum(Intake intake) {
+        TaakFixtures.zetQuotumPerDag(2);
+        UUID referentieId = UUID.randomUUID();
+
+        for (int verwacht : new int[] {202, 409, 409}) {
+            given().contentType(ContentType.JSON)
+                    .body(intake.aanvraagMetReferentieId(referentieId))
+                    .when()
+                    .post(intake.pad)
+                    .then()
+                    .statusCode(verwacht);
+        }
+
+        given().contentType(ContentType.JSON)
+                .body(intake.aanvraag())
+                .when()
+                .post(intake.pad)
+                .then()
+                .statusCode(202);
         assertEquals(2, LeesHelper.aantalNotificaties());
     }
 
     @ParameterizedTest
     @EnumSource(Intake.class)
-    void aanname_dvRefLeegOfLangerDan100Tekens_retourneert400OpDvRef(Intake intake) {
-        weigertOpVeld(intake, intake.aanvraagMetDvRef(""), "dvRef");
-        weigertOpVeld(intake, intake.aanvraagMetDvRef("r".repeat(101)), "dvRef");
-
+    void aanname_zonderReferentieId_retourneert400OpReferentieId(Intake intake) {
         given().contentType(ContentType.JSON)
-                .body(intake.aanvraagMetDvRef("r".repeat(100)))
+                .body(intake.aanvraagMetReferentieId(""))
                 .when()
                 .post(intake.pad)
                 .then()
-                .statusCode(202);
+                .log()
+                .ifValidationFails()
+                .statusCode(400)
+                .contentType(PROBLEM_JSON)
+                .body("field", equalTo("referentieId"));
+
+        weigertOpVeld(intake, intake.aanvraagMetReferentieId("\"referentieId\": null,"), "referentieId");
+    }
+
+    @ParameterizedTest
+    @EnumSource(Intake.class)
+    void aanname_referentieIdGeenUuid_retourneert400(Intake intake) {
+        for (String waarde : new String[] {"\"order-1\"", "\"\"", "\"3f1a2b4c-5d6e-4f70-8a9b\"", "12345"}) {
+            given().contentType(ContentType.JSON)
+                    .body(intake.aanvraagMetReferentieId("\"referentieId\": " + waarde + ","))
+                    .when()
+                    .post(intake.pad)
+                    .then()
+                    .statusCode(400);
+        }
+
+        assertEquals(0, LeesHelper.aantalNotificaties());
     }
 
     // De melding van de oorzaak kan gegevens uit de aanvraag of de database bevatten en gaat niet mee.
@@ -221,7 +268,7 @@ class AannameFoutpadenTest {
     void aanname_onverwachteFout_retourneert500ZonderDeOorzaakTeNoemen(Intake intake) {
         doThrow(new IllegalStateException("verbinding met db-host-1 verbroken"))
                 .when(aannameService)
-                .neemAan(any(), any());
+                .neemAan(any());
 
         given().contentType(ContentType.JSON)
                 .body(intake.aanvraag())
