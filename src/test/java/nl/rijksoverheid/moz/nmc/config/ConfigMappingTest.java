@@ -108,7 +108,11 @@ class ConfigMappingTest {
         "nmc.wissen.termijn, 0s",
         "nmc.afleverbewijs.bewaartermijn, -1d",
         "nmc.afleverbewijs.bewaartermijn, 0s",
-        "nmc.fsc.jwks-bewaartijd, 0s"
+        "nmc.fsc.jwks-bewaartijd, 0s",
+        "quarkus.rest-client.notify.connect-timeout, 0",
+        "quarkus.rest-client.notify.connect-timeout, -1",
+        "quarkus.rest-client.notify.read-timeout, 0",
+        "quarkus.rest-client.notify.read-timeout, -1"
     })
     void ongeldigeWaarde_weigertOpTeStarten(String sleutel, String waarde) {
         Map<String, String> waarden = new HashMap<>(SLEUTEL);
@@ -204,7 +208,7 @@ class ConfigMappingTest {
                 config.getConfigMapping(WissenConfig.class),
                 config.getConfigMapping(AfleverbewijsConfig.class),
                 config.getConfigMapping(FscConfig.class),
-                config);
+                config.getConfigMapping(NotifyClientConfig.class));
     }
 
     @Test
@@ -234,6 +238,7 @@ class ConfigMappingTest {
                     .withMapping(WissenConfig.class)
                     .withMapping(AfleverbewijsConfig.class)
                     .withMapping(FscConfig.class)
+                    .withMapping(NotifyClientConfig.class)
                     .withValidator(new BeanValidationConfigValidatorImpl())
                     .withSources(
                             new PropertiesConfigSource(ConfigMappingTest.class.getResource("/application.properties")))

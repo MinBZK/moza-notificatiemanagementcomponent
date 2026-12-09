@@ -6,7 +6,6 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.Set;
-import org.eclipse.microprofile.config.Config;
 
 /**
  * Controleert bij het opstarten de regels die over meer dan één property gaan. Een geschonden regel
@@ -26,34 +25,25 @@ public class ConfigValidatie {
             WissenConfig wissen,
             AfleverbewijsConfig afleverbewijs,
             FscConfig fsc,
-            Config config) {
+            NotifyClientConfig notifyClient) {
         // Een aanroep die langer duurt dan de lease, laat een tweede worker dezelfde bundel nog eens afleveren.
         if (webhook.timeout().compareTo(taak.lease()) >= 0) {
             throw new IllegalStateException("nmc.webhook.timeout moet korter dan nmc.taak.lease (" + taak.lease()
                     + ") zijn, is " + webhook.timeout());
         }
 
-        long notifyConnectTimeoutMs = config.getValue("quarkus.rest-client.notify.connect-timeout", Long.class);
-        long notifyReadTimeoutMs = config.getValue("quarkus.rest-client.notify.read-timeout", Long.class);
-
-        // Nul zet een time-out van de client uit; een negatieve waarde ook, of laat de client pas bij het
-        // eerste gebruik falen.
-        if (notifyConnectTimeoutMs <= 0 || notifyReadTimeoutMs <= 0) {
-            throw new IllegalStateException("quarkus.rest-client.notify.connect-timeout en"
-                    + " quarkus.rest-client.notify.read-timeout moeten groter dan 0 zijn, zijn "
-                    + notifyConnectTimeoutMs + " ms en " + notifyReadTimeoutMs + " ms");
-        }
-
         // De handler verlengt de lease vóór elke aanroep van NotifyNL, niet tijdens. De som is een
         // benadering van de duur van een aanroep: de read-time-out geldt ook voor het wachten op een
         // verbinding, dus een aanroep kan tot twee keer de read-time-out duren, en langer als NotifyNL
         // zijn antwoord rekt.
-        Duration notifyTimeout = Duration.ofMillis(notifyConnectTimeoutMs).plusMillis(notifyReadTimeoutMs);
+        Duration notifyTimeout =
+                Duration.ofMillis(notifyClient.connectTimeout()).plusMillis(notifyClient.readTimeout());
 
         if (notifyTimeout.compareTo(taak.lease()) >= 0) {
             throw new IllegalStateException("quarkus.rest-client.notify.connect-timeout en"
                     + " quarkus.rest-client.notify.read-timeout moeten samen korter dan nmc.taak.lease ("
-                    + taak.lease() + ") zijn, zijn " + notifyConnectTimeoutMs + " ms + " + notifyReadTimeoutMs
+                    + taak.lease() + ") zijn, zijn " + notifyClient.connectTimeout() + " ms + "
+                    + notifyClient.readTimeout()
                     + " ms");
         }
 
