@@ -409,23 +409,58 @@ class VerzendTaakHandlerTest {
         verify(sendAMessageApi, never()).sendEmail(any());
     }
 
-    // Een KEK die na het opstarten niet bij een sleutel blijkt te passen, raakt elke notificatie. Ook na het maximum
-    // aantal rondes (%test: max-pogingen=2) staat de notificatie er nog, zodat herstel van de KEK volstaat.
+    // De opstartcontrole heeft de KEK's van deze pod al getoetst, dus een sleutel die niet opengaat is een defect
+    // van de rij: de Dienstverlener krijgt meteen een eindstatus in plaats van een notificatie die blijft staan.
+    // De sleutel blijft staan tot de wistaak, voor onderzoek.
     @Test
-    void gewrapteSleutelPastNietBijDeKek_steltUitZonderPoging() {
+    void gewrapteSleutelPastNietBijDeKek_eindigtMeteenInTechnischMislukt() {
         UUID id = aannameService.neemAan(decentraal());
         int kekVersie = notificatie(id).getVersleuteldeGegevens().kekVersie();
         QuarkusTransaction.requiringNew().run(() -> notificatieRepository.zetSleutel(id, new byte[60], kekVersie));
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
-        zetDue(taken().getFirst(), clock.nu().minusSeconds(1));
-        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
-        zetDue(taken().getFirst(), clock.nu().minusSeconds(1));
+
+        Notificatie notificatie = notificatie(id);
+        assertEquals(NotificatieStatus.TECHNISCH_MISLUKT, notificatie.getStatus());
+        assertEquals(Reden.TECHNISCH, notificatie.getReden());
+        assertEquals(List.of(), taken(TaakSoort.VERZENDEN));
+        assertEquals(kekVersie, notificatie.getVersleuteldeGegevens().kekVersie());
+        verify(sendAMessageApi, never()).sendEmail(any());
+    }
+
+    // De sleutel gaat open, maar de versleutelde ontvanger niet: ook dat is een defect van de rij.
+    @Test
+    void versleuteldeOntvangerBeschadigd_eindigtMeteenInTechnischMislukt() {
+        UUID id = aannameService.neemAan(decentraal());
+        QuarkusTransaction.requiringNew()
+                .run(() -> NotificatieFixtures.beschadigOntvanger(taakRepository.getEntityManager(), id));
+
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
 
-        assertEquals(NotificatieStatus.AANGENOMEN, notificatie(id).getStatus());
-        assertEquals(0, taken().getFirst().getPogingen());
+        assertEquals(NotificatieStatus.TECHNISCH_MISLUKT, notificatie(id).getStatus());
+        assertEquals(Reden.TECHNISCH, notificatie(id).getReden());
         verify(sendAMessageApi, never()).sendEmail(any());
+    }
+
+    // Bij een herclaim komt het ontsleutelen vóór de controle op geldig_tot; met uitstel zou de notificatie hier
+    // nooit een eindstatus krijgen.
+    @Test
+    void herclaimMetSleutelDieNietOpengaat_eindigtInTechnischMislukt() {
+        when(sendAMessageApi.sendEmail(any()))
+                .thenThrow(new WebApplicationException(
+                        Response.status(Response.Status.SERVICE_UNAVAILABLE).build()));
+        UUID id = aannameService.neemAan(decentraal());
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+        assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());
+        int kekVersie = notificatie(id).getVersleuteldeGegevens().kekVersie();
+        QuarkusTransaction.requiringNew().run(() -> notificatieRepository.zetSleutel(id, new byte[60], kekVersie));
+        zetDue(taken().getFirst(), clock.nu().minusSeconds(1));
+
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+
+        assertEquals(NotificatieStatus.TECHNISCH_MISLUKT, notificatie(id).getStatus());
+        assertEquals(List.of(), taken(TaakSoort.VERZENDEN));
+        verify(sendAMessageApi, times(1)).sendEmail(any());
     }
 
     // Een gewiste sleutel komt niet terug: de notificatie eindigt in de eerste ronde, zonder herhalingen.

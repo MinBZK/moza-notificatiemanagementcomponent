@@ -11,8 +11,8 @@ import jakarta.annotation.PostConstruct;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import nl.rijksoverheid.moz.nmc.domain.Notificatie;
 import nl.rijksoverheid.moz.nmc.domain.NotificatieStatus;
@@ -39,6 +39,10 @@ class KekOpstartcontroleTest {
     private static final UUID LAAG_ID = UUID.fromString("00000000-0000-4000-8000-000000000001");
     private static final UUID MIDDEN_ID = UUID.fromString("80000000-0000-4000-8000-000000000001");
     private static final UUID HOOG_ID = UUID.fromString("ffffffff-0000-4000-8000-000000000001");
+    private static final UUID ID_1 = UUID.fromString("10000000-0000-4000-8000-000000000001");
+    private static final UUID ID_2 = UUID.fromString("20000000-0000-4000-8000-000000000001");
+    private static final UUID ID_3 = UUID.fromString("30000000-0000-4000-8000-000000000001");
+    private static final UUID ID_4 = UUID.fromString("40000000-0000-4000-8000-000000000001");
 
     @Inject
     KekOpstartcontrole kekOpstartcontrole;
@@ -101,8 +105,9 @@ class KekOpstartcontroleTest {
         assertDoesNotThrow(kekOpstartcontrole::controleer);
     }
 
+    // Versie 2 is in %test de huidige: met een verkeerde huidige KEK zou de pod sleutels bederven.
     @Test
-    void controleer_enigeVersieGewraptMetAndereKek_gooitIllegalStateException() {
+    void controleer_enigeSleutelOnderHuidigeVersieGaatNietOpen_gooitIllegalStateException() {
         UUID id = opgeslagen(andereKek(2));
 
         IllegalStateException fout = assertThrows(IllegalStateException.class, kekOpstartcontrole::controleer);
@@ -112,34 +117,92 @@ class KekOpstartcontroleTest {
                 fout.getMessage());
     }
 
+    // Eén rij onder een oudere versie is niet van een verkeerde KEK te onderscheiden en raakt alleen die rij.
+    @Test
+    void controleer_enigeSleutelOnderOudereVersieGaatNietOpen_slaagt() {
+        opgeslagen(andereKek(1));
+        opgeslagen(juisteKek(2));
+
+        assertDoesNotThrow(kekOpstartcontrole::controleer);
+    }
+
+    // De rij die niet opengaat heeft het laagste id, zodat de controle na een mislukte sleutel verder moet zoeken.
+    @Test
+    void controleer_eenVanDrieSleutelsGaatNietOpen_slaagt() {
+        opgeslagenMetId(ID_1, andereKek(2));
+        opgeslagenMetId(ID_2, juisteKek(2));
+        opgeslagenMetId(ID_3, juisteKek(2));
+
+        assertDoesNotThrow(kekOpstartcontrole::controleer);
+    }
+
     // De laagste versie klopt niet, de hogere wel: de controle stopt niet bij de eerste versie die opengaat.
     // De rij onder versie 2 heeft het kleinste id, zodat een volgorde op alleen het id versie 1 overslaat.
     @Test
-    void controleer_laagsteVersieGewraptMetAndereKek_gooitIllegalStateException() {
+    void controleer_tweeSleutelsOnderOudereVersieGaanNietOpen_gooitIllegalStateException() {
+        opgeslagenMetId(MIDDEN_ID, andereKek(1));
         opgeslagenMetId(HOOG_ID, andereKek(1));
         opgeslagenMetId(LAAG_ID, juisteKek(2));
 
         IllegalStateException fout = assertThrows(IllegalStateException.class, kekOpstartcontrole::controleer);
 
         assertTrue(
-                fout.getMessage().startsWith("nmc.kek.versie.1 past niet bij de sleutel van notificatie " + HOOG_ID),
+                fout.getMessage()
+                        .startsWith("nmc.kek.versie.1 past niet bij de sleutel van notificatie " + MIDDEN_ID + ", "
+                                + HOOG_ID + ":"),
                 fout.getMessage());
     }
 
+    // De controle probeert per versie drie sleutels; de vierde, die wel opengaat, komt niet aan bod.
     @Test
-    void eersteSleutelBovenKekVersie_meerdereVersies_geeftPerAanroepDeVolgendeVersie() {
+    void controleer_drieSleutelsGaanNietOpen_gooitIllegalStateExceptionOokAlOpentDeVierde() {
+        opgeslagenMetId(ID_1, andereKek(1));
+        opgeslagenMetId(ID_2, andereKek(1));
+        opgeslagenMetId(ID_3, andereKek(1));
+        opgeslagenMetId(ID_4, juisteKek(1));
+
+        IllegalStateException fout = assertThrows(IllegalStateException.class, kekOpstartcontrole::controleer);
+
+        assertTrue(fout.getMessage().contains(ID_3 + ":"), fout.getMessage());
+    }
+
+    // Van een notificatie met een eindstatus is de sleutel niet meer nodig; de verzendtaak zet een rij die niet
+    // opengaat zelf op technisch-mislukt, zodat hij bij de volgende start niet meer meetelt.
+    @Test
+    void controleer_sleutelVanNotificatieMetEindstatus_teltNietMee() {
+        opgeslagenMetId(ID_1, andereKek(2), NotificatieStatus.TECHNISCH_MISLUKT);
+        opgeslagenMetId(ID_2, andereKek(2), NotificatieStatus.TECHNISCH_MISLUKT);
+
+        assertDoesNotThrow(kekOpstartcontrole::controleer);
+    }
+
+    @Test
+    void sleutelsVanVolgendeKekVersie_meerdereVersies_geeftPerAanroepDeSleutelsVanDeVolgendeVersie() {
         opgeslagenMetId(HOOG_ID, juisteKek(1));
         opgeslagenMetId(MIDDEN_ID, juisteKek(2));
         opgeslagenMetId(LAAG_ID, juisteKek(2));
 
-        GewrapteSleutel eerste = eersteSleutelBoven(0).orElseThrow();
-        GewrapteSleutel tweede = eersteSleutelBoven(1).orElseThrow();
+        List<GewrapteSleutel> eerste = sleutelsBoven(0, 3);
+        List<GewrapteSleutel> tweede = sleutelsBoven(1, 3);
 
-        assertEquals(1, eerste.kekVersie());
-        assertEquals(HOOG_ID, eerste.notificatieId());
-        assertEquals(2, tweede.kekVersie());
-        assertEquals(LAAG_ID, tweede.notificatieId());
-        assertTrue(eersteSleutelBoven(2).isEmpty());
+        assertEquals(List.of(HOOG_ID), ids(eerste));
+        assertEquals(1, eerste.getFirst().kekVersie());
+        assertEquals(List.of(LAAG_ID, MIDDEN_ID), ids(tweede));
+        assertEquals(2, tweede.getFirst().kekVersie());
+        assertEquals(List.of(), sleutelsBoven(2, 3));
+        assertEquals(List.of(LAAG_ID), ids(sleutelsBoven(1, 1)));
+    }
+
+    // Een rij met eindstatus onder versie 1 laat versie 1 niet meetellen, ook niet als laagste versie.
+    @Test
+    void sleutelsVanVolgendeKekVersie_versieMetAlleenEindstatussen_slaatDieVersieOver() {
+        opgeslagenMetId(LAAG_ID, juisteKek(1), NotificatieStatus.VERLOPEN);
+        opgeslagenMetId(HOOG_ID, juisteKek(2));
+
+        List<GewrapteSleutel> sleutels = sleutelsBoven(0, 3);
+
+        assertEquals(List.of(HOOG_ID), ids(sleutels));
+        assertEquals(2, sleutels.getFirst().kekVersie());
     }
 
     @Test
@@ -165,16 +228,26 @@ class KekOpstartcontroleTest {
 
     // Een rij met een gekozen id: de applicatie deelt zelf willekeurige ids uit, en de volgorde doet er hier toe.
     private void opgeslagenMetId(UUID id, Sleutelbeheer beheer) {
+        opgeslagenMetId(id, beheer, NotificatieStatus.AANGENOMEN);
+    }
+
+    private void opgeslagenMetId(UUID id, Sleutelbeheer beheer, NotificatieStatus status) {
         QuarkusTransaction.requiringNew().run(() -> {
             VersleuteldeGegevens gegevens = beheer.versleutel(id, ONTVANGER, Map.of());
-            NotificatieFixtures.voegNotificatieToe(entityManager, id, NotificatieStatus.AANGENOMEN, null);
+            NotificatieFixtures.voegNotificatieToe(
+                    entityManager, id, status, status.isEindstatus() ? OffsetDateTime.now() : null);
             notificatieRepository.zetSleutel(id, gegevens.sleutelGewrapt(), gegevens.kekVersie());
         });
     }
 
-    private Optional<GewrapteSleutel> eersteSleutelBoven(int kekVersie) {
+    private List<GewrapteSleutel> sleutelsBoven(int kekVersie, int maximum) {
         return QuarkusTransaction.requiringNew()
-                .call(() -> notificatieRepository.eersteSleutelBovenKekVersie(kekVersie));
+                .call(() -> notificatieRepository.sleutelsVanVolgendeKekVersie(
+                        kekVersie, List.of(NotificatieStatus.AANGENOMEN), maximum));
+    }
+
+    private static List<UUID> ids(List<GewrapteSleutel> sleutels) {
+        return sleutels.stream().map(GewrapteSleutel::notificatieId).toList();
     }
 
     private static Sleutelbeheer juisteKek(int versie) {

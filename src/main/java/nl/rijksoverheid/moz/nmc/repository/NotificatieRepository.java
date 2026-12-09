@@ -47,15 +47,19 @@ public class NotificatieRepository implements PanacheRepositoryBase<Notificatie,
                FOR UPDATE SKIP LOCKED
             """;
 
-    // Native om dezelfde projectie; de partiële index op (kek_versie, id) levert de rij zonder de tabel
-    // door te lezen.
-    private static final String EERSTE_SLEUTEL_BOVEN_KEK_VERSIE_SQL = """
+    // Native om dezelfde projectie als het herwrappen. De status staat als tekst in de kolom.
+    private static final String SLEUTELS_VAN_VOLGENDE_KEK_VERSIE_SQL = """
             SELECT id, sleutel_gewrapt, kek_versie
               FROM notificatie
-             WHERE kek_versie > ?1
+             WHERE kek_versie = (SELECT MIN(kek_versie)
+                                   FROM notificatie
+                                  WHERE kek_versie > ?1
+                                    AND sleutel_gewrapt IS NOT NULL
+                                    AND status IN (?2))
                AND sleutel_gewrapt IS NOT NULL
-             ORDER BY kek_versie, id
-             FETCH FIRST 1 ROWS ONLY
+               AND status IN (?2)
+             ORDER BY id
+             FETCH FIRST ?3 ROWS ONLY
             """;
 
     // Zonder de versie en zonder event: wissen en herwrappen zijn geen overgang. Native, omdat deze
@@ -115,22 +119,26 @@ public class NotificatieRepository implements PanacheRepositoryBase<Notificatie,
     }
 
     /**
-     * De gewrapte sleutel met de laagste KEK-versie boven {@code kekVersie}, zonder vergrendeling. Wie
-     * de gevonden versie steeds aan de volgende aanroep meegeeft, krijgt van elke KEK-versie in de tabel
-     * één sleutel.
+     * Tot {@code maximum} gewrapte sleutels onder de laagste KEK-versie boven {@code kekVersie}, alleen van
+     * notificaties met een van de {@code statussen}, op volgorde van id en zonder vergrendeling. Wie de gevonden
+     * versie steeds aan de volgende aanroep meegeeft, komt elke KEK-versie in de tabel één keer tegen.
      */
     @SuppressWarnings("unchecked")
-    public Optional<GewrapteSleutel> eersteSleutelBovenKekVersie(int kekVersie) {
+    public List<GewrapteSleutel> sleutelsVanVolgendeKekVersie(
+            int kekVersie, Collection<NotificatieStatus> statussen, int maximum) {
         List<Object[]> rijen = getEntityManager()
-                .createNativeQuery(EERSTE_SLEUTEL_BOVEN_KEK_VERSIE_SQL)
+                .createNativeQuery(SLEUTELS_VAN_VOLGENDE_KEK_VERSIE_SQL)
                 .unwrap(NativeQuery.class)
                 .addScalar("id", UUID.class)
                 .addScalar("sleutel_gewrapt", StandardBasicTypes.BINARY)
                 .addScalar("kek_versie", StandardBasicTypes.INTEGER)
                 .setParameter(1, kekVersie)
+                .setParameterList(
+                        2, statussen.stream().map(NotificatieStatus::name).toList())
+                .setParameter(3, maximum)
                 .getResultList();
 
-        return rijen.stream().findFirst().map(NotificatieRepository::gewrapteSleutel);
+        return rijen.stream().map(NotificatieRepository::gewrapteSleutel).toList();
     }
 
     private static GewrapteSleutel gewrapteSleutel(Object[] rij) {

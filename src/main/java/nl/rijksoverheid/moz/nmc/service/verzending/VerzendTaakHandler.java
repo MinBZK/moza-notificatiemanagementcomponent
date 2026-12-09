@@ -33,6 +33,7 @@ import nl.rijksoverheid.moz.nmc.repository.TaakRepository;
 import nl.rijksoverheid.moz.nmc.service.Overgangsfunctie;
 import nl.rijksoverheid.moz.nmc.service.Regie;
 import nl.rijksoverheid.moz.nmc.service.Verzendbeleid;
+import nl.rijksoverheid.moz.nmc.service.sleutel.KekOntbreektException;
 import nl.rijksoverheid.moz.nmc.service.sleutel.OntsleutelenMisluktException;
 import nl.rijksoverheid.moz.nmc.service.sleutel.SleutelGewistException;
 import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
@@ -58,11 +59,14 @@ import nl.rijksoverheid.moz.nmc.service.taak.TaakUitkomst;
  * antwoord zonder bruikbaar notificatie-ID liggen aan het verzoek van het NMC en kosten de taak een
  * poging; na {@code nmc.taak.max-pogingen} eindigt de notificatie in {@code technisch-mislukt}. Een
  * 401, 403, 429, 5xx of verbindingsfout bij NotifyNL, een ongeldige NotifyNL-configuratie, elke andere
- * fout van de Profielservice (ook een 400) en een ontbrekende of verkeerde KEK stellen de taak uit
- * zonder dat het een taakpoging kost. Is {@code geldig_tot} dan voorbij, dan eindigt de notificatie bij
+ * fout van de Profielservice (ook een 400) en een KEK-versie die op deze pod niet geconfigureerd is, stellen de
+ * taak uit zonder dat het een taakpoging kost. Is {@code geldig_tot} dan voorbij, dan eindigt de notificatie bij
  * een volgende claim in {@code verlopen}. Bij een herclaim komt die controle pas na het ontsleutelen en
- * het opzoeken bij NotifyNL, dus daar loopt het uitstel door zolang de KEK of NotifyNL faalt. Is de sleutel van de
- * notificatie gewist, dan eindigt ze direct in {@code technisch-mislukt}. Een herclaim na een verlopen
+ * het opzoeken bij NotifyNL, dus daar loopt het uitstel door zolang de KEK-versie ontbreekt of NotifyNL faalt.
+ * Is de sleutel van de notificatie gewist, of gaan sleutel of gegevens met de geconfigureerde KEK niet open, dan
+ * eindigt ze direct in {@code technisch-mislukt}, zodat de Dienstverlener het hoort. Een verkeerde KEK onder een
+ * bestaande versie houdt {@link nl.rijksoverheid.moz.nmc.service.sleutel.KekOpstartcontrole} bij het opstarten
+ * tegen; zie daar wat die controle niet ziet. Een herclaim na een verlopen
  * lease hergebruikt de poging en zoekt eerst op {@code reference}, zodat een al aangeboden e-mail niet
  * nog eens gaat.
  */
@@ -150,22 +154,22 @@ public class VerzendTaakHandler implements TaakHandler {
 
         try {
             verzending = QuarkusTransaction.requiringNew().call(() -> bereidVoor(taak));
-        } catch (SleutelGewistException e) {
-            // De sleutel komt niet terug, dus herhalen heeft geen zin.
-            Log.warnf("%s; notificatie %s is niet meer te verzenden", e.getMessage(), taak.getNotificatieId());
-            QuarkusTransaction.requiringNew().run(() -> {
-                handelUitputtingAf(taak);
-                taakClaimer.rondAf(taak);
-            });
-
-            return TaakUitkomst.alAfgerond();
-        } catch (OntsleutelenMisluktException e) {
-            // Een ontbrekende of verkeerde KEK raakt elke notificatie tegelijk en kost daarom geen poging.
-            // Tijdens een uitrol kent een oude pod de nieuwe KEK nog niet, en een verkeerd gezette KEK zou
-            // anders elke openstaande notificatie op technisch-mislukt zetten.
+        } catch (KekOntbreektException e) {
+            // Tijdens een uitrol kent een oude pod de nieuwe KEK-versie nog niet. Dat raakt elke notificatie
+            // onder die versie en ligt niet aan de notificatie, dus het kost geen poging.
             Log.errorf("%s; verzendtaak voor notificatie %s uitgesteld", e.getMessage(), taak.getNotificatieId());
 
             return uitgesteld();
+        } catch (SleutelGewistException e) {
+            Log.warnf("%s; notificatie %s is niet meer te verzenden", e.getMessage(), taak.getNotificatieId());
+
+            return nietMeerTeVerzenden(taak);
+        } catch (OntsleutelenMisluktException e) {
+            // KekOpstartcontrole laat een pod alleen starten als zijn KEK's de sleutels in de database openen;
+            // wat hier niet opengaat, is een defect van deze rij en komt met herhalen niet terug.
+            Log.errorf("%s; notificatie %s is niet meer te verzenden", e.getMessage(), taak.getNotificatieId());
+
+            return nietMeerTeVerzenden(taak);
         }
 
         if (verzending == null) {
@@ -466,6 +470,16 @@ public class VerzendTaakHandler implements TaakHandler {
 
     private TaakUitkomst uitgesteld() {
         return TaakUitkomst.uitgesteld(OffsetDateTime.now(clock).plus(uitstel), false);
+    }
+
+    // Herhalen helpt niet, dus de notificatie krijgt meteen de eindstatus van een uitgeputte taak.
+    private TaakUitkomst nietMeerTeVerzenden(Taak taak) {
+        QuarkusTransaction.requiringNew().run(() -> {
+            handelUitputtingAf(taak);
+            taakClaimer.rondAf(taak);
+        });
+
+        return TaakUitkomst.alAfgerond();
     }
 
     private TaakUitkomst uitgesteldAlsPoging() {
