@@ -4,6 +4,7 @@ import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.runtime.Startup;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.interceptor.Interceptor;
 import java.util.Optional;
 import nl.rijksoverheid.moz.nmc.domain.VersleuteldeGegevens;
 import nl.rijksoverheid.moz.nmc.repository.GewrapteSleutel;
@@ -17,8 +18,13 @@ import nl.rijksoverheid.moz.nmc.repository.NotificatieRepository;
  * Van elke KEK-versie die in {@code notificatie} voorkomt, wordt één gewrapte sleutel uitgepakt: een
  * query per versie. Gaat die niet open of is de versie niet geconfigureerd, dan start de applicatie
  * niet. Een versie zonder rijen valt niet te controleren.
+ * <p>
+ * De controle draait vóór de scheduler start (die op {@code StartupEvent} met prioriteit
+ * {@link Interceptor.Priority#PLATFORM_BEFORE} begint). Anders kan de onderhoudstaak in de eerste seconden
+ * al sleutels herwrappen met een verkeerde KEK, die daarna voor geen enkele pod meer open gaan. Flyway en
+ * Hibernate zijn dan al gestart; die horen bij de runtime-init, vóór {@code StartupEvent}.
  */
-@Startup
+@Startup(Interceptor.Priority.PLATFORM_BEFORE - 1)
 @ApplicationScoped
 public class KekOpstartcontrole {
 
