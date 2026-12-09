@@ -154,6 +154,13 @@ class FscToegangFilterTest {
 
     // Quarkus beantwoordt OPTIONS zelf, vóór het filter: het antwoord noemt de methodes van het pad en
     // heeft geen inhoud.
+    // Het OpenAPI-document is geen controller: een client als Swagger UI of ReDoc leest het zonder token.
+    @ParameterizedTest
+    @ValueSource(strings = {"/q/openapi", "/q/openapi?format=json", "/q/openapi.json"})
+    void openapi_zonderToken_isBereikbaar(String pad) {
+        given().when().get(pad).then().statusCode(200).body(containsString("NotificatieManagementComponent API"));
+    }
+
     @Test
     void options_zonderToken_geeftDeMethodesZonderInhoud() {
         given().when()

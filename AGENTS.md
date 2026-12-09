@@ -6,6 +6,8 @@ wijzigingen aan te brengen zonder iets stilzwijgend te breken.
 - Overzicht, domeinmodel, API en lokaal draaien: [`README.md`](README.md).
 - Begrippen, de twee assen en een overzicht van de mechanismen: [`docs/architectuur.md`](docs/architectuur.md).
   Hoe een mechanisme in detail werkt, staat in de javadoc van de klasse die het uitvoert.
+- De toets tegen de verplichte standaarden (OpenAPI, API Design Rules, CloudEvents) met de
+  geaccepteerde afwijkingen: [`docs/standaarden.md`](docs/standaarden.md).
 - Regels voor een deel van de code staan in `.claude/rules/`: migraties, contracten, tests en
   het statusmodel. Claude Code laadt ze vanzelf zodra je in die bestanden werkt; werk je met een
   ander hulpmiddel, lees ze dan zelf.
@@ -179,6 +181,35 @@ hieronder kan hij niet afdwingen.
   wordt aangeroepen krijgt `@BuitenFsc`, en regelt dan zijn eigen toegang.
 - **Webhook-URL's** gaan vóór elke levering door `WebhookUrlValidator.controleer`. Die is een
   denylist op vorm, geen volledige SSRF-bescherming.
+
+## Standaarden
+
+De OpenAPI Specification, de NL GOV API Design Rules en het NL GOV profile for CloudEvents zijn
+verplicht (pas toe of leg uit). [`docs/standaarden.md`](docs/standaarden.md) zegt per regel wat de
+NMC doet en welke afwijking bewust is. Loop bij elke PR die het contract, een pad, een header, een
+foutantwoord of het CloudEvent raakt deze punten na:
+
+- **Het OpenAPI-document** blijft in JSON op te halen, zonder token en met
+  `Access-Control-Allow-Origin: *`. Die header staat alleen op `/q/openapi*`; de API krijgt geen
+  CORS-header.
+- **Paden** zijn zelfstandige naamwoorden in kebab-case, collecties in het meervoud, zonder slash
+  aan het eind en met `/v1` erin. **Query-parameters** zijn camelCase. Geen gevoelig gegeven
+  (BSN, KVK-nummer, RSIN, e-mailadres) in een pad of query.
+- **Elk antwoord** draagt `API-Version` en de security headers; elk 2xx-antwoord in het contract
+  noemt de header `API-Version`.
+- **Elk foutantwoord** is `application/problem+json` met `status`, `title` en `detail`, zonder
+  interne details.
+- **Een tijdveld** is `type: string` met `format: date-time` (of `date` zonder tijdsdeel) en gaat
+  in UTC over de lijn.
+- **Het CloudEvent** houdt `specversion` `1.0`, een `id` dat in de feed en op de webhook gelijk
+  is, `source` als `urn:nld:oin:<OIN>:systeem:<naam>`, `type` in reverse domain name notation,
+  `subject` als het kale id en `time` als het moment van vastleggen. Een nieuw attribuut heeft een
+  naam van alleen kleine letters en cijfers. Geen gevoelig gegeven in een contextattribuut.
+- **Een nieuwe afwijking** leg je vast in `docs/standaarden.md`, met de regel en de reden, en noem
+  je in de PR. Los je een open punt op, haal het daar dan weg.
+
+`GepubliceerdeSpecTest`, `SecurityHeadersTest`, `CloudEventContractTest` en
+`ConfiguratiePariteitTest` bewaken een deel hiervan; de rest is review.
 
 ## Commentaar en documentatie
 

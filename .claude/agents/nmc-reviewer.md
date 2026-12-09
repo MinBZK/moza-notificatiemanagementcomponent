@@ -14,7 +14,7 @@ daar loopt vaak al een build, en een tweede botst ermee.
 
 ## Voorbereiding
 
-1. Lees `AGENTS.md`, `docs/architectuur.md` en de bestanden in `.claude/rules/`. Wat daar als
+1. Lees `AGENTS.md`, `docs/architectuur.md`, `docs/standaarden.md` en de bestanden in `.claude/rules/`. Wat daar als
    afspraak staat, is geen bevinding; een afwijking ervan wel.
 2. Bepaal de wijziging: de diff die je opdracht noemt. Anders de basis van de open PR van deze
    branch (`gh pr view --json baseRefName`), want branches stapelen hier op elkaar; pas als er
@@ -58,6 +58,12 @@ Loop deze punten na voor zover de wijziging ze raakt.
   CloudEvent)? Dan is het een contractwijziging: is die bedoeld en vermeld?
 - Staat er een JAX-RS-annotatie op een controllermethode, of een handgeschreven DTO?
 - Zijn de berichttypes en de contractversie op beide plekken gelijk?
+
+**Standaarden**
+- Raakt de wijziging het contract, een pad, een header, een foutantwoord of het CloudEvent? Loop
+  dan de punten onder "Standaarden" in `AGENTS.md` na. Een afwijking van de API Design Rules of
+  het NL GOV profile for CloudEvents die niet in `docs/standaarden.md` staat, is een bevinding.
+- Klopt `docs/standaarden.md` nog met wat de wijziging doet?
 
 **Tests**
 - Faalt elke nieuwe test als het gedrag dat hij dekt verandert? Noem de wijziging in de code die
