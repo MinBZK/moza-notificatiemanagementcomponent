@@ -409,7 +409,7 @@ class VerzendTaakHandlerTest {
         verify(sendAMessageApi, never()).sendEmail(any());
     }
 
-    // Een verkeerde maar goed gevormde KEK start gewoon op en raakt elke notificatie. Ook na het maximum
+    // Een KEK die na het opstarten niet bij een sleutel blijkt te passen, raakt elke notificatie. Ook na het maximum
     // aantal rondes (%test: max-pogingen=2) staat de notificatie er nog, zodat herstel van de KEK volstaat.
     @Test
     void gewrapteSleutelPastNietBijDeKek_steltUitZonderPoging() {
