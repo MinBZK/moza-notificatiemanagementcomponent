@@ -192,11 +192,13 @@ foutantwoord of het CloudEvent raakt deze punten na:
 - **Het OpenAPI-document** blijft in JSON op te halen, zonder token en met
   `Access-Control-Allow-Origin: *`. Die header staat alleen op `/q/openapi*`; de API krijgt geen
   CORS-header.
-- **Paden** zijn zelfstandige naamwoorden in kebab-case, collecties in het meervoud, zonder slash
-  aan het eind en met `/v1` erin. **Query-parameters** zijn camelCase. Geen gevoelig gegeven
+- **Resources in een pad** zijn zelfstandige naamwoorden, collecties in het meervoud. Elk segment
+  is kebab-case, zonder slash aan het eind en met `/v1` erin. Een segment dat geen resource is,
+  zoals `centraal` en `decentraal`, staat met de reden in `docs/standaarden.md`. **Query-parameters** zijn camelCase. Geen gevoelig gegeven
   (BSN, KVK-nummer, RSIN, e-mailadres) in een pad of query.
-- **Elk antwoord** draagt `API-Version` en de security headers; elk 2xx-antwoord in het contract
-  noemt de header `API-Version`.
+- **Elk antwoord van de API en het OpenAPI-document** draagt `API-Version`, en elk antwoord van
+  de app-poort de security headers; elk 2xx-antwoord in het contract noemt de header
+  `API-Version`. Uitzondering: de 413, die de server geeft voordat de applicatie de aanvraag ziet.
 - **Elk foutantwoord** is `application/problem+json` met `status`, `title` en `detail`, zonder
   interne details.
 - **Een tijdveld** is `type: string` met `format: date-time` (of `date` zonder tijdsdeel) en gaat

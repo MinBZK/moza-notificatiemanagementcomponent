@@ -50,13 +50,13 @@ Elke regel uit versie 2.2.2, in de volgorde van de standaard.
 
 | Regel | Uitkomst | Onderbouwing |
 |-------|----------|--------------|
-| `/core/naming-resources` | voldoet | Zelfstandige naamwoorden: `notificaties`, `events`, `bevestiging`, `contactherstellen` |
+| `/core/naming-resources` | voldoet, met een geaccepteerde kwalificatie | De resources zijn zelfstandige naamwoorden: `notificaties`, `events`, `bevestiging`, `contactherstellen`. De segmenten `centraal` en `decentraal` in `/centraal/notificaties` en `/decentraal/notificaties` zijn bijvoeglijke naamwoorden. Ze zijn geen resource: ze zeggen onder welke regie de notificatie wordt aangeboden, en de twee aanvragen hebben elk een eigen schema |
 | `/core/naming-collections` | voldoet | Collecties in het meervoud. `bevestiging` is één resource per Dienstverlener, geschreven met `PUT` |
-| `/core/interface-language` | voldoet | Paden, velden en statuswaarden zijn Nederlands. Engels zijn `events`, `cursor` en de attributen van het CloudEvent, die uit CloudEvents komen |
+| `/core/interface-language` | voldoet | Paden, velden en statuswaarden zijn Nederlands. Engels zijn `events` en `cursor`, en de namen die een andere standaard voorschrijft: de attributen van het CloudEvent, de velden van de JWKS (RFC 7517) en die van het `Problem`-schema (RFC 9457), met daarin `violations`, `field`, `in` en `message` |
 | `/core/no-trailing-slash` | afwijking | De paden in het contract hebben geen slash aan het eind, maar `GET /api/nmc/v1/notificaties/events/` geeft hetzelfde antwoord als zonder slash, waar de regel 404 eist. Quarkus REST haalt de slash weg en heeft daar geen instelling voor; het vraagt een eigen filter. Zie [Open punten](#open-punten) |
 | `/core/path-segments-kebab-case` | geaccepteerd | Alle segmenten zijn kebab-case, behalve `/.well-known/jwks.json`: een punt vooraan en een extensie. Dat pad volgt RFC 8615 en de gangbare naam van een JWKS, waar een Dienstverlener en zijn bibliotheek naar zoeken |
 | `/core/query-keys-camel-case` | voldoet | De enige query-parameters zijn `cursor` en `limiet` |
-| `/core/hide-implementation` | afwijking (klein) | De paden van de API tonen geen implementatie. Foutantwoorden die Quarkus zelf maakt doen dat wel: de `detail` van een 415 is "The content-type header value did not match the value in @Consumes", en die van een 404 "HTTP 404 Not Found", in het Engels |
+| `/core/hide-implementation` | afwijking (klein) | De paden van de API tonen geen implementatie. De teksten die Quarkus zelf maakt doen dat wel, en zijn Engels: elke `title` ("Bad Request", "Not Found"), de `detail` van een 404 en een 405 ("HTTP 404 Not Found"), van een 406 en een 415 ("... did not match the value in @Produces" en "@Consumes"), van een onleesbare body ("Malformed request body", met een extra lid `field`) en de melding per afgekeurd veld ("must be greater than or equal to 1") |
 
 ### Datum en tijd
 
@@ -82,7 +82,7 @@ Elke regel uit versie 2.2.2, in de volgorde van de standaard.
 | Regel | Uitkomst | Onderbouwing |
 |-------|----------|--------------|
 | `/core/error-handling/problem-details` | afwijking | Foutantwoorden zijn `application/problem+json` met `status`, `title` en `detail`, ook de 401, 404, 405, 406 en 415 die Quarkus zelf maakt. Drie punten wijken af: (1) de 413 heeft geen body, omdat de server de aanvraag weigert voordat de applicatie hem ziet; (2) bij een afgekeurd veld blijft `detail` volgens het contract leeg en staat de reden in `violations`; (3) het schema `Problem` in het contract noemt `status`, `title` en `detail` niet als verplicht |
-| `/core/error-handling/invalid-input` | voldoet | Een ongeldige aanvraag, cursor of `limiet` geeft 400; de body wordt tegen het contract gevalideerd |
+| `/core/error-handling/invalid-input` | afwijking | Een ongeldige aanvraag, een ongeldige cursor en een `limiet` onder 1 geven 400; de body wordt tegen het contract gevalideerd. Een `limiet` die geen 32-bits geheel getal is (`abc`, `1.5`, `99999999999`) geeft 404, waar het contract en de regel 400 vragen: Quarkus REST beantwoordt een query-parameter die het niet kan omzetten als een pad dat niet bestaat. Zie [Open punten](#open-punten) |
 | `/core/error-handling/all-errors` | voldoet | `violations` noemt elk afgekeurd veld |
 
 ### Documentatie
@@ -100,7 +100,7 @@ Elke regel uit versie 2.2.2, in de volgorde van de standaard.
 |-------|----------|--------------|
 | `/core/uri-version` | geaccepteerd | Elk pad begint met `/api/nmc/v1`. De linter zoekt de versie in `servers`, en dat blok ontbreekt bewust, zodat Swagger UI op elke omgeving de eigen host gebruikt. De linter meldt dit dus als fout |
 | `/core/semver` | afwijking | `info.version` is `0.3.0` en heeft de vorm van Semantic Versioning, maar de URI zegt `v1`. Zolang de versie onder 1.0.0 blijft, gaat een contractbreuk in een minor-versie mee |
-| `/core/version-header` | voldoet, op de 413 na | `ApiVersionFilter` zet `API-Version` op elk antwoord van een controller en op de 401, 404, 405, 406 en 415. De 413 heeft hem niet, om dezelfde reden als hierboven. `ConfiguratiePariteitTest` houdt de header gelijk aan `info.version` |
+| `/core/version-header` | voldoet, op de 413 na | `ApiVersionFilter` zet `API-Version` op elk antwoord van een controller en op de 401, 404, 405, 406 en 415. Het OpenAPI-document is geen controller en krijgt de header uit `quarkus.http.header` op `/q/openapi*`; `GepubliceerdeSpecTest` toetst dat hij gelijk is aan `info.version`. De 413 heeft hem niet, om dezelfde reden als hierboven. Swagger UI en de healthcheck horen niet bij de API en hebben hem niet. `ConfiguratiePariteitTest` houdt de header gelijk aan `info.version` |
 | `/core/changelog` | afwijking | Er is geen gepubliceerd changelog van de API-versies |
 | `/core/deprecation-schedule` | buiten de applicatie | Er is nog niets uitgefaseerd; er is ook nog geen afspraak hoe dat gaat |
 | `/core/transition-period` | buiten de applicatie | Er is één major-versie |
@@ -140,7 +140,7 @@ De NMC geeft één soort CloudEvent uit: de statusovergang van een notificatie
 | `time` | Het tijdstip waarop de NMC de overgang vastlegde, in UTC | voldoet | Het profiel vraagt het moment van vastleggen en niet dat van de gebeurtenis, en dat de betekenis beschreven is; die staat in het contract |
 | `datacontenttype` | `application/json` | voldoet | Het aanbevolen formaat |
 | `dataschema` | ontbreekt | geaccepteerd | Optioneel. Het schema van `data` staat in het contract (`NotificatieStatusData`); een eigen URI ervoor is er niet zolang het document geen vaste locatie heeft |
-| `sequence` | De versie van de notificatie als negentien cijfers met voorloopnullen | voldoet | Een niet-lege string die als tekst te ordenen is, per notificatie oplopend en aaneengesloten |
+| `sequence` | De versie van de notificatie als negentien cijfers met voorloopnullen | geaccepteerd | Een niet-lege string die als tekst te ordenen is, maar per notificatie (`subject`) oplopend en aaneengesloten, waar de sequence-extensie de volgorde per `source` bedoelt. Twee notificaties van dezelfde `source` hebben dus allebei een event met hetzelfde volgnummer. De statusovergangen van één notificatie zijn wat een Dienstverlener moet ordenen; over notificaties heen geeft de cursor van de feed de volgorde. Het contract beschrijft dat `sequence` per `subject` geldt |
 | `sequencetype` | ontbreekt | geaccepteerd | Optioneel. De waarde `Integer` uit het profiel past niet: die schrijft een 32-bits getal zonder voorloopnullen voor. Het contract beschrijft de betekenis van `sequence` |
 | `dataref` | ontbreekt | n.v.t. | De payload is klein en staat in het event |
 | `data` | Vorige en nieuwe status, reden en versie | voldoet | JSON; geen persoonsgegevens |
@@ -167,19 +167,21 @@ Deze punten zijn niet in deze toets opgelost. Elk vraagt een besluit of een eige
 
 1. **Slash aan het eind** (`/core/no-trailing-slash`): een filter dat een pad onder `/api/` met
    een slash aan het eind met 404 beantwoordt.
-2. **Foutantwoorden** (`/core/error-handling/problem-details`, `/core/hide-implementation`):
+2. **Query-parameter die niet om te zetten is** (`/core/error-handling/invalid-input`): een
+   `limiet` die geen geheel getal is met 400 beantwoorden in plaats van 404.
+3. **Foutantwoorden** (`/core/error-handling/problem-details`, `/core/hide-implementation`):
    `detail` vullen bij een afgekeurd veld, `status`, `title` en `detail` verplicht maken in het
    schema `Problem`, en de Engelse teksten van Quarkus vervangen. De 413 zonder body blijft,
    tenzij de grens naar de applicatie verhuist.
-3. **Versie** (`/core/semver`, `/core/changelog`): wanneer het contract 1.0.0 wordt, en waar het
+4. **Versie** (`/core/semver`, `/core/changelog`): wanneer het contract 1.0.0 wordt, en waar het
    changelog komt.
-4. **Ondertekening van de webhook** (`/core/modules/signing`): beoordelen of de JWT met
+5. **Ondertekening van de webhook** (`/core/modules/signing`): beoordelen of de JWT met
    `body_sha256` onder de module valt, en zo ja of de NMC overstapt of de afwijking uitlegt. Dit
    raakt het contract met de Dienstverlener.
-5. **TLS en HSTS** (`/core/transport/tls`, `/core/transport/security-headers`): vastleggen welke
+6. **TLS en HSTS** (`/core/transport/tls`, `/core/transport/security-headers`): vastleggen welke
    laag vóór de applicatie TLS afhandelt en `Strict-Transport-Security` zet, per route.
-6. **Locatie van het document** (`/core/publish-openapi`): de eigen story voor `/openapi.json`.
-7. **Linter**: de Spectral-ruleset van de API Design Rules
+7. **Locatie van het document** (`/core/publish-openapi`): de eigen story voor `/openapi.json`.
+8. **Linter**: de Spectral-ruleset van de API Design Rules
    (`https://static.developer.overheid.nl/adr/ruleset.yaml`) is niet gedraaid. Uit de regels is
    te verwachten dat hij het ontbrekende `servers`-blok en het ontbreken van `/openapi.json`
    meldt. Hem in CI draaien dwingt het deel van de regels af dat uit het document te lezen is.

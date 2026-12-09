@@ -202,6 +202,28 @@ class GepubliceerdeSpecTest {
         assertEquals(List.of("*"), antwoord.getHeaders().getValues("Access-Control-Allow-Origin"));
     }
 
+    // Het document hoort bij de API: het draagt dezelfde versie als de antwoorden van de API, precies één keer.
+    @ParameterizedTest
+    @ValueSource(strings = {"/q/openapi", "/q/openapi?format=json", "/q/openapi.json", "/q/openapi.yaml"})
+    void openapi_draagtDeVersieVanHetContract(String pad) {
+        Response antwoord = given().get(pad);
+
+        assertEquals(200, antwoord.getStatusCode());
+        assertEquals(
+                List.of(spec.getString("info.version")), antwoord.getHeaders().getValues("API-Version"));
+    }
+
+    // Een antwoord van de API krijgt de versie van ApiVersionFilter; de header van het document mag er niet
+    // als tweede bij komen.
+    @Test
+    void api_draagtDeVersieEenKeer() {
+        Response antwoord = given().get("/api/nmc/v1/notificaties/events");
+
+        assertEquals(200, antwoord.getStatusCode());
+        assertEquals(
+                List.of(spec.getString("info.version")), antwoord.getHeaders().getValues("API-Version"));
+    }
+
     // De CORS-header hoort alleen bij het document: de API en Swagger UI blijven same-origin.
     @ParameterizedTest
     @ValueSource(
