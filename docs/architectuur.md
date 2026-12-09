@@ -143,13 +143,15 @@ ook alleen een identificatie doorgeven en de NMC de regie laten.
   dienstverlener.
 
 **Security headers.** Elk antwoord op de app-poort, ook een foutantwoord dat Quarkus zelf maakt
-(zoals de 413), draagt de headers uit de API Design Rules (transport security): `Strict-Transport-Security`, `X-Content-Type-Options`,
+(zoals de 413), draagt de headers uit de API Design Rules (transport security): `X-Content-Type-Options`,
 `X-Frame-Options` en `Content-Security-Policy: frame-ancestors 'none'` via `quarkus.http.header`,
 en `Cache-Control: no-store` via `CacheControlFilter`, alleen als het antwoord geen eigen
-`Cache-Control` heeft. Zo houdt de JWKS zijn `max-age`. HSTS staat in de applicatie omdat via FSC
-de outway en de inway TLS afhandelen en hem niet zetten; op de directe route van ZAD zet het
-platform een eigen HSTS-header. De beheerpoort (`/q/metrics`) is niet publiek en krijgt deze
-headers niet.
+`Cache-Control` heeft. Zo houdt de JWKS zijn `max-age`. `Strict-Transport-Security` zet de
+applicatie niet; `SecurityHeadersTest` bewaakt dat. De beheerpoort (`/q/metrics`) is niet publiek
+en krijgt deze headers niet. Het OpenAPI-document op `/q/openapi` krijgt daarnaast
+`Access-Control-Allow-Origin: *`, zodat een browser op een ander domein het kan lezen; de API
+zelf niet. Hoe de NMC zich tot de API Design Rules en het CloudEvents-profiel verhoudt, staat in
+[`standaarden.md`](standaarden.md).
 
 ### Aanname
 
