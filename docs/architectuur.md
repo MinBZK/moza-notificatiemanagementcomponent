@@ -235,7 +235,8 @@ bijwerkt.
 eigen sleutel per notificatie, gewrapt met de KEK): bij decentrale regie het
 e-mailadres van de aanroeper, bij centrale regie het identificerend nummer, nooit het
 adres uit de Profielservice. Bij het opstarten toetst `KekOpstartcontrole` de geconfigureerde
-KEK's aan de sleutels die al in de database staan.
+KEK's aan de sleutels die al in de database staan; een notificatie waarvan de sleutel daarna toch
+niet opengaat, eindigt bij het verzenden in `technisch-mislukt`.
 
 ### Statusmodel en eventlog
 
