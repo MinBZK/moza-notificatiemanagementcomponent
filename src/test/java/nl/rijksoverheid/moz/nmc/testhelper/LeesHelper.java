@@ -8,6 +8,7 @@ import java.util.UUID;
 import nl.rijksoverheid.moz.nmc.domain.Event;
 import nl.rijksoverheid.moz.nmc.domain.Notificatie;
 import nl.rijksoverheid.moz.nmc.domain.NotificatieStatus;
+import nl.rijksoverheid.moz.nmc.domain.Notificatie_;
 import nl.rijksoverheid.moz.nmc.domain.Poging;
 import nl.rijksoverheid.moz.nmc.domain.Taak;
 import nl.rijksoverheid.moz.nmc.domain.TaakSoort;
@@ -29,6 +30,24 @@ public final class LeesHelper {
     public static Notificatie notificatie(UUID id) {
         return QuarkusTransaction.requiringNew()
                 .call(() -> bean(NotificatieRepository.class).findById(id));
+    }
+
+    /** De notificaties met deze referentieId, over alle dienstverleners. */
+    public static List<Notificatie> notificatiesMetReferentie(UUID referentieId) {
+        return QuarkusTransaction.requiringNew()
+                .call(() -> bean(NotificatieRepository.class).list(Notificatie_.REFERENTIE_ID, referentieId));
+    }
+
+    /** De enige notificatie met deze referentieId; faalt als er geen of meer dan één is. */
+    public static Notificatie notificatieMetReferentie(UUID referentieId) {
+        List<Notificatie> notificaties = notificatiesMetReferentie(referentieId);
+
+        if (notificaties.size() != 1) {
+            throw new AssertionError(
+                    "Verwacht één notificatie met referentieId " + referentieId + ", gevonden: " + notificaties.size());
+        }
+
+        return notificaties.getFirst();
     }
 
     /** De poging met dit id, of {@code null} als ze niet bestaat. */

@@ -9,7 +9,7 @@ paths:
 - **Migraties zijn onveranderlijk na toepassing.** Wijzig een bestaande `V*.sql` nooit; voeg
   een nieuwe toe in `src/main/resources/db/migration/`. Flyway bewaart een checksum per script:
   een gewijzigd script laat de migratie falen op elke database waar het al gedraaid heeft, ook
-  op een previewcluster. De volgende is **V17**.
+  op een previewcluster. De volgende is **V20**.
 - **`R__pentest_dienstverleners.sql` is een repeatable migratie** (zie `docs/zad-deploy.md`):
   aanpassen mag, Flyway draait hem dan opnieuw. Verwijder hem niet zolang de huidige databases
   bestaan: Flyway start dan niet meer op een database waar hij gedraaid heeft.
@@ -35,8 +35,9 @@ paths:
   ernaast een bestand `<naam>.sql.conf` met `executeInTransaction=false`; een commentaarregel in
   het script zelf negeert Flyway. Flyway moet zijn vergrendeling dan op de sessie nemen
   (`flyway.postgresql.transactional.lock=false`), anders wacht de bouw eindeloos op Flyways eigen
-  transactie. Faalt de bouw halverwege, dan blijft er een `INVALID` index achter die handmatig
-  gedropt moet worden. V3, V9 en V16 doen het bewust zonder, omdat die
+  transactie; `FlywaySessievergrendeling` zet dat voor de applicatie en `MigratieTestBasis` voor de
+  migratietests. V18 is het voorbeeld. Faalt de bouw halverwege, dan blijft er een `INVALID`
+  index achter die handmatig gedropt moet worden. V3, V9 en V16 doen het bewust zonder, omdat die
   indexen er vóór de eerste productiedata waren; V15 omdat de retentiejob het register tot dan
   op zeven dagen hield.
 - **De databaserol heeft timeouts** (V15): `statement_timeout` 30s, `transaction_timeout` 1min,
@@ -44,7 +45,9 @@ paths:
   kan duren zet ze uit met `SET LOCAL statement_timeout = 0` en `SET LOCAL transaction_timeout = 0`.
   Zonder transactie (`executeInTransaction=false`) doet `SET LOCAL` niets; gebruik daar
   `SET statement_timeout = 0` en `SET transaction_timeout = 0`, anders breekt het statement na 30
-  seconden of een minuut af.
+  seconden of een minuut af. Sluit zo'n migratie af met `RESET statement_timeout` en
+  `RESET transaction_timeout`: de verbinding van Flyway gaat terug in de pool van de applicatie en
+  houdt anders de uitgezette timeouts. V18 deed dat niet; V19 herstelt het.
 - **Een `UPDATE` op `notificatie` in een migratie zet deferred triggercontroles klaar**, en
   zolang die openstaan weigert PostgreSQL DDL op die tabel ("pending trigger events"). Zet na
   zo'n update `SET CONSTRAINTS notificatie_overgang IMMEDIATE`, zoals V15 doet.

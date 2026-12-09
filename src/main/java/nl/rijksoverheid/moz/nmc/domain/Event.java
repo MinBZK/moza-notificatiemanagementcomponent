@@ -21,7 +21,7 @@ import org.hibernate.annotations.Type;
  * is append-only: een event verandert nooit meer.
  * <p>
  * Een event bevat geen contactgegevens en geen identificerende nummers van de ontvanger. Van de
- * Dienstverlener staat er alleen het interne {@code dvId} in.
+ * Dienstverlener staan er alleen het interne {@code dvId} en zijn referentieId in.
  */
 @Entity
 @Immutable
@@ -37,6 +37,12 @@ public class Event {
 
     @Column(name = "notificatie_id", nullable = false)
     private UUID notificatieId;
+
+    // De referentie van de dienstverlener, overgenomen van de notificatie: het event kan langer bestaan
+    // dan zijn notificatie. Leeg bij een notificatie van vóór de invoering. Een insert zonder referentie
+    // krijgt haar van een databasetrigger.
+    @Column(name = "referentie_id")
+    private UUID referentieId;
 
     // Het id van het CloudEvent in feed en callback; de identity-id loopt na een herstel uit back-up terug.
     @Column(name = "cloudevent_id", nullable = false)
@@ -75,6 +81,7 @@ public class Event {
     public Event(
             UUID dvId,
             UUID notificatieId,
+            UUID referentieId,
             long volgnummer,
             NotificatieStatus van,
             NotificatieStatus naar,
@@ -82,6 +89,7 @@ public class Event {
             OffsetDateTime geregistreerd) {
         this.dvId = Objects.requireNonNull(dvId, "dvId is verplicht");
         this.notificatieId = Objects.requireNonNull(notificatieId, "notificatieId is verplicht");
+        this.referentieId = referentieId;
         this.cloudEventId = UUID.randomUUID();
         this.volgnummer = volgnummer;
         this.van = van;
@@ -100,6 +108,11 @@ public class Event {
 
     public UUID getNotificatieId() {
         return notificatieId;
+    }
+
+    /** Het id waaronder de dienstverlener de notificatie kent: de referentieId, of zonder referentie het notificatie-id. */
+    public UUID getExternId() {
+        return referentieId != null ? referentieId : notificatieId;
     }
 
     public long getVolgnummer() {

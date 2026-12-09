@@ -16,6 +16,7 @@ import nl.rijksoverheid.moz.nmc.service.Regie;
 import nl.rijksoverheid.moz.nmc.service.aanname.AannameOpdracht;
 import nl.rijksoverheid.moz.nmc.service.aanname.AannameService;
 import nl.rijksoverheid.moz.nmc.service.aanname.QuotumOverschredenException;
+import nl.rijksoverheid.moz.nmc.service.aanname.ReferentieIdBestaatAlException;
 
 /**
  * Intake bij centrale regie: de aanroeper levert een identificerend nummer, het NMC haalt het adres
@@ -47,10 +48,13 @@ public class CentraleNotificatieController implements CentraleNotificatiesApi {
         logboekContext.setDataSubjectType(String.valueOf(notificatieAanvraagRequest.getIdentificatieType()));
 
         try {
-            return AannameResponse.notificatieAangenomen(aannameService.neemAan(
-                    opdracht(notificatieAanvraagRequest), notificatieAanvraagRequest.getDvRef()));
+            aannameService.neemAan(opdracht(notificatieAanvraagRequest));
+
+            return AannameResponse.notificatieAangenomen(notificatieAanvraagRequest.getReferentieId());
         } catch (OnbekendBerichtTypeException e) {
             throw Problems.badRequest("Notificatie niet aangenomen.", e.getMessage());
+        } catch (ReferentieIdBestaatAlException e) {
+            throw Problems.referentieIdBestaatAl(e.getMessage());
         } catch (QuotumOverschredenException e) {
             throw Problems.quotumOverschreden(e.getMessage());
         } catch (Exception e) {
@@ -61,6 +65,7 @@ public class CentraleNotificatieController implements CentraleNotificatiesApi {
 
     private static AannameOpdracht opdracht(NotificatieAanvraagRequest request) {
         return new AannameOpdracht(
+                request.getReferentieId(),
                 Regie.CENTRAAL,
                 new Ontvanger(soort(request.getIdentificatieType()), request.getIdentificatieNummer()),
                 request.getDienst(),

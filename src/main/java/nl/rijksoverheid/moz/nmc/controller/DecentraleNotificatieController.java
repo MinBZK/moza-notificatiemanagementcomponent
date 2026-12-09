@@ -16,6 +16,7 @@ import nl.rijksoverheid.moz.nmc.service.Regie;
 import nl.rijksoverheid.moz.nmc.service.aanname.AannameOpdracht;
 import nl.rijksoverheid.moz.nmc.service.aanname.AannameService;
 import nl.rijksoverheid.moz.nmc.service.aanname.QuotumOverschredenException;
+import nl.rijksoverheid.moz.nmc.service.aanname.ReferentieIdBestaatAlException;
 
 /**
  * Intake bij decentrale regie: de aanroeper levert het e-mailadres zelf. De aanname antwoordt 202
@@ -49,9 +50,13 @@ public class DecentraleNotificatieController implements DecentraleNotificatiesAp
         logboekContext.setDataSubjectType(BETROKKENE_TYPE_EMAIL);
 
         try {
-            return AannameResponse.notificatieAangenomen(aannameService.neemAan(opdracht(request), request.getDvRef()));
+            aannameService.neemAan(opdracht(request));
+
+            return AannameResponse.notificatieAangenomen(request.getReferentieId());
         } catch (OnbekendBerichtTypeException e) {
             throw Problems.badRequest("Notificatie niet aangenomen.", e.getMessage());
+        } catch (ReferentieIdBestaatAlException e) {
+            throw Problems.referentieIdBestaatAl(e.getMessage());
         } catch (QuotumOverschredenException e) {
             throw Problems.quotumOverschreden(e.getMessage());
         } catch (Exception e) {
@@ -62,6 +67,7 @@ public class DecentraleNotificatieController implements DecentraleNotificatiesAp
 
     private static AannameOpdracht opdracht(DecentraleNotificatieAanvraagRequest request) {
         return new AannameOpdracht(
+                request.getReferentieId(),
                 Regie.DECENTRAAL,
                 Ontvanger.email(request.getEmailAdres()),
                 null,

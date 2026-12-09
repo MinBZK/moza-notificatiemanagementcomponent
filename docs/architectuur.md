@@ -157,20 +157,27 @@ Beide intakes gaan via `AannameService`: notificatie op `aangenomen` met event 0
 versleutelde payload en een verzendtaak in één transactie, met een quotum per dienstverlener
 per dag. De aanname roept de Profielservice en NotifyNL niet aan.
 
-**Herhaalde aanvraag.** Met een `dvRef` in de aanvraag is de aanname idempotent op
-dienstverlener, referentie en inhoud: een herhaling geeft 202 met het bestaande id, maakt niets
-aan en telt niet voor het quotum. De referentie staat niet leesbaar op de rij:
-`notificatie.dv_ref_hmac` is een HMAC over dienstverlener en referentie en `payload_hash` een
-HMAC over de inhoud, elk met een eigen sleutel uit `hash.pepper` (`HashHelper.hmac`), met de
-pepperversie erbij. Twee gelijktijdige aanvragen met dezelfde referentie gaan na elkaar door
-een `pg_advisory_xact_lock`; de unieke index `notificatie_dv_ref_idx` is het vangnet. De
-herkenning geldt zolang de rij bestaat. Dezelfde referentie met een andere inhoud is een nieuwe
-notificatie. Een andere `hash.pepper` geeft andere HMAC's: een herhaling van een aanvraag van
-vóór die wijziging wordt dan niet herkend. Hetzelfde geldt voor een aanvraag van vóór versie
-0.3.0, waarin `dienstverlener` nog in de inhoud meetelde, en voor een aanvraag van vóór het
-aanzetten van de FSC-controle, die op de rij uit de migratie staat: een herhaling daarna is een
-nieuwe notificatie. `pepper_versie` staat op de rij voor een latere
-rotatie; er is nu één versie.
+**ReferentieId.** Elke aanvraag draagt een `referentieId`, een UUID van de Dienstverlener. Dat
+is het id van de notificatie naar buiten: het staat in de 202 en als `subject` in elk
+CloudEvent. Het interne id (`notificatie.id`) blijft de primary key waar poging, taak, event en
+de versleuteling aan hangen, en gaat niet naar buiten. De referentie staat op
+`notificatie.referentie_id` en als kopie op `event.referentie_id`, omdat een event langer kan
+bestaan dan zijn notificatie. De trigger `event_referentie_id` (V19) vult de kopie bij elke
+insert zonder referentie uit de notificatie, zodat ook een event van een pod met oudere code de
+referentie draagt. Een notificatie van vóór de invoering heeft geen referentie; haar events
+houden het interne id als `subject`. De REST-laag leest een UUID alleen uit de vorm van 36
+tekens (`StrikteUuid`) en geeft hem in kleine letters terug.
+
+**Herhaalde aanvraag.** Een `referentieId` is uniek per dienstverlener: de unieke index
+`notificatie_referentie_idx` op `(dv_id, referentie_id)`. Een aanvraag met een referentie die
+de dienstverlener al gebruikte krijgt een 409, ongeacht de inhoud, maakt niets aan en telt
+niet voor het quotum. `AannameService` controleert dat eerst vooraf, vóór het quotum; twee
+gelijktijdige aanvragen komen daar allebei langs, waarna de insert van de tweede op de index
+botst en dezelfde 409 geeft. De insert staat in de transactie van de notificatie en de
+verzendtaak, dus de verliezer laat niets achter. Een referentie is bezet zolang de rij
+bestaat: ruimt de retentie de notificatie op, dan mag dezelfde referentie opnieuw. De kolommen
+`dv_ref_hmac`, `payload_hash` en `pepper_versie` van de eerdere, optionele `dvRef` worden niet
+meer gelezen of geschreven en staan er nog tot een latere migratie ze verwijdert.
 
 **Grenzen op de aanvraag.** Het identificerend nummer is 8 of 9 cijfers; `dienst` bestaat niet
 alleen uit witruimte en bevat geen regeleinde. De berichtgegevens zijn ten hoogste 50

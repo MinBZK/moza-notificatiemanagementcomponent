@@ -29,6 +29,7 @@ import nl.rijksoverheid.moz.nmc.domain.Ontvanger;
 import nl.rijksoverheid.moz.nmc.domain.VersleuteldeGegevens;
 import nl.rijksoverheid.moz.nmc.repository.NotificatieRepository;
 import nl.rijksoverheid.moz.nmc.service.BerichtType;
+import nl.rijksoverheid.moz.nmc.testhelper.LeesHelper;
 import nl.rijksoverheid.moz.nmc.testhelper.NotificatieFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.NotifyNLFixtures;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
@@ -130,8 +131,10 @@ class VersleuteldeOpslagIntegratieTest {
                                 .waarde(EMAIL)
                                 .isDefault(true))));
 
-        String notificatieId = given().contentType(ContentType.JSON)
+        String referentieId = given().contentType(ContentType.JSON)
                 .body(Map.of(
+                        "referentieId",
+                        UUID.randomUUID().toString(),
                         "identificatieType",
                         "KVK",
                         "identificatieNummer",
@@ -145,8 +148,9 @@ class VersleuteldeOpslagIntegratieTest {
                 .then()
                 .statusCode(202)
                 .extract()
-                .path("notificatieId");
-        UUID id = UUID.fromString(notificatieId);
+                .path("referentieId");
+        UUID id = LeesHelper.notificatieMetReferentie(UUID.fromString(referentieId))
+                .getId();
 
         for (Map.Entry<String, byte[]> kolom :
                 NotificatieFixtures.leesRuweRij(dataSource, id).entrySet()) {
@@ -165,17 +169,22 @@ class VersleuteldeOpslagIntegratieTest {
     private UUID verstuur() {
         String id = given().contentType(ContentType.JSON)
                 .body(Map.of(
-                        "emailAdres", EMAIL,
-                        "berichtType", "Stuurgroep Agenda",
-                        "berichtgegevens", PERSONALISATION))
+                        "referentieId",
+                        UUID.randomUUID().toString(),
+                        "emailAdres",
+                        EMAIL,
+                        "berichtType",
+                        "Stuurgroep Agenda",
+                        "berichtgegevens",
+                        PERSONALISATION))
                 .when()
                 .post("/api/nmc/v1/decentraal/notificaties")
                 .then()
                 .statusCode(202)
                 .extract()
-                .path("notificatieId");
+                .path("referentieId");
 
-        return UUID.fromString(id);
+        return LeesHelper.notificatieMetReferentie(UUID.fromString(id)).getId();
     }
 
     private static boolean bevat(byte[] hooiberg, byte[] naald) {

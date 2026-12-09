@@ -894,6 +894,7 @@ class VerzendTaakHandlerTest {
 
     private static AannameOpdracht decentraal() {
         return new AannameOpdracht(
+                UUID.randomUUID(),
                 Regie.DECENTRAAL,
                 Ontvanger.email(EMAIL),
                 null,
@@ -903,6 +904,7 @@ class VerzendTaakHandlerTest {
 
     private static AannameOpdracht centraal() {
         return new AannameOpdracht(
+                UUID.randomUUID(),
                 Regie.CENTRAAL,
                 new Ontvanger(Ontvanger.Soort.KVK, "12345678"),
                 "Parkeervergunning",
