@@ -36,6 +36,7 @@ class TestindelingTest {
             "nl/rijksoverheid/moz/nmc/migratie/V5MigratieTest.java", "eigen embedded PostgreSQL, toetst een migratie",
             "nl/rijksoverheid/moz/nmc/migratie/V13MigratieTest.java", "eigen embedded PostgreSQL, toetst een migratie",
             "nl/rijksoverheid/moz/nmc/migratie/V15MigratieTest.java", "eigen embedded PostgreSQL, toetst een migratie",
+            "nl/rijksoverheid/moz/nmc/migratie/V19MigratieTest.java", "eigen embedded PostgreSQL, toetst een migratie",
             "nl/rijksoverheid/moz/nmc/migratie/PentestDienstverlenersMigratieTest.java",
                     "eigen embedded PostgreSQL, toetst een migratie");
 

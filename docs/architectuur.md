@@ -162,8 +162,11 @@ is het id van de notificatie naar buiten: het staat in de 202 en als `subject` i
 CloudEvent. Het interne id (`notificatie.id`) blijft de primary key waar poging, taak, event en
 de versleuteling aan hangen, en gaat niet naar buiten. De referentie staat op
 `notificatie.referentie_id` en als kopie op `event.referentie_id`, omdat een event langer kan
-bestaan dan zijn notificatie. Een notificatie van vóór de invoering heeft geen referentie; haar
-events houden het interne id als `subject`.
+bestaan dan zijn notificatie. De trigger `event_referentie_id` (V19) vult de kopie bij elke
+insert zonder referentie uit de notificatie, zodat ook een event van een pod met oudere code de
+referentie draagt. Een notificatie van vóór de invoering heeft geen referentie; haar events
+houden het interne id als `subject`. De REST-laag leest een UUID alleen uit de vorm van 36
+tekens (`StrikteUuid`) en geeft hem in kleine letters terug.
 
 **Herhaalde aanvraag.** Een `referentieId` is uniek per dienstverlener: de unieke index
 `notificatie_referentie_idx` op `(dv_id, referentie_id)`. Een aanvraag met een referentie die

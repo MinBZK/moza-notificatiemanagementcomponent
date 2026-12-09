@@ -524,8 +524,10 @@ components:
             UUID aan. Aan deze referentie volgt de Dienstverlener de notificatie: zij staat in het antwoord
             en als `subject` in elk event. Kwam het antwoord op een aanvraag niet aan, stuur de aanvraag dan
             opnieuw met dezelfde referentie: is de eerste aanvraag aangenomen, dan is het antwoord 409 en
-            komt er geen tweede notificatie. Een referentie is bezet zolang het NMC de notificatie bewaart;
-            daarna mag dezelfde referentie opnieuw worden gebruikt.
+            komt er geen tweede notificatie. Een referentie is bezet zolang het NMC de notificatie bewaart,
+            standaard tot een jaar nadat zij haar eindstatus kreeg; daarna mag dezelfde referentie opnieuw
+            worden gebruikt. Het NMC leest hoofd- en kleine letters als dezelfde UUID en geeft de referentie
+            altijd in kleine letters terug; vergelijk haar dus als UUID en niet als tekst.
           example: 3f1a2b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b
         berichtgegevens:
           type: object
@@ -566,8 +568,10 @@ components:
             UUID aan. Aan deze referentie volgt de Dienstverlener de notificatie: zij staat in het antwoord
             en als `subject` in elk event. Kwam het antwoord op een aanvraag niet aan, stuur de aanvraag dan
             opnieuw met dezelfde referentie: is de eerste aanvraag aangenomen, dan is het antwoord 409 en
-            komt er geen tweede notificatie. Een referentie is bezet zolang het NMC de notificatie bewaart;
-            daarna mag dezelfde referentie opnieuw worden gebruikt.
+            komt er geen tweede notificatie. Een referentie is bezet zolang het NMC de notificatie bewaart,
+            standaard tot een jaar nadat zij haar eindstatus kreeg; daarna mag dezelfde referentie opnieuw
+            worden gebruikt. Het NMC leest hoofd- en kleine letters als dezelfde UUID en geeft de referentie
+            altijd in kleine letters terug; vergelijk haar dus als UUID en niet als tekst.
           example: 3f1a2b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b
         berichtgegevens:
           type: object
@@ -588,8 +592,8 @@ components:
           type: string
           format: uuid
           description: >-
-            De `referentieId` uit de aanvraag. Dezelfde waarde staat als `subject` in elk event van deze
-            notificatie.
+            De `referentieId` uit de aanvraag, in kleine letters. Dezelfde waarde staat als `subject` in
+            elk event van deze notificatie.
 
     NotificatieStatusEvent:
       type: object
@@ -634,8 +638,9 @@ components:
         subject:
           type: string
           description: >-
-            De `referentieId` die de Dienstverlener bij de aanvraag meegaf. Bij een notificatie die is
-            aangenomen voordat `referentieId` bestond, staat hier het `notificatieId` uit het antwoord van toen.
+            De `referentieId` die de Dienstverlener bij de aanvraag meegaf, in kleine letters. Bij een
+            notificatie die is aangenomen voordat `referentieId` bestond, staat hier het `notificatieId`
+            uit het antwoord van toen.
           example: 3f1a2b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b
         time:
           type: string

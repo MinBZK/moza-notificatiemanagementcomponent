@@ -39,7 +39,8 @@ public class Event {
     private UUID notificatieId;
 
     // De referentie van de dienstverlener, overgenomen van de notificatie: het event kan langer bestaan
-    // dan zijn notificatie. Leeg bij een notificatie van vóór de invoering.
+    // dan zijn notificatie. Leeg bij een notificatie van vóór de invoering. Een insert zonder referentie
+    // krijgt haar van een databasetrigger.
     @Column(name = "referentie_id")
     private UUID referentieId;
 

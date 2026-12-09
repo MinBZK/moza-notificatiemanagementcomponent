@@ -12,6 +12,7 @@ import static org.mockito.Mockito.doThrow;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.mockito.InjectSpy;
 import io.restassured.http.ContentType;
+import java.util.Locale;
 import java.util.UUID;
 import nl.rijksoverheid.moz.nmc.service.aanname.AannameService;
 import nl.rijksoverheid.moz.nmc.testhelper.LeesHelper;
@@ -247,10 +248,43 @@ class AannameFoutpadenTest {
         weigertOpVeld(intake, intake.aanvraagMetReferentieId("\"referentieId\": null,"), "referentieId");
     }
 
+    // Hoofd- en kleine letters zijn dezelfde UUID: het antwoord is de vorm in kleine letters, en dezelfde
+    // referentie in een andere schrijfwijze is een herhaling.
+    @ParameterizedTest
+    @EnumSource(Intake.class)
+    void aanname_referentieIdInHoofdletters_geeftKleineLettersTerugEnIsDezelfdeReferentie(Intake intake) {
+        UUID referentieId = UUID.randomUUID();
+        String hoofdletters = "\"referentieId\": \"" + referentieId.toString().toUpperCase(Locale.ROOT) + "\",";
+
+        given().contentType(ContentType.JSON)
+                .body(intake.aanvraagMetReferentieId(hoofdletters))
+                .when()
+                .post(intake.pad)
+                .then()
+                .statusCode(202)
+                .body("referentieId", equalTo(referentieId.toString()));
+
+        given().contentType(ContentType.JSON)
+                .body(intake.aanvraagMetReferentieId(referentieId))
+                .when()
+                .post(intake.pad)
+                .then()
+                .statusCode(409);
+        assertEquals(1, LeesHelper.aantalNotificaties());
+    }
+
     @ParameterizedTest
     @EnumSource(Intake.class)
     void aanname_referentieIdGeenUuid_retourneert400(Intake intake) {
-        for (String waarde : new String[] {"\"order-1\"", "\"\"", "\"3f1a2b4c-5d6e-4f70-8a9b\"", "12345"}) {
+        // De laatste twee leest Jackson zelf wel als UUID: 24 tekens base64 en 32 tekens zonder streepjes.
+        for (String waarde : new String[] {
+            "\"order-1\"",
+            "\"\"",
+            "\"3f1a2b4c-5d6e-4f70-8a9b\"",
+            "12345",
+            "\"AAAAAAAAAAAAAAAAAAAAAA==\"",
+            "\"3f1a2b4c5d6e4f708a9b0c1d2e3f4a5b\""
+        }) {
             given().contentType(ContentType.JSON)
                     .body(intake.aanvraagMetReferentieId("\"referentieId\": " + waarde + ","))
                     .when()
