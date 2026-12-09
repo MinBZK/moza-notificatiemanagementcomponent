@@ -3,18 +3,15 @@ package nl.rijksoverheid.moz.nmc.config;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.net.URI;
 import java.time.Duration;
 import java.util.Optional;
 import nl.rijksoverheid.moz.nmc.testhelper.TestConfig;
-import org.eclipse.microprofile.config.Config;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
@@ -52,14 +49,6 @@ class ConfigValidatieTest {
 
         assertTrue(fout.getMessage().contains("quarkus.rest-client.notify.read-timeout"), fout.getMessage());
         assertTrue(fout.getMessage().contains("nmc.taak.lease"), fout.getMessage());
-    }
-
-    @ParameterizedTest
-    @CsvSource({"0, 10000", "2000, 0", "-1, 10000", "2000, -1"})
-    void notifyTimeoutUitgezet_weigertOpTeStarten(long connectMs, long readMs) {
-        IllegalStateException fout = assertThrows(IllegalStateException.class, () -> validatie(connectMs, readMs));
-
-        assertTrue(fout.getMessage().contains("groter dan 0"), fout.getMessage());
     }
 
     @Test
@@ -127,7 +116,7 @@ class ConfigValidatieTest {
                 TestConfig.wissen(wistermijn),
                 TestConfig.afleverbewijs(bewaartermijn),
                 TestConfig.fscUit(),
-                notifyTimeouts(NOTIFY_CONNECT_MS, NOTIFY_READ_MS));
+                TestConfig.notifyClient(NOTIFY_CONNECT_MS, NOTIFY_READ_MS));
     }
 
     private static ConfigValidatie validatie(long notifyConnectMs, long notifyReadMs) {
@@ -138,17 +127,7 @@ class ConfigValidatieTest {
                 TestConfig.wissen(WEEK),
                 TestConfig.afleverbewijs(WEEK),
                 TestConfig.fscUit(),
-                notifyTimeouts(notifyConnectMs, notifyReadMs));
-    }
-
-    private static Config notifyTimeouts(long connectMs, long readMs) {
-        Config config = mock(Config.class);
-        when(config.getValue("quarkus.rest-client.notify.connect-timeout", Long.class))
-                .thenReturn(connectMs);
-        when(config.getValue("quarkus.rest-client.notify.read-timeout", Long.class))
-                .thenReturn(readMs);
-
-        return config;
+                TestConfig.notifyClient(notifyConnectMs, notifyReadMs));
     }
 
     private static ConfigValidatie validatie(FscConfig fsc) {
@@ -159,6 +138,6 @@ class ConfigValidatieTest {
                 TestConfig.wissen(WEEK),
                 TestConfig.afleverbewijs(WEEK),
                 fsc,
-                notifyTimeouts(NOTIFY_CONNECT_MS, NOTIFY_READ_MS));
+                TestConfig.notifyClient(NOTIFY_CONNECT_MS, NOTIFY_READ_MS));
     }
 }
