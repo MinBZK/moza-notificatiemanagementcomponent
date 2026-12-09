@@ -19,6 +19,8 @@ class ConfigValidatieTest {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
     private static final Duration WEEK = Duration.ofDays(7);
+    private static final long NOTIFY_CONNECT_MS = 2_000;
+    private static final long NOTIFY_READ_MS = 10_000;
 
     @Test
     void geldigeConfiguratie_start() {
@@ -33,6 +35,20 @@ class ConfigValidatieTest {
                 () -> validatie(TestConfig.LEASE, TestConfig.verzendbudget(10, 5, 5), WEEK, WEEK));
 
         assertTrue(fout.getMessage().contains("nmc.webhook.timeout"), fout.getMessage());
+    }
+
+    @Test
+    void notifyTimeoutsSamenNetKorterDanLease_start() {
+        assertDoesNotThrow(() -> validatie(2_000, TestConfig.LEASE.toMillis() - 2_001));
+    }
+
+    @Test
+    void notifyTimeoutsSamenNietKorterDanLease_weigertOpTeStarten() {
+        IllegalStateException fout =
+                assertThrows(IllegalStateException.class, () -> validatie(2_000, TestConfig.LEASE.toMillis() - 2_000));
+
+        assertTrue(fout.getMessage().contains("quarkus.rest-client.notify.read-timeout"), fout.getMessage());
+        assertTrue(fout.getMessage().contains("nmc.taak.lease"), fout.getMessage());
     }
 
     @Test
@@ -99,7 +115,19 @@ class ConfigValidatieTest {
                 verzendbudget,
                 TestConfig.wissen(wistermijn),
                 TestConfig.afleverbewijs(bewaartermijn),
-                TestConfig.fscUit());
+                TestConfig.fscUit(),
+                TestConfig.notifyClient(NOTIFY_CONNECT_MS, NOTIFY_READ_MS));
+    }
+
+    private static ConfigValidatie validatie(long notifyConnectMs, long notifyReadMs) {
+        return new ConfigValidatie(
+                TestConfig.taak(),
+                TestConfig.webhook(TIMEOUT),
+                TestConfig.verzendbudget(10, 5, 5),
+                TestConfig.wissen(WEEK),
+                TestConfig.afleverbewijs(WEEK),
+                TestConfig.fscUit(),
+                TestConfig.notifyClient(notifyConnectMs, notifyReadMs));
     }
 
     private static ConfigValidatie validatie(FscConfig fsc) {
@@ -109,6 +137,7 @@ class ConfigValidatieTest {
                 TestConfig.verzendbudget(10, 5, 5),
                 TestConfig.wissen(WEEK),
                 TestConfig.afleverbewijs(WEEK),
-                fsc);
+                fsc,
+                TestConfig.notifyClient(NOTIFY_CONNECT_MS, NOTIFY_READ_MS));
     }
 }

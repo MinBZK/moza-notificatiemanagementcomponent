@@ -3,6 +3,7 @@ package nl.rijksoverheid.moz.nmc.config;
 import io.quarkus.runtime.Startup;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.net.URI;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.Set;
 
@@ -23,11 +24,27 @@ public class ConfigValidatie {
             VerzendbudgetConfig verzendbudget,
             WissenConfig wissen,
             AfleverbewijsConfig afleverbewijs,
-            FscConfig fsc) {
+            FscConfig fsc,
+            NotifyClientConfig notifyClient) {
         // Een aanroep die langer duurt dan de lease, laat een tweede worker dezelfde bundel nog eens afleveren.
         if (webhook.timeout().compareTo(taak.lease()) >= 0) {
             throw new IllegalStateException("nmc.webhook.timeout moet korter dan nmc.taak.lease (" + taak.lease()
                     + ") zijn, is " + webhook.timeout());
+        }
+
+        // De handler verlengt de lease vóór elke aanroep van NotifyNL, niet tijdens. De som is een
+        // benadering van de duur van een aanroep: de read-time-out geldt ook voor het wachten op een
+        // verbinding, dus een aanroep kan tot twee keer de read-time-out duren, en langer als NotifyNL
+        // zijn antwoord rekt.
+        Duration notifyTimeout =
+                Duration.ofMillis(notifyClient.connectTimeout()).plusMillis(notifyClient.readTimeout());
+
+        if (notifyTimeout.compareTo(taak.lease()) >= 0) {
+            throw new IllegalStateException("quarkus.rest-client.notify.connect-timeout en"
+                    + " quarkus.rest-client.notify.read-timeout moeten samen korter dan nmc.taak.lease ("
+                    + taak.lease() + ") zijn, zijn " + notifyClient.connectTimeout() + " ms + "
+                    + notifyClient.readTimeout()
+                    + " ms");
         }
 
         if ((long) verzendbudget.verzendReservering() + verzendbudget.navraagReservering()

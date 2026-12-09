@@ -9,6 +9,7 @@ import java.util.Optional;
 import nl.rijksoverheid.moz.nmc.config.AfleverbewijsConfig;
 import nl.rijksoverheid.moz.nmc.config.FeedConfig;
 import nl.rijksoverheid.moz.nmc.config.FscConfig;
+import nl.rijksoverheid.moz.nmc.config.NotifyClientConfig;
 import nl.rijksoverheid.moz.nmc.config.TaakConfig;
 import nl.rijksoverheid.moz.nmc.config.VaststellingConfig;
 import nl.rijksoverheid.moz.nmc.config.VerzendbudgetConfig;
@@ -149,6 +150,14 @@ public final class TestConfig {
         when(config.klokmarge()).thenReturn(Duration.ofSeconds(30));
         when(config.jwksTimeout()).thenReturn(Duration.ofSeconds(2));
         when(config.jwksStoringstolerantie()).thenReturn(Duration.ofHours(1));
+
+        return config;
+    }
+
+    public static NotifyClientConfig notifyClient(long connectTimeoutMs, long readTimeoutMs) {
+        NotifyClientConfig config = mock(NotifyClientConfig.class);
+        when(config.connectTimeout()).thenReturn(connectTimeoutMs);
+        when(config.readTimeout()).thenReturn(readTimeoutMs);
 
         return config;
     }

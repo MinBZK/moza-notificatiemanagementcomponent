@@ -271,6 +271,35 @@ dienstverleners en het verzendbudget, en de `TaakHandler` van die soort voert ze
 | `ONDERHOUD` | `OnderhoudTaakHandler` | partities, KEK-rotatie en bewaartermijn |
 | `ONGELDIG_MELDEN` | nog geen | zie hieronder |
 
+### Time-outs en de lease
+
+Een taak is van een worker zolang zijn lease (`nmc.taak.lease`, 2 minuten) loopt. De worker
+verlengt de lease vóór elke taak en de handler vóór elke aanroep van NotifyNL of een webhook,
+niet tijdens: een aanroep die langer duurt dan de lease laat een tweede worker dezelfde taak
+oppakken. Daarom hebben die aanroepen time-outs die korter zijn dan de lease:
+
+| Aanroep | Property | Waarde |
+|---------|----------|--------|
+| NotifyNL, verbinden | `quarkus.rest-client.notify.connect-timeout` | 2 s |
+| NotifyNL, lezen | `quarkus.rest-client.notify.read-timeout` | 10 s |
+| Webhook, in totaal | `nmc.webhook.timeout` | 10 s |
+
+De read-time-out van de REST-client begrenst niet de hele aanroep: hij geldt voor elke stilte
+in het antwoord, ook die tot het eerste stuk, en ook voor het wachten op een verbinding. Een
+aanroep van NotifyNL kan zo tot twee keer de read-time-out duren, en een tegenpartij die haar
+antwoord rekt houdt hem langer open dan de lease. `WebhookAdapter` breekt een aanroep daarom
+zelf af na `nmc.webhook.timeout`; voor NotifyNL bestaat zo'n grens op de hele aanroep nog niet.
+
+`ConfigValidatie` weigert bij het opstarten een configuratie waarin de twee time-outs van
+NotifyNL samen, of die van de webhook, niet korter zijn dan de lease. Wie de lease verkort of
+een time-out verhoogt, ziet dat dus bij het starten. Voor NotifyNL is die som een benadering
+van de duur van een aanroep, geen grens. De client van de Profielservice heeft nog
+geen eigen time-outs, geen grens op de hele aanroep en geen eigen verlenging van de lease, en
+valt buiten die controle; daar gelden de Quarkus-standaarden van 15 s verbinden en 30 s lezen.
+
+Een time-out bij NotifyNL geldt als storing: de verzendtaak en de navraagtaak stellen uit met
+`nmc.taak.uitstel` zonder dat het een taakpoging kost.
+
 ### Verzenden en herverzenden
 
 `VerzendTaakHandler` zet een notificatie in een eerste transactie op `in-verzending` met een
@@ -422,6 +451,7 @@ omgeving overschreven als dat nodig is. De verplichte waarden en secrets staan i
 | `nmc.dienstverlener.id` | de rij uit V8; alleen in gebruik als `nmc.fsc.ingeschakeld` uit staat |
 | `nmc.fsc.klokmarge`, `nmc.fsc.jwks-timeout`, `nmc.fsc.jwks-bewaartijd`, `nmc.fsc.jwks-storingstolerantie` | klokverschil bij `exp` en `nbf`, time-out voor het verbinden met en elke leesactie op de JWKS, hoe lang een opgehaalde JWKS wordt bewaard, en hoe lang bewaarde sleutels na de eerste mislukte ophaling een storing bij de Manager overbruggen |
 | `nmc.taak.*` | interval, batch, lease en max-pogingen van de worker-lus, en het uitstel na een storing |
+| `quarkus.rest-client.notify.connect-timeout`, `quarkus.rest-client.notify.read-timeout` | time-out voor het verbinden met en het lezen van NotifyNL, in milliseconden (2000 en 10000); zie "Time-outs en de lease" |
 | `nmc.navraag.*` | momenten en bewaartermijn van NotifyNL |
 | `nmc.vaststelling.*` | termijn en callback-venster |
 | `nmc.receipt.klokmarge` | hoe ver het tijdstip van een receipt na de eigen klok of vóór het verzenden van de poging mag liggen |
