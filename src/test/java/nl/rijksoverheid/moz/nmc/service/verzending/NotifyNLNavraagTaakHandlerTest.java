@@ -114,7 +114,9 @@ class NotifyNLNavraagTaakHandlerTest {
     void navraag_404_leidtTotBezorgstatusOnbekend_enEenLateReceiptCorrigeertDie() {
         Verzonden verzonden = verzonden(clock.nu().minusHours(2));
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
-                .thenThrow(new WebApplicationException(Response.status(404).build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(
+                                new WebApplicationException(Response.status(404).build())));
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
 
@@ -176,7 +178,9 @@ class NotifyNLNavraagTaakHandlerTest {
     void navraag_storingBijNotifyNL_steltUitZonderPoging() {
         Verzonden verzonden = verzonden(clock.nu().minusHours(2));
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
-                .thenThrow(new WebApplicationException(Response.status(503).build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(
+                                new WebApplicationException(Response.status(503).build())));
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
 
@@ -193,7 +197,9 @@ class NotifyNLNavraagTaakHandlerTest {
     void navraag_storingNaDeBewaartermijn_leidtTotBezorgstatusOnbekend() {
         Verzonden verzonden = verzonden(clock.nu().minusDays(8));
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
-                .thenThrow(new WebApplicationException(Response.status(403).build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(
+                                new WebApplicationException(Response.status(403).build())));
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
 
@@ -257,7 +263,9 @@ class NotifyNLNavraagTaakHandlerTest {
         QuarkusTransaction.requiringNew()
                 .run(() -> overgangsfunctie.voerUit(verzonden.notificatieId(), NotificatieStatus.BEZORGD, null));
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
-                .thenThrow(new WebApplicationException(Response.status(404).build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(
+                                new WebApplicationException(Response.status(404).build())));
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
 
