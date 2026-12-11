@@ -5,7 +5,7 @@
 # gepinde base-builder-jvm.
 FROM --platform=linux/amd64 eclipse-temurin:25.0.5.1_2-jdk@sha256:ce2ef9d2d67a68de5e196d4de9d743327c44a10b57fe02ec39f572c652cacfd3 AS jdk
 
-FROM gcr.io/oss-fuzz-base/base-builder-jvm:v1@sha256:f34c2b102970b3c048d9ce77ee21cc16c627747e2c3b05f2dfbf3da221047496
+FROM gcr.io/oss-fuzz-base/base-builder-jvm:v1@sha256:3db2e9d72f98dad329bc0f96d201bd57a98d045b21f5fd87dd5a38e16f587810
 
 COPY --from=jdk /opt/java/openjdk /usr/lib/jvm/java-25-temurin
 
