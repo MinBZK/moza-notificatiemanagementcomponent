@@ -197,7 +197,8 @@ class ConfigMappingTest {
 
         IllegalStateException fout = assertThrows(IllegalStateException.class, () -> validatie(config));
 
-        assertTrue(fout.getMessage().contains("samen korter dan nmc.taak.lease"), fout.getMessage());
+        assertTrue(
+                fout.getMessage().contains("plus de read-time-out, moet korter dan nmc.taak.lease"), fout.getMessage());
     }
 
     private static ConfigValidatie validatie(SmallRyeConfig config) {
