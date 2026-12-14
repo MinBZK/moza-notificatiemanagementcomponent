@@ -119,7 +119,9 @@ public class AannameService {
                 notificatie.getAangenomenOp().plus(verzendbeleid.geldigheid(opdracht.berichtType())));
 
         // Een gelijktijdige aanvraag met dezelfde referentieId komt langs de controle hierboven; de insert
-        // wacht dan op de andere transactie en botst op de unieke index.
+        // wacht dan op de andere transactie en botst op de unieke index. Hibernate haalt de naam van de
+        // constraint uit de Engelse foutmelding van PostgreSQL: met een andere lc_messages op de server is
+        // hij null en wordt deze botsing een 500.
         try {
             overgangsfunctie.neemAan(notificatie);
         } catch (ConstraintViolationException e) {
