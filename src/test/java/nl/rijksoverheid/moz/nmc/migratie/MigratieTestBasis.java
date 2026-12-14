@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.UUID;
 import nl.rijksoverheid.moz.nmc.config.FlywaySessievergrendeling;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.callback.Callback;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 
@@ -63,14 +64,16 @@ abstract class MigratieTestBasis {
      *
      * @param eventMarge de Flyway-placeholder {@code event_marge}: hoeveel transactie-ids de eerste
      *                   bereikpartitie van het eventlog boven de lopende transactie-id doorloopt
+     * @param callbacks  kijken mee op de verbinding waarop Flyway de migraties draait
      */
-    static void migreerTot(String jdbcUrl, String versie, int eventMarge) {
+    static void migreerTot(String jdbcUrl, String versie, int eventMarge, Callback... callbacks) {
         var configuratie = Flyway.configure()
                 .dataSource(jdbcUrl, GEBRUIKER, WACHTWOORD)
                 .locations("classpath:db/migration")
                 .placeholders(Map.of("event_marge", String.valueOf(eventMarge)))
                 // Zoals de applicatie: anders wacht CREATE INDEX CONCURRENTLY op Flyways eigen transactie.
                 .configuration(Map.of(FlywaySessievergrendeling.INSTELLING, "false"))
+                .callbacks(callbacks)
                 .target(versie);
         // Flyway draait repeatable migraties (R__) ook bij een target, maar die verwachten het volledige
         // schema. Een prefix die geen bestand heeft, slaat ze over tot de migratie naar de laatste versie.

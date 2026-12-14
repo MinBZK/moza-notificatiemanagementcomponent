@@ -7,7 +7,12 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import org.flywaydb.core.api.callback.Callback;
+import org.flywaydb.core.api.callback.Context;
+import org.flywaydb.core.api.callback.Event;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -38,6 +43,19 @@ class V19MigratieTest extends MigratieTestBasis {
             assertNull(referentieVanNotificatie(verbinding, eerste));
             assertNull(referentieVanNotificatie(verbinding, tweede));
         }
+    }
+
+    // V18 zet de timeouts op de verbinding uit; die verbinding gaat na Flyway terug in de pool van de
+    // applicatie. De rol krijgt zijn timeouts in V15, dus de verbinding die ze moet houden opent daarna.
+    @Test
+    void v17TotV19_verbindingVanFlyway_houdtDeTimeoutsVanDeRol() throws SQLException {
+        String jdbcUrl = nieuweDatabase();
+        migreerTot(jdbcUrl, "16");
+        List<String> timeouts = new ArrayList<>();
+
+        migreerTot(jdbcUrl, "latest", 0, naDeMigratie(timeouts));
+
+        assertEquals(List.of("30s", "1min"), timeouts);
     }
 
     // Een pod met de code van vóór V17 schrijft een event zonder referentie; de trigger vult haar in.
@@ -82,6 +100,45 @@ class V19MigratieTest extends MigratieTestBasis {
             assertNull(referentieVanEvent(verbinding, event(verbinding, zonderReferentie, null)));
             assertNull(referentieVanEvent(verbinding, event(verbinding, UUID.randomUUID(), null)));
         }
+    }
+
+    /**
+     * Leest na elke migratie de timeouts van de verbinding waarop Flyway haar draaide; de lijst houdt de
+     * stand na de laatste. Na afloop van de hele run kijkt Flyway op een andere verbinding.
+     */
+    private static Callback naDeMigratie(List<String> timeouts) {
+        return new Callback() {
+            @Override
+            public boolean supports(Event event, Context context) {
+                return event == Event.AFTER_EACH_MIGRATE;
+            }
+
+            @Override
+            public boolean canHandleInTransaction(Event event, Context context) {
+                return true;
+            }
+
+            @Override
+            public void handle(Event event, Context context) {
+                timeouts.clear();
+
+                try (var statement = context.getConnection().createStatement()) {
+                    for (String instelling : List.of("statement_timeout", "transaction_timeout")) {
+                        try (ResultSet rij = statement.executeQuery("SHOW " + instelling)) {
+                            rij.next();
+                            timeouts.add(rij.getString(1));
+                        }
+                    }
+                } catch (SQLException e) {
+                    throw new IllegalStateException("Kan de timeouts van de verbinding niet lezen", e);
+                }
+            }
+
+            @Override
+            public String getCallbackName() {
+                return "timeouts-na-migratie";
+            }
+        };
     }
 
     // De trigger op de overgang eist een event bij een nieuwe versie; die staat hier los van en gaat uit.
