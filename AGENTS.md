@@ -198,9 +198,12 @@ foutantwoord of het CloudEvent raakt deze punten na:
   (BSN, KVK-nummer, RSIN, e-mailadres) in een pad of query.
 - **Elk antwoord van de API en het OpenAPI-document** draagt `API-Version`, en elk antwoord van
   de app-poort de security headers; elk 2xx-antwoord in het contract noemt de header
-  `API-Version`. Uitzondering: de 413, die de server geeft voordat de applicatie de aanvraag ziet.
+  `API-Version`. Twee uitzonderingen: de 413 heeft geen `API-Version` en geen body, omdat de
+  server hem geeft voordat de applicatie de aanvraag ziet; de security headers heeft hij wel. En
+  de JWKS draagt `Cache-Control: private, max-age=` in plaats van `no-store`, zodat een ontvanger
+  de sleutels bewaart.
 - **Elk foutantwoord** is `application/problem+json` met `status`, `title` en `detail`, zonder
-  interne details.
+  interne details, op de open punten in `docs/standaarden.md` na.
 - **Een tijdveld** is `type: string` met `format: date-time` (of `date` zonder tijdsdeel) en gaat
   in UTC over de lijn.
 - **Het CloudEvent** houdt `specversion` `1.0`, een `id` dat in de feed en op de webhook gelijk

@@ -24,6 +24,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 /**
  * Bewaakt dat de statuswaarden en redenen die een Dienstverlener in de feed en op de webhook kan krijgen
  * als echte enum in het gepubliceerde document staan, en wat er van de intakecontracten verdwenen is.
+ * Bewaakt ook dat een afnemer het document zelf kan ophalen: als JSON, met CORS alleen op
+ * {@code /q/openapi*} en met {@code API-Version}.
  * <p>
  * Toetst tegen {@code /q/openapi} en niet tegen {@code META-INF/openapi.yaml}: wat in de bron staat
  * zegt niets over wat een afnemer krijgt.

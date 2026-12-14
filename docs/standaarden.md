@@ -111,7 +111,7 @@ Elke regel uit versie 2.2.2, in de volgorde van de standaard.
 |-------|----------|--------------|
 | `/core/transport/tls` | buiten de applicatie | De applicatie spreekt zelf geen TLS; dat doet de inway of het platform ervoor. Niet getoetst in deze toets |
 | `/core/transport/no-sensitive-uris` | voldoet | BSN, KVK-nummer, RSIN en e-mailadres staan in de body. In een URI staan alleen de cursor en het id van een contactherstel |
-| `/core/transport/security-headers` | voldoet, op HSTS na | `Cache-Control: no-store`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` en `X-Frame-Options: DENY` staan op elk antwoord van de app-poort; `SecurityHeadersTest` bewaakt het. `Strict-Transport-Security` zet de applicatie niet; dezelfde test bewaakt ook dat. Of de laag ervoor hem zet, is hier niet getoetst |
+| `/core/transport/security-headers` | voldoet, op HSTS en de JWKS na | `Cache-Control: no-store`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` en `X-Frame-Options: DENY` staan op elk antwoord van de app-poort; `SecurityHeadersTest` bewaakt het. Bewust anders is de JWKS: die draagt `Cache-Control: private, max-age=`, omdat een ontvanger de publieke sleutels hoort te bewaren en ze anders bij elke webhook opnieuw ophaalt; dezelfde test bewaakt ook dat. `Strict-Transport-Security` zet de applicatie niet; dezelfde test bewaakt ook dat. Of de laag ervoor hem zet, is hier niet getoetst |
 | `/core/transport/cors` | voldoet | De API stuurt geen `Access-Control-Allow-Origin`, dus een browser op een ander domein kan haar niet lezen. Alleen het OpenAPI-document staat elke origin toe, wat de regel daarvoor toelaat |
 
 ### Modules
