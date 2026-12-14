@@ -290,10 +290,11 @@ aanroep van NotifyNL kan zo tot twee keer de read-time-out duren, en een tegenpa
 antwoord rekt houdt hem langer open dan de lease. `WebhookAdapter` breekt een aanroep daarom
 zelf af na `nmc.webhook.timeout`; voor NotifyNL bestaat zo'n grens op de hele aanroep nog niet.
 
-`ConfigValidatie` weigert bij het opstarten een configuratie waarin de twee time-outs van
-NotifyNL samen, of die van de webhook, niet korter zijn dan de lease. Wie de lease verkort of
-een time-out verhoogt, ziet dat dus bij het starten. Voor NotifyNL is die som een benadering
-van de duur van een aanroep, geen grens. De client van de Profielservice heeft nog
+`ConfigValidatie` weigert bij het opstarten een configuratie waarin de time-out van de webhook,
+of die van NotifyNL, niet korter is dan de lease. Voor NotifyNL telt de controle de grootste
+van de connect- en de read-time-out (het verbinden) plus de read-time-out (het lezen); met de
+standaardwaarden is dat 20 s. Wie de lease verkort of een time-out verhoogt, ziet dat dus bij
+het starten. Een NotifyNL die zijn antwoord rekt, valt buiten die controle. De client van de Profielservice heeft nog
 geen eigen time-outs, geen grens op de hele aanroep en geen eigen verlenging van de lease, en
 valt buiten die controle; daar gelden de Quarkus-standaarden van 15 s verbinden en 30 s lezen.
 
