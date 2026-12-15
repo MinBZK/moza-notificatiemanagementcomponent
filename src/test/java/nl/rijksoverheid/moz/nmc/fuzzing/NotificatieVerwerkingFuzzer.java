@@ -468,7 +468,7 @@ public class NotificatieVerwerkingFuzzer {
             return new nl.rijksoverheid.moz.nmc.domain.Event(
                     NotificatieFixtures.DV_ID,
                     notificatieId,
-                    null,
+                    repository.findById(notificatieId).getReferentieId(),
                     volgnummer,
                     van,
                     naar,
