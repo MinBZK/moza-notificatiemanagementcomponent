@@ -8,9 +8,9 @@ import java.time.OffsetDateTime;
 
 /**
  * De stand van de pauze op één Notify-service: het aantal systeemfouten op rij en tot wanneer de
- * aanroepen gepauzeerd zijn. {@code gepauzeerdTot} blijft na het verstrijken staan tot een verzending slaagt:
- * een verstreken tijdstip betekent dat één taak als proef door mag. Wijzig alleen een rij die met een
- * rijlock is gelezen.
+ * aanroepen gepauzeerd zijn. {@code gepauzeerdTot} blijft na het verstrijken staan tot NotifyNL een
+ * verzending verwerkt, ook als het die weigert: een verstreken tijdstip betekent dat één taak als proef
+ * door mag. Wijzig alleen een rij die met een rijlock is gelezen.
  */
 @Entity
 @Table(name = "verzendpauze")

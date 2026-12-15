@@ -88,8 +88,8 @@ Benodigde env-vars op die deployment:
 > `geldig_tot` passeert, eindigt daarna in `verlopen`. De metriek `nmc.notify.pauze` is 1 zolang
 > er een pauze is, `nmc.notify.systeemfouten` telt de fouten per pod en
 > `nmc.profielservice.geweigerd` de 401 en 403 van de Profielservice. `nmc.notify.pauze` blijft
-> ook na de wachttijd 1 tot er weer een verzending slaagt, dus zonder aanbod kan een alarm
-> blijven staan terwijl NotifyNL al terug is. Is de oorzaak verholpen,
+> ook na de wachttijd 1 tot NotifyNL weer een verzending verwerkt, ook als het die weigert. Zonder
+> aanbod kan een alarm dus blijven staan terwijl NotifyNL al terug is. Is de oorzaak verholpen,
 > dan hervat het verzenden vanzelf bij de volgende proef. Eerder hervatten kan met
 > `UPDATE verzendpauze SET gepauzeerd_tot = now();`: de volgende claim is dan de proef.
 
