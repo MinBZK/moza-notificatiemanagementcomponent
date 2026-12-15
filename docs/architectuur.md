@@ -163,13 +163,8 @@ CloudEvent. Het interne id (`notificatie.id`) blijft de primary key waar poging,
 de versleuteling aan hangen, en gaat niet naar buiten. De referentie staat op
 `notificatie.referentie_id` en als kopie op `event.referentie_id`, omdat een event langer kan
 bestaan dan zijn notificatie. De trigger `event_referentie_id` (V19) vult de kopie bij elke
-insert zonder referentie uit de notificatie. Dat herstelt alleen de opgeslagen kolom: een pod met
-de code van vóór de referentie leest haar niet, levert dus het interne id als `subject`, en neemt
-een aanvraag aan zonder de `referentieId` te bewaren of op een herhaling te controleren. De
-uitrol van deze wijziging gaat daarom zonder overlap van oude en nieuwe pods. Een notificatie van
-vóór de invoering heeft geen referentie; haar events houden het interne id als `subject`. De
-REST-laag leest een UUID alleen uit de vorm van 36 tekens (`StrikteUuid`) en geeft hem in kleine
-letters terug.
+insert zonder referentie uit de notificatie. De REST-laag leest een UUID alleen uit de vorm van
+36 tekens (`StrikteUuid`) en geeft hem in kleine letters terug.
 
 **Herhaalde aanvraag.** Een `referentieId` is uniek per dienstverlener: de unieke index
 `notificatie_referentie_idx` op `(dv_id, referentie_id)`. Een aanvraag met een referentie die
