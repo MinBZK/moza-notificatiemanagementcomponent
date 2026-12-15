@@ -32,11 +32,8 @@ public class ConfigValidatie {
                     + ") zijn, is " + webhook.timeout());
         }
 
-        // De handler verlengt de lease vóór elke aanroep van NotifyNL, niet tijdens. De read-time-out
-        // begrenst ook het wachten op een verbinding, dus het verbinden duurt ten hoogste de read-time-out
-        // en het lezen daarna nog eens. De controle rekent voor het verbinden met de grootste van de twee
-        // time-outs, zodat een grotere connect-time-out blijft meetellen. Rekt NotifyNL zijn antwoord, dan
-        // duurt een aanroep langer; deze controle begrenst dat niet.
+        // De handler verlengt de lease vóór elke aanroep van NotifyNL, niet tijdens. Als ruime bovengrens
+        // telt het verbinden voor de grootste van beide time-outs en het lezen voor de read-time-out.
         long verbindenMs = Math.max(notifyClient.connectTimeout(), notifyClient.readTimeout());
         Duration notifyTimeout = Duration.ofMillis(verbindenMs).plusMillis(notifyClient.readTimeout());
 
