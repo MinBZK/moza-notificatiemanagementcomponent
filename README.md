@@ -469,7 +469,7 @@ De NMC implementeert de centraal- en decentraal-profiel happy-flows inclusief de
 asynchrone bezorgstatus, de eventfeed en de webhook, zoals beschreven onder
 "Geïmplementeerde functionaliteit". De aanname is asynchroon (202) met een
 verzendtaak. Blijft de receipt uit, dan vraagt de navraag de status op bij NotifyNL
-(na 1, 6 en 24 uur, daarna dagelijks tot de bewaartermijn van NotifyNL; een 404 of het
+(na 1, 6 en 24 uur, daarna dagelijks tot de bewaartermijn van NotifyNL; een 404 van NotifyNL zelf of het
 einde van die termijn geeft `bezorgstatus-onbekend`). Een `bezorgd` wordt na de
 vaststellingstermijn (7 dagen plus het callback-venster) `definitief-bezorgd`. Een
 tijdelijke of technische fout geeft een herverzending na `nmc.beleid.herverzend-wachttijd`

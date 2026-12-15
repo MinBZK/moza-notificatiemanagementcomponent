@@ -372,12 +372,26 @@ class NotifyNLVerzendAdapterTest {
     }
 
     @Test
-    void vraagStatusOp_404_isLeeg() throws Exception {
+    void vraagStatusOp_404VanNotifyNL_isLeeg() throws Exception {
         UUID id = UUID.randomUUID();
         Mockito.when(getMessageDataApi.getMessageData(id.toString()))
-                .thenThrow(new WebApplicationException(Response.status(404).build()));
+                .thenThrow(new WebApplicationException(Response.status(404)
+                        .entity(NotifyNLFixtures.VERZENDING_ONBEKEND)
+                        .build()));
 
         assertTrue(adapter.vraagStatusOp(id).isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "<html>not found</html>", "{\"message\":\"no route\"}"})
+    void vraagStatusOp_404VanEenGateway_isEenSysteemfout(String body) {
+        UUID id = UUID.randomUUID();
+        Mockito.when(getMessageDataApi.getMessageData(id.toString()))
+                .thenThrow(new WebApplicationException(
+                        Response.status(404).entity(body).build()));
+
+        assertTrue(assertThrows(NotifyNLVerzendException.class, () -> adapter.vraagStatusOp(id))
+                .isSysteemfout());
     }
 
     @Test

@@ -19,6 +19,10 @@ public final class NotifyNLFixtures {
     /** Een 400 op de gegevens van de notificatie zelf. */
     public static final String PERSONALISATION_ONTBREEKT = badRequest("Missing personalisation: naam");
 
+    /** De body van de 404 waarmee NotifyNL zegt dat het een verzending niet kent. */
+    public static final String VERZENDING_ONBEKEND =
+            "{\"errors\":[{\"error\":\"NoResultFound\",\"message\":\"No result found\"}],\"status_code\":404}";
+
     private NotifyNLFixtures() {}
 
     /** De body van een 400 met deze melding, zoals NotifyNL die geeft. */

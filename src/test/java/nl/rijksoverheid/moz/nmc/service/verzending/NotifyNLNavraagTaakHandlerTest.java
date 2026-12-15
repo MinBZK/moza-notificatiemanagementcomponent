@@ -117,7 +117,9 @@ class NotifyNLNavraagTaakHandlerTest {
     void navraag_404_leidtTotBezorgstatusOnbekend_enEenLateReceiptCorrigeertDie() {
         Verzonden verzonden = verzonden(clock.nu().minusHours(2));
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
-                .thenThrow(new WebApplicationException(Response.status(404).build()));
+                .thenThrow(new WebApplicationException(Response.status(404)
+                        .entity(NotifyNLFixtures.VERZENDING_ONBEKEND)
+                        .build()));
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
 
@@ -140,6 +142,26 @@ class NotifyNLNavraagTaakHandlerTest {
                         NotificatieStatus.BEZORGSTATUS_ONBEKEND,
                         NotificatieStatus.BEZORGD),
                 overgangen(verzonden.notificatieId()));
+    }
+
+    // Valt de route naar NotifyNL weg, dan mag dat geen notificatie op een eindstatus zetten.
+    @Test
+    void navraag_404VanEenGateway_steltUitEnLaatDeNotificatieStaan() {
+        Verzonden verzonden = verzonden(clock.nu().minusHours(2));
+        when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
+                .thenThrow(new WebApplicationException(
+                        Response.status(404).entity("<html>not found</html>").build()));
+
+        TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
+
+        assertEquals(
+                NotificatieStatus.VERZONDEN,
+                notificatie(verzonden.notificatieId()).getStatus());
+        assertEquals(PogingStatus.VERZONDEN, poging(verzonden.pogingId()).getStatus());
+        Taak navraag = taken().getFirst();
+        assertEquals(TaakSoort.RECONCILIEREN, navraag.getTaakSoort());
+        assertEquals(0, navraag.getPogingen());
+        assertEquals(clock.nu().plusMinutes(5).toInstant(), navraag.getDue().toInstant());
     }
 
     @Test
@@ -300,7 +322,9 @@ class NotifyNLNavraagTaakHandlerTest {
         QuarkusTransaction.requiringNew()
                 .run(() -> overgangsfunctie.voerUit(verzonden.notificatieId(), NotificatieStatus.BEZORGD, null));
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
-                .thenThrow(new WebApplicationException(Response.status(404).build()));
+                .thenThrow(new WebApplicationException(Response.status(404)
+                        .entity(NotifyNLFixtures.VERZENDING_ONBEKEND)
+                        .build()));
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
 

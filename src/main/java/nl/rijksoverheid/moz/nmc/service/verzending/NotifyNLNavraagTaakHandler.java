@@ -30,8 +30,8 @@ import nl.rijksoverheid.moz.nmc.service.taak.Verzendpauze;
 /**
  * De afleverstatus-navraag: vraagt bij NotifyNL de status op van een poging waarvoor de receipt
  * uitblijft. Een uitkomst gaat door {@link ReceiptVerwerker}, zoals een receipt. Zonder uitkomst volgt
- * de volgende navraag volgens {@link NotifyNLNavraagmomenten}; een 404 of het einde van de bewaartermijn van
- * NotifyNL brengt de poging naar {@code onbekend} en de notificatie naar {@code bezorgstatus-onbekend}.
+ * de volgende navraag volgens {@link NotifyNLNavraagmomenten}; een 404 van NotifyNL zelf of het einde van zijn
+ * bewaartermijn brengt de poging naar {@code onbekend} en de notificatie naar {@code bezorgstatus-onbekend}.
  * Een systeemfout telt in de metriek van {@link Verzendpauze}, niet voor de pauze zelf; een fout kost de
  * taak nooit een poging.
  */

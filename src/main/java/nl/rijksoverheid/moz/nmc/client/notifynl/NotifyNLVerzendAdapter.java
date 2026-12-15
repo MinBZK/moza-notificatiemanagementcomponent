@@ -122,7 +122,7 @@ public class NotifyNLVerzendAdapter {
     /**
      * Vraagt de afleverstatus van een verzending op, voor de navraag als de receipt uitblijft.
      *
-     * @return leeg als NotifyNL de verzending niet (meer) kent (404)
+     * @return leeg als NotifyNL de verzending niet (meer) kent: een 404 in het foutformaat van NotifyNL
      */
     public Optional<NotifyNLAfleverstatus> vraagStatusOp(@NotNull UUID notifyId)
             throws NotifyNLConfiguratieException, NotifyNLVerzendException {
@@ -140,14 +140,14 @@ public class NotifyNLVerzendAdapter {
                     antwoord.getStatus(),
                     tijdstip(antwoord.getCompletedAt(), antwoord.getSentAt(), antwoord.getCreatedAt())));
         } catch (WebApplicationException e) {
-            if (e.getResponse().getStatus() == 404) {
+            String body = NotifyNLFoutmelding.body(e.getResponse());
+
+            // Een 404 van een gateway ervoor zegt niets over de verzending.
+            if (e.getResponse().getStatus() == 404 && NotifyNLFoutmelding.heeftFoutformaat(body)) {
                 return Optional.empty();
             }
 
-            throw foutstatus(
-                    "NotifyNL gaf status " + e.getResponse().getStatus() + " terug bij de navraag",
-                    e,
-                    NotifyNLFoutmelding.body(e.getResponse()));
+            throw foutstatus("NotifyNL gaf status " + e.getResponse().getStatus() + " terug bij de navraag", e, body);
         } catch (ProcessingException e) {
             throw NotifyNLVerzendException.systeemfout("NotifyNL was niet bereikbaar bij de navraag", e);
         }
