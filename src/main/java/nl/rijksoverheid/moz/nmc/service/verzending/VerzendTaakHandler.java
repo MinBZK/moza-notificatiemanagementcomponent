@@ -472,7 +472,10 @@ public class VerzendTaakHandler implements TaakHandler {
         return TaakUitkomst.uitgesteld(OffsetDateTime.now(clock).plus(uitstel), false);
     }
 
-    // Herhalen helpt niet, dus de notificatie krijgt meteen de eindstatus van een uitgeputte taak.
+    /**
+     * Geeft de notificatie meteen de eindstatus van een uitgeputte taak en rondt de taak af, voor een fout die met
+     * herhalen niet verdwijnt.
+     */
     private TaakUitkomst nietMeerTeVerzenden(Taak taak) {
         QuarkusTransaction.requiringNew().run(() -> {
             handelUitputtingAf(taak);
