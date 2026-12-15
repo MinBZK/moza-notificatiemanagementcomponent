@@ -6,6 +6,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.io.IOException;
 import java.time.Clock;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
@@ -40,6 +41,9 @@ public class FscTokenValidator {
     private static final String CLAIM_GROEP = "gid";
     private static final String CLAIM_DIENST = "svc";
     private static final String CLAIM_NAMENS = "act";
+
+    // OpenFSC zet act in elk token, met een lege sub als de verbinding niet gedelegeerd is.
+    private static final Map<String, String> NIET_GEDELEGEERD = Map.of("sub", "");
 
     // De algoritmen die FSC voor het toegangstoken toestaat.
     private static final String[] ALGORITMEN = {
@@ -139,7 +143,7 @@ public class FscTokenValidator {
 
         // Bij een gedelegeerde verbinding is sub de opdrachtgever en act de aanroeper. Het NMC kent alleen
         // dienstverleners die op eigen titel aanroepen.
-        if (claims.hasClaim(CLAIM_NAMENS)) {
+        if (claims.hasClaim(CLAIM_NAMENS) && !NIET_GEDELEGEERD.equals(claims.getClaimValue(CLAIM_NAMENS))) {
             throw new OngeldigFscTokenException("het token is uitgegeven voor een gedelegeerde verbinding (act)");
         }
 
