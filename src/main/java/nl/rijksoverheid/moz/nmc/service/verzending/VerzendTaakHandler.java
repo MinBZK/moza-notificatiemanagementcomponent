@@ -473,8 +473,8 @@ public class VerzendTaakHandler implements TaakHandler {
     }
 
     /**
-     * Geeft de notificatie meteen de eindstatus van een uitgeputte taak en rondt de taak af, voor een fout die met
-     * herhalen niet verdwijnt.
+     * Handelt de notificatie af zoals bij een uitgeputte taak ({@link #handelUitputtingAf}) en rondt de taak af, voor
+     * een fout die met herhalen niet verdwijnt.
      */
     private TaakUitkomst nietMeerTeVerzenden(Taak taak) {
         QuarkusTransaction.requiringNew().run(() -> {
