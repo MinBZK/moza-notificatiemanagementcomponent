@@ -18,7 +18,8 @@ public interface NotifyClientConfig {
     long connectTimeout();
 
     /**
-     * Hoe lang een stilte bij het lezen mag duren. Nul of negatief zou de time-out uitzetten.
+     * Hoe lang een stilte bij het lezen mag duren, en ook het wachten op een verbinding. Nul of negatief
+     * zou de time-out uitzetten.
      */
     @Positive
     long readTimeout();
