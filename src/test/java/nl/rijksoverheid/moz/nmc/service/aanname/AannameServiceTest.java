@@ -118,7 +118,7 @@ class AannameServiceTest {
             List<Event> events = eventRepository.findByNotificatie(id);
             assertEquals(1, events.size());
             assertEquals(NotificatieStatus.AANGENOMEN, events.getFirst().getNaar());
-            assertEquals(referentieId, events.getFirst().getExternId(), "het event draagt de referentie");
+            assertEquals(referentieId, events.getFirst().getReferentieId(), "het event draagt de referentie");
 
             Taak taak = taakRepository.listAll().getFirst();
             assertEquals(TaakSoort.VERZENDEN, taak.getTaakSoort());

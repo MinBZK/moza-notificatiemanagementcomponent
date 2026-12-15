@@ -102,9 +102,8 @@ public class AannameService {
         toetsQuotum(dvId, dienstverlener);
 
         // De versleutelde gegevens gaan vóór de aanname op de entity, zodat de insert ze meeneemt.
-        Notificatie notificatie = new Notificatie(dvId, OffsetDateTime.now(clock));
+        Notificatie notificatie = new Notificatie(dvId, opdracht.referentieId(), OffsetDateTime.now(clock));
 
-        notificatie.bewaarReferentieId(opdracht.referentieId());
         notificatie.bewaarVersleuteldeGegevens(
                 sleutelbeheer.versleutel(notificatie.getId(), opdracht.ontvanger(), opdracht.berichtgegevens()));
         // Op de notificatie en niet in de taak, zodat ook een later geplande verzendtaak kan versturen. De naam

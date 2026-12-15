@@ -289,7 +289,7 @@ public class NotificatieVerwerkingFuzzer {
 
     /** Een notificatie op VERZONDEN met één poging onder het gegeven NotifyNL-id. */
     private static UUID bewaarVerzonden(UUID notifyId) {
-        Notificatie notificatie = new Notificatie(NotificatieFixtures.DV_ID, OffsetDateTime.now());
+        Notificatie notificatie = new Notificatie(NotificatieFixtures.DV_ID, UUID.randomUUID(), OffsetDateTime.now());
         overgangsfunctie.neemAan(notificatie);
         Poging poging = new GeheugenPoging(notificatie.getId(), 1);
         pogingen.persist(poging);

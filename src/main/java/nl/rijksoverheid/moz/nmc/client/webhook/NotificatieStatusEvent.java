@@ -15,8 +15,7 @@ import nl.rijksoverheid.moz.nmc.domain.Reden;
  * @param id              de UUID van het event
  * @param type            het soort event; eindigt op de nieuwe status als API-waarde
  * @param source          de URN van het NMC als bron van het event
- * @param subject         de referentieId van de Dienstverlener; het notificatie-id bij een notificatie zonder
- *                        referentie
+ * @param subject         de referentieId van de Dienstverlener
  * @param time            het tijdstip waarop het NMC de overgang registreerde
  * @param datacontenttype het mediatype van {@code data}
  * @param sequence        het volgnummer van de overgang binnen de notificatie, met voorloopnullen
@@ -41,7 +40,7 @@ public record NotificatieStatusEvent(
         return of(
                 source,
                 event.getCloudEventId(),
-                event.getExternId(),
+                event.getReferentieId(),
                 event.getVolgnummer(),
                 event.getVan(),
                 event.getNaar(),
@@ -52,7 +51,7 @@ public record NotificatieStatusEvent(
     public static NotificatieStatusEvent of(
             String source,
             UUID eventUuid,
-            UUID externId,
+            UUID referentieId,
             long versie,
             NotificatieStatus vorigeStatus,
             NotificatieStatus nieuweStatus,
@@ -63,7 +62,7 @@ public record NotificatieStatusEvent(
                 eventUuid.toString(),
                 TYPE_PREFIX + nieuweStatus.toApiValue(),
                 source,
-                externId.toString(),
+                referentieId.toString(),
                 tijdstip,
                 DATACONTENTTYPE,
                 // De sequence-extensie van CloudEvents vergelijkt als tekst; voorloopnullen houden "10" na "9".

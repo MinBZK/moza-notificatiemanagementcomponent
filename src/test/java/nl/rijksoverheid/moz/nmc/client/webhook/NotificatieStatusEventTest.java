@@ -18,21 +18,15 @@ class NotificatieStatusEventTest {
     private static final UUID REFERENTIE_ID = UUID.fromString("22222222-2222-4222-8222-222222222222");
 
     @Test
-    void of_eventMetReferentieId_heeftDeReferentieAlsSubject() {
-        assertEquals(REFERENTIE_ID.toString(), cloudEvent(REFERENTIE_ID).subject());
+    void of_event_heeftDeReferentieIdAlsSubject() {
+        assertEquals(REFERENTIE_ID.toString(), cloudEvent().subject());
     }
 
-    // Een notificatie van vóór de referentieId is bij de Dienstverlener bekend onder het notificatie-id.
-    @Test
-    void of_eventZonderReferentieId_houdtHetNotificatieIdAlsSubject() {
-        assertEquals(NOTIFICATIE_ID.toString(), cloudEvent(null).subject());
-    }
-
-    private static NotificatieStatusEvent cloudEvent(UUID referentieId) {
+    private static NotificatieStatusEvent cloudEvent() {
         Event event = new Event(
                 DV_ID,
                 NOTIFICATIE_ID,
-                referentieId,
+                REFERENTIE_ID,
                 0,
                 null,
                 NotificatieStatus.AANGENOMEN,

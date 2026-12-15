@@ -60,9 +60,8 @@ public class Notificatie {
     @Column(name = "kek_versie", updatable = false)
     private Integer kekVersie;
 
-    // De referentie waaronder de dienstverlener de notificatie kent; per dienstverlener uniek. Leeg op een
-    // notificatie van vóór de invoering.
-    @Column(name = "referentie_id", updatable = false)
+    // De referentie waaronder de dienstverlener de notificatie kent; per dienstverlener uniek.
+    @Column(name = "referentie_id", nullable = false, updatable = false)
     private UUID referentieId;
 
     @Column(name = "template_id", length = 64)
@@ -90,9 +89,10 @@ public class Notificatie {
     }
 
     /** Een nieuwe notificatie, nog zonder status; {@code Overgangsfunctie#neemAan} slaat hem op. */
-    public Notificatie(UUID dvId, OffsetDateTime aangenomenOp) {
+    public Notificatie(UUID dvId, UUID referentieId, OffsetDateTime aangenomenOp) {
         this.id = UUID.randomUUID();
         this.dvId = Objects.requireNonNull(dvId, "dvId is verplicht");
+        this.referentieId = Objects.requireNonNull(referentieId, "referentieId is verplicht");
         this.aangenomenOp = aangenomenOp.withOffsetSameInstant(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
     }
 
@@ -157,11 +157,6 @@ public class Notificatie {
         this.regie = Objects.requireNonNull(regie, "regie is verplicht");
         this.dienstverlenerNaam = dienstverlener;
         this.dienst = dienst;
-    }
-
-    /** Legt de referentie van de dienstverlener vast. Alleen bij de aanname, vóór de eerste opslag. */
-    public void bewaarReferentieId(UUID referentieId) {
-        this.referentieId = Objects.requireNonNull(referentieId, "referentieId is verplicht");
     }
 
     public UUID getReferentieId() {

@@ -39,9 +39,8 @@ public class Event {
     private UUID notificatieId;
 
     // De referentie van de dienstverlener, overgenomen van de notificatie: het event kan langer bestaan
-    // dan zijn notificatie. Leeg bij een notificatie van vóór de invoering. Een insert zonder referentie
-    // krijgt haar van een databasetrigger.
-    @Column(name = "referentie_id")
+    // dan zijn notificatie.
+    @Column(name = "referentie_id", nullable = false)
     private UUID referentieId;
 
     // Het id van het CloudEvent in feed en callback; de identity-id loopt na een herstel uit back-up terug.
@@ -89,7 +88,7 @@ public class Event {
             OffsetDateTime geregistreerd) {
         this.dvId = Objects.requireNonNull(dvId, "dvId is verplicht");
         this.notificatieId = Objects.requireNonNull(notificatieId, "notificatieId is verplicht");
-        this.referentieId = referentieId;
+        this.referentieId = Objects.requireNonNull(referentieId, "referentieId is verplicht");
         this.cloudEventId = UUID.randomUUID();
         this.volgnummer = volgnummer;
         this.van = van;
@@ -110,9 +109,9 @@ public class Event {
         return notificatieId;
     }
 
-    /** Het id waaronder de dienstverlener de notificatie kent: de referentieId, of zonder referentie het notificatie-id. */
-    public UUID getExternId() {
-        return referentieId != null ? referentieId : notificatieId;
+    /** Het id waaronder de dienstverlener de notificatie kent. */
+    public UUID getReferentieId() {
+        return referentieId;
     }
 
     public long getVolgnummer() {

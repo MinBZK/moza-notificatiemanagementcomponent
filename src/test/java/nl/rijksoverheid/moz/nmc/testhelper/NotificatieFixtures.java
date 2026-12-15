@@ -53,10 +53,12 @@ public final class NotificatieFixtures {
         zetTriggerUit(entityManager);
         entityManager
                 .createQuery("INSERT INTO Notificatie (" + Notificatie_.ID + ", " + Notificatie_.DV_ID + ", "
-                        + Notificatie_.VERSIE + ", " + Notificatie_.STATUS + ", " + Notificatie_.EINDSTATUS_OP
-                        + ") VALUES (:id, :dvId, 0, :status, :eindstatusOp)")
+                        + Notificatie_.REFERENTIE_ID + ", " + Notificatie_.VERSIE + ", " + Notificatie_.STATUS + ", "
+                        + Notificatie_.EINDSTATUS_OP
+                        + ") VALUES (:id, :dvId, :referentieId, 0, :status, :eindstatusOp)")
                 .setParameter("id", id)
                 .setParameter("dvId", DV_ID)
+                .setParameter("referentieId", UUID.randomUUID())
                 .setParameter("status", status)
                 .setParameter("eindstatusOp", eindstatusOp)
                 .executeUpdate();
@@ -106,13 +108,16 @@ public final class NotificatieFixtures {
         // Hibernate leidt het type van een lege parameter in een insert niet af; vandaar het type van het attribuut.
         entityManager
                 .unwrap(Session.class)
-                .createMutationQuery("INSERT INTO Event (" + Event_.GEREGISTREERD + ", " + Event_.DV_ID + ", "
-                        + Event_.NOTIFICATIE_ID + ", " + Event_.VOLGNUMMER + ", " + Event_.VAN + ", " + Event_.NAAR
-                        + ", " + Event_.REDEN
-                        + ") VALUES (:geregistreerd, :dvId, :notificatieId, :volgnummer, :van, :naar, :reden)")
+                .createMutationQuery(
+                        "INSERT INTO Event (" + Event_.GEREGISTREERD + ", " + Event_.DV_ID + ", "
+                                + Event_.NOTIFICATIE_ID + ", " + Event_.REFERENTIE_ID + ", " + Event_.VOLGNUMMER + ", "
+                                + Event_.VAN + ", " + Event_.NAAR
+                                + ", " + Event_.REDEN
+                                + ") VALUES (:geregistreerd, :dvId, :notificatieId, :referentieId, :volgnummer, :van, :naar, :reden)")
                 .setParameter("geregistreerd", geregistreerd)
                 .setParameter("dvId", DV_ID)
                 .setParameter("notificatieId", notificatieId)
+                .setParameter("referentieId", UUID.randomUUID())
                 .setParameter("volgnummer", volgnummer)
                 .setParameter("van", van)
                 .setParameter("naar", naar)
@@ -184,7 +189,7 @@ public final class NotificatieFixtures {
                 Arc.container().instance(PogingRepository.class).get();
 
         return QuarkusTransaction.requiringNew().call(() -> {
-            Notificatie notificatie = new Notificatie(DV_ID, OffsetDateTime.now());
+            Notificatie notificatie = new Notificatie(DV_ID, UUID.randomUUID(), OffsetDateTime.now());
             overgangsfunctie.neemAan(notificatie);
             Poging poging = new Poging(notificatie.getId(), 1);
             pogingRepository.persist(poging);
@@ -350,8 +355,10 @@ public final class NotificatieFixtures {
         QuarkusTransaction.requiringNew().run(() -> {
             zetTriggerUit(entityManager);
             entityManager
-                    .createNativeQuery("INSERT INTO notificatie (id, dv_id, versie, status, eindstatus_op) " + "SELECT "
-                            + idExpressie + ", ?4, 0, ?3, ?1 FROM generate_series(1, ?2) AS g")
+                    .createNativeQuery(
+                            "INSERT INTO notificatie (id, dv_id, referentie_id, versie, status, eindstatus_op) "
+                                    + "SELECT " + idExpressie
+                                    + ", ?4, gen_random_uuid(), 0, ?3, ?1 FROM generate_series(1, ?2) AS g")
                     .setParameter(1, eindstatusOp)
                     .setParameter(4, DV_ID)
                     .setParameter(2, aantalRijen)
