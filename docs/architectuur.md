@@ -162,8 +162,7 @@ is het id van de notificatie naar buiten: het staat in de 202 en als `subject` i
 CloudEvent. Het interne id (`notificatie.id`) blijft de primary key waar poging, taak, event en
 de versleuteling aan hangen, en gaat niet naar buiten. De referentie staat op
 `notificatie.referentie_id` en als kopie op `event.referentie_id`, omdat een event langer kan
-bestaan dan zijn notificatie. De REST-laag leest een UUID alleen uit de vorm van 36 tekens
-(`StrikteUuid`) en geeft hem in kleine letters terug.
+bestaan dan zijn notificatie.
 
 **Herhaalde aanvraag.** Een `referentieId` is uniek per dienstverlener: de unieke index
 `notificatie_referentie_idx` op `(dv_id, referentie_id)`. Een aanvraag met een referentie die
