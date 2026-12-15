@@ -434,7 +434,9 @@ clients (zie "OpenAPI-specificatie & codegen" hierboven), geconfigureerd in
 - `nmc.kek.huidige-versie` en `nmc.kek.versie.<n>`: de sleutel (KEK) waarmee de NMC de
   sleutel per notificatie versleutelt, als base64 van 32 bytes per versie. Leeg in de
   repository; zonder waarde start de applicatie niet op. Lokaal een sleutel maken met
-  `openssl rand -base64 32`.
+  `openssl rand -base64 32`. De sleutel hoort bij de lokale database: staan daar al notificaties
+  in, dan start de applicatie met een nieuwe sleutel niet. Zet de oude waarde terug of begin met een
+  lege database (`podman compose down -v`).
 - `nmc.webhook.jwt.private-key` en `nmc.webhook.jwt.key-id`: de RSA-sleutel
   (PKCS#8-PEM, minstens 2048 bits) waarmee de NMC de JWT op de webhook ondertekent,
   en de sleutel-id in de JWKS. Leeg in de repository; zonder waarde start de
