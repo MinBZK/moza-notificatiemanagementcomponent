@@ -638,9 +638,7 @@ components:
         subject:
           type: string
           description: >-
-            De `referentieId` die de Dienstverlener bij de aanvraag meegaf, in kleine letters. Bij een
-            notificatie die is aangenomen voordat `referentieId` bestond, staat hier het `notificatieId`
-            uit het antwoord van toen.
+            De `referentieId` die de Dienstverlener bij de aanvraag meegaf, in kleine letters.
           example: 3f1a2b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b
         time:
           type: string
