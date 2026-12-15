@@ -216,8 +216,11 @@ public class NotifyNLVerzendAdapter {
         }
     }
 
-    // Alleen een 4xx in het foutformaat van NotifyNL gaat over het verzoek. Een gateway ervoor kan elk
-    // verzoek met een 4xx weigeren; dat mag geen notificatie op een eindstatus zetten.
+    /**
+     * Deelt een foutstatus in als afwijzing van het verzoek of als systeemfout. Alleen een 4xx in het
+     * foutformaat van NotifyNL gaat over het verzoek. Een gateway ervoor kan elk verzoek met een 4xx weigeren;
+     * dat mag geen notificatie op een eindstatus zetten.
+     */
     private static NotifyNLVerzendException foutstatus(String melding, WebApplicationException fout, String body) {
         int status = fout.getResponse().getStatus();
         boolean overHetVerzoek = status / 100 == 4
@@ -231,8 +234,11 @@ public class NotifyNLVerzendAdapter {
                 : NotifyNLVerzendException.systeemfout(melding, fout);
     }
 
-    // NotifyNL geeft een 400 voor meer dan het adres (onbekend template, ontbrekende personalisatie,
-    // een ontvanger buiten de team-key). Alleen een ValidationError op email_address gaat over het adres.
+    /**
+     * Of NotifyNL het e-mailadres afwijst. Het geeft een 400 voor meer dan het adres (onbekend template,
+     * ontbrekende personalisation, een ontvanger buiten de team-key); alleen een {@code ValidationError} op
+     * {@code email_address} gaat over het adres.
+     */
     static boolean isAdresAfwijzing(Response response) {
         return isAdresAfwijzing(response.getStatus(), NotifyNLFoutmelding.body(response));
     }
@@ -244,8 +250,11 @@ public class NotifyNLVerzendAdapter {
                 (soort, melding) -> "ValidationError".equals(soort) && melding.startsWith("email_address"));
     }
 
-    // NotifyNL geeft geen foutcode, alleen een tekst. Alleen een tekst die zeker over de gegevens van de
-    // notificatie gaat staat hier: daarop eindigt ze, en dat is niet terug te draaien.
+    /**
+     * Of NotifyNL de gegevens van de notificatie afwijst. Het geeft geen foutcode, alleen een tekst. Hier staan
+     * alleen teksten die zeker over die gegevens gaan: daarop eindigt de notificatie, en dat is niet terug te
+     * draaien.
+     */
     private static boolean isNotificatieAfwijzing(String soort, String melding) {
         return melding.startsWith("Missing personalisation")
                 || melding.startsWith("Your message is too long")

@@ -208,8 +208,11 @@ public class TaakWorker {
         return taken.size();
     }
 
-    // Alleen een fout in de handler kost een poging. Een fout in de boekhouding ervoor of erna laat de
-    // taak staan; hij komt terug zodra zijn lease verloopt.
+    /**
+     * Voert één geclaimde taak uit, tenzij ze op een pauze van NotifyNL moet wachten. Alleen een fout in de
+     * handler kost een poging. Een fout in de boekhouding ervoor of erna laat de taak staan; ze komt terug
+     * zodra haar lease verloopt.
+     */
     private void voerUit(TaakHandler handler, Taak taak) {
         try {
             // NotifyNL werd gepauzeerd terwijl deze batch liep: de taak houdt haar due en dus haar plaats.

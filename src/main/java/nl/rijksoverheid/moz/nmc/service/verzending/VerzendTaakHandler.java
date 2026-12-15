@@ -36,6 +36,7 @@ import nl.rijksoverheid.moz.nmc.repository.TaakRepository;
 import nl.rijksoverheid.moz.nmc.service.Overgangsfunctie;
 import nl.rijksoverheid.moz.nmc.service.Regie;
 import nl.rijksoverheid.moz.nmc.service.Verzendbeleid;
+import nl.rijksoverheid.moz.nmc.service.sleutel.KekOntbreektException;
 import nl.rijksoverheid.moz.nmc.service.sleutel.OntsleutelenMisluktException;
 import nl.rijksoverheid.moz.nmc.service.sleutel.SleutelGewistException;
 import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
@@ -70,18 +71,21 @@ import nl.rijksoverheid.moz.nmc.service.taak.Verzendpauze;
  * of 5xx van NotifyNL, een andere 4xx zonder het foutformaat van NotifyNL (die komt van een gateway
  * ervoor), of een API-key waar geen JWT uit te maken is. Die stelt de taak uit zonder dat het
  * een poging kost en telt mee voor {@link Verzendpauze}. Ook elke andere fout van de Profielservice (ook
- * een 400) en een ontbrekende of verkeerde KEK stellen uit zonder poging, maar tellen niet mee voor die
- * pauze. Een 401 of 403 van de Profielservice telt in de metriek {@code nmc.profielservice.geweigerd}.
+ * een 400) en een KEK-versie die op deze pod niet geconfigureerd is stellen uit zonder poging, maar tellen
+ * niet mee voor die pauze. Een 401 of 403 van de Profielservice telt in de metriek {@code nmc.profielservice.geweigerd}.
  * Is {@code geldig_tot} na het uitstel voorbij, dan eindigt de notificatie bij een volgende claim in
  * {@code verlopen}. Bij een herclaim komt die controle pas na het ontsleutelen en het opzoeken bij
- * NotifyNL, dus daar loopt het uitstel door zolang de KEK of NotifyNL faalt.
+ * NotifyNL, dus daar loopt het uitstel door zolang de KEK-versie ontbreekt of NotifyNL faalt.
  * <p>
  * Wat overblijft kost een poging: een 4xx van NotifyNL op het zoeken bij een herclaim en een antwoord
  * zonder bruikbaar notificatie-ID. Na {@code nmc.taak.max-pogingen} eindigt de notificatie in
  * {@code bezorgstatus-onbekend} als er een geplande poging is, want die kan al bij NotifyNL liggen, en
- * anders in {@code technisch-mislukt}. Is de sleutel van de notificatie gewist, dan volgt die eindstatus
- * direct. Een herclaim na een verlopen lease hergebruikt de poging en zoekt eerst op {@code reference},
- * zodat een al aangeboden e-mail niet nog eens gaat.
+ * anders in {@code technisch-mislukt}. Is de sleutel van de notificatie gewist, of gaan sleutel of gegevens
+ * met de geconfigureerde KEK niet open, dan volgt die eindstatus direct, zodat de Dienstverlener het hoort.
+ * Een verkeerde KEK onder een bestaande versie houdt
+ * {@link nl.rijksoverheid.moz.nmc.service.sleutel.KekOpstartcontrole} bij het opstarten tegen; zie daar wat
+ * die controle niet ziet. Een herclaim na een verlopen lease hergebruikt de poging en zoekt eerst op
+ * {@code reference}, zodat een al aangeboden e-mail niet nog eens gaat.
  */
 @ApplicationScoped
 public class VerzendTaakHandler implements TaakHandler {
@@ -182,30 +186,33 @@ public class VerzendTaakHandler implements TaakHandler {
         return true;
     }
 
-    // De LDV-registratie van de verzending ontbreekt nog: de @Logboek-interceptor leest de headers
-    // van een REST-aanroep en werkt niet in een worker. Dat vraagt een eigen registratie-API.
+    /**
+     * Biedt de e-mail van de notificatie aan bij NotifyNL. De LDV-registratie daarvan ontbreekt nog: de
+     * {@code @Logboek}-interceptor leest de headers van een REST-aanroep en werkt niet in een worker. Dat
+     * vraagt een eigen registratie-API.
+     */
     @Override
     public TaakUitkomst voerUit(Taak taak, Lease lease) {
         Verzending verzending;
 
         try {
             verzending = QuarkusTransaction.requiringNew().call(() -> bereidVoor(taak));
-        } catch (SleutelGewistException e) {
-            // De sleutel komt niet terug, dus herhalen heeft geen zin.
-            Log.warnf("%s; notificatie %s is niet meer te verzenden", e.getMessage(), taak.getNotificatieId());
-            QuarkusTransaction.requiringNew().run(() -> {
-                handelUitputtingAf(taak);
-                taakClaimer.rondAf(taak);
-            });
-
-            return TaakUitkomst.alAfgerond();
-        } catch (OntsleutelenMisluktException e) {
-            // Een ontbrekende of verkeerde KEK raakt elke notificatie tegelijk en kost daarom geen poging.
-            // Tijdens een uitrol kent een oude pod de nieuwe KEK nog niet, en een verkeerd gezette KEK zou
-            // anders elke openstaande notificatie op technisch-mislukt zetten.
+        } catch (KekOntbreektException e) {
+            // Tijdens een uitrol kent een oude pod de nieuwe KEK-versie nog niet. Dat raakt elke notificatie
+            // onder die versie en ligt niet aan de notificatie, dus het kost geen poging.
             Log.errorf("%s; verzendtaak voor notificatie %s uitgesteld", e.getMessage(), taak.getNotificatieId());
 
             return uitgesteld();
+        } catch (SleutelGewistException e) {
+            Log.warnf("%s; notificatie %s is niet meer te verzenden", e.getMessage(), taak.getNotificatieId());
+
+            return nietMeerTeVerzenden(taak);
+        } catch (OntsleutelenMisluktException e) {
+            // KekOpstartcontrole laat een pod alleen starten als zijn KEK's de sleutels in de database openen;
+            // wat hier niet opengaat, is een defect van deze rij en komt met herhalen niet terug.
+            Log.errorf("%s; notificatie %s is niet meer te verzenden", e.getMessage(), taak.getNotificatieId());
+
+            return nietMeerTeVerzenden(taak);
         }
 
         if (verzending == null) {
@@ -528,6 +535,19 @@ public class VerzendTaakHandler implements TaakHandler {
 
     private TaakUitkomst uitgesteld() {
         return TaakUitkomst.uitgesteld(OffsetDateTime.now(clock).plus(uitstel), false);
+    }
+
+    /**
+     * Handelt de notificatie af zoals bij een uitgeputte taak ({@link #handelUitputtingAf}) en rondt de taak af, voor
+     * een fout die met herhalen niet verdwijnt.
+     */
+    private TaakUitkomst nietMeerTeVerzenden(Taak taak) {
+        QuarkusTransaction.requiringNew().run(() -> {
+            handelUitputtingAf(taak);
+            taakClaimer.rondAf(taak);
+        });
+
+        return TaakUitkomst.alAfgerond();
     }
 
     private TaakUitkomst uitgesteldAlsPoging() {
