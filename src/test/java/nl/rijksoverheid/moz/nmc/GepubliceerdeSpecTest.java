@@ -81,6 +81,23 @@ class GepubliceerdeSpecTest {
         assertEquals("NotificatieManagementComponent API", spec.getString("info.title"));
     }
 
+    // Elke operatie van contactherstel antwoordt 501 zolang dat niet gebouwd is.
+    @Test
+    void contactherstel_inGepubliceerdeSpec_beschrijftDe501() {
+        String contactherstellen = "paths.'/api/nmc/v1/contactherstellen'";
+        String contactherstel = "paths.'/api/nmc/v1/contactherstellen/{contactherstelId}'";
+
+        for (String operatie :
+                List.of(contactherstellen + ".post", contactherstel + ".get", contactherstel + ".patch")) {
+            assertEquals(
+                    "#/components/responses/NietGebouwd",
+                    spec.getString(operatie + ".responses.'501'.'$ref'"),
+                    operatie + " beschrijft geen 501");
+        }
+
+        assertNotNull(spec.get("components.responses.NietGebouwd"), "het antwoord NietGebouwd ontbreekt");
+    }
+
     // Elk contract in META-INF wordt samengevoegd; het callbackcontract staat daarom in een andere map.
     @Test
     void notifynlCallback_staatNietInGepubliceerdeSpec() {
