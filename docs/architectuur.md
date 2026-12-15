@@ -184,8 +184,9 @@ over FSC; de inway geeft het toegangstoken door in de header `Fsc-Authorization`
 NotifyNL-callback heeft die annotatie). `FscTokenValidator` toetst
 de handtekening aan de JWKS van de Manager (`nmc.fsc.jwks-url`), `exp` en `nbf`, en of `iss`,
 `aud`, `gid` en `svc` de geconfigureerde uitgever, inway, groep en dienst zijn; een token voor
-een gedelegeerde verbinding (`act`) wordt geweigerd. De binding aan het certificaat (`cnf`) kan
-alleen de inway toetsen. Wie een geldig token heeft en het NMC buiten de inway om bereikt, wordt
+een gedelegeerde verbinding (`act` met een ingevulde `sub`; OpenFSC laat die anders leeg) wordt
+geweigerd. De binding aan het certificaat (`cnf`) kan alleen de inway toetsen.
+Wie een geldig token heeft en het NMC buiten de inway om bereikt, wordt
 dus tot `exp` op het token alleen beoordeeld. Deze endpoints moeten daarom op netwerkniveau
 alleen vanaf de inway bereikbaar zijn; alleen de NotifyNL-callback hoort publiek te zijn. Het
 NMC regelt en controleert dat niet zelf: het is een eis aan de
