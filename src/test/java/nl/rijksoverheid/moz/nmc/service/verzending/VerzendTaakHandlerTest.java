@@ -73,6 +73,7 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
@@ -363,19 +364,60 @@ class VerzendTaakHandlerTest {
         verify(sendAMessageApi, times(1)).sendEmail(any());
     }
 
-    // Elke andere 4xx, tot en met de bovengrens 499, ligt ook aan het NMC en kost een poging.
+    // NotifyNL zelf wees het verzoek af: de e-mail ligt daar zeker niet en herhalen helpt niet.
     @ParameterizedTest
     @ValueSource(ints = {402, 404, 422, 499})
-    void notifyWeigertHetVerzoekMetEenAndere4xx_kostEenPogingEnIsGeenSysteemfout(int status) {
+    void notifyWeigertHetVerzoekMetEenAndere4xx_eindigtMeteenInTechnischMislukt(int status) {
+        VerzendpauzeFixtures.zet(2, null);
         when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new WebApplicationException(Response.status(status).build()));
+                .thenThrow(new WebApplicationException(Response.status(status)
+                        .entity(NotifyNLFixtures.badRequest("onbekende melding"))
+                        .build()));
+        UUID id = aannameService.neemAan(decentraal());
+
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+
+        assertEquals(NotificatieStatus.TECHNISCH_MISLUKT, notificatie(id).getStatus());
+        assertEquals(Reden.TECHNISCH, notificatie(id).getReden());
+        assertEquals(List.of(), taken(TaakSoort.VERZENDEN));
+        assertEquals(0, VerzendpauzeFixtures.systeemfouten(), "NotifyNL verwerkte de aanroep");
+    }
+
+    // Een gateway vóór NotifyNL weigert elk verzoek; dat mag de wachtrij niet op een eindstatus zetten.
+    @ParameterizedTest
+    @CsvSource({
+        "400, ''",
+        "400, <html>The plain HTTP request was sent to HTTPS port</html>",
+        "400, '{\"message\":\"bad request\"}'",
+        "404, not found",
+        "422, ''"
+    })
+    void gatewayWeigertMetEen4xx_steltUitZonderPoging_enTeltAlsSysteemfout(int status, String body) {
+        when(sendAMessageApi.sendEmail(any()))
+                .thenThrow(new WebApplicationException(
+                        Response.status(status).entity(body).build()));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
 
         assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());
-        assertEquals(1, taken().getFirst().getPogingen());
-        assertEquals(0, VerzendpauzeFixtures.systeemfouten());
+        assertEquals(0, taken().getFirst().getPogingen());
+        assertEquals(1, VerzendpauzeFixtures.systeemfouten());
+    }
+
+    @Test
+    void gatewayWeigertDeZoekvraagBijEenHerclaim_kostGeenPoging() {
+        when(sendAMessageApi.sendEmail(any())).thenThrow(new ProcessingException("connection timed out"));
+        when(getMessageDataApi.getMultipleMessagesStatus(any(), any(), any(), any(), any()))
+                .thenThrow(new WebApplicationException(Response.status(400).build()));
+        aannameService.neemAan(decentraal());
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+        zetDue(taken().getFirst(), clock.nu().minusSeconds(1));
+
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+
+        assertEquals(0, taken().getFirst().getPogingen());
+        assertEquals(2, VerzendpauzeFixtures.systeemfouten());
     }
 
     // Een 401 of 403 betreft de key of de toegang van het NMC, niet de poging: anders eindigt elke
@@ -384,7 +426,9 @@ class VerzendTaakHandlerTest {
     @ValueSource(ints = {401, 403})
     void notifyWeigertDeKey_steltUitZonderPoging(int status) {
         when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new WebApplicationException(Response.status(status).build()));
+                .thenThrow(new WebApplicationException(Response.status(status)
+                        .entity(NotifyNLFixtures.badRequest("fout"))
+                        .build()));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -516,13 +560,15 @@ class VerzendTaakHandlerTest {
         assertEquals(0, VerzendpauzeFixtures.systeemfouten(), "NotifyNL verwerkte de aanroep");
     }
 
-    // 429 en 5xx liggen aan NotifyNL en kosten geen poging; dit bewaakt dat een 429 niet met de andere
-    // 4xx meegaat en dat de grens van de 4xx bij 400 en 499 ligt.
+    // Ook in het foutformaat van NotifyNL gaan deze statussen niet over de notificatie; dit bewaakt dat een
+    // 429 niet met de andere 4xx meegaat en dat de grens van de 4xx bij 400 en 499 ligt.
     @ParameterizedTest
     @ValueSource(ints = {399, 429, 500, 503})
     void notifySysteemfout_steltUitZonderPoging(int status) {
         when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new WebApplicationException(Response.status(status).build()));
+                .thenThrow(new WebApplicationException(Response.status(status)
+                        .entity(NotifyNLFixtures.badRequest("fout"))
+                        .build()));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);

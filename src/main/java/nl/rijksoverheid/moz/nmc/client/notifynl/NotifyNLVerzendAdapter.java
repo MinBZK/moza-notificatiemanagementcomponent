@@ -107,10 +107,12 @@ public class NotifyNLVerzendAdapter {
                             .map(n -> UUID.fromString(n.getId()))
                             .findFirst();
         } catch (WebApplicationException e) {
-            throw new NotifyNLVerzendException(
-                    "NotifyNL gaf status " + e.getResponse().getStatus() + " terug bij het zoeken op referentie", e);
+            throw foutstatus(
+                    "NotifyNL gaf status " + e.getResponse().getStatus() + " terug bij het zoeken op referentie",
+                    e,
+                    NotifyNLFoutmelding.body(e.getResponse()));
         } catch (ProcessingException e) {
-            throw new NotifyNLVerzendException("NotifyNL was niet bereikbaar bij het zoeken op referentie", e);
+            throw NotifyNLVerzendException.systeemfout("NotifyNL was niet bereikbaar bij het zoeken op referentie", e);
         } catch (IllegalArgumentException e) {
             throw NotifyNLVerzendException.onbruikbaarAntwoord(
                     "NotifyNL gaf een ongeldig notificatie-ID terug bij het zoeken op referentie", e);
@@ -142,10 +144,12 @@ public class NotifyNLVerzendAdapter {
                 return Optional.empty();
             }
 
-            throw new NotifyNLVerzendException(
-                    "NotifyNL gaf status " + e.getResponse().getStatus() + " terug bij de navraag", e);
+            throw foutstatus(
+                    "NotifyNL gaf status " + e.getResponse().getStatus() + " terug bij de navraag",
+                    e,
+                    NotifyNLFoutmelding.body(e.getResponse()));
         } catch (ProcessingException e) {
-            throw new NotifyNLVerzendException("NotifyNL was niet bereikbaar bij de navraag", e);
+            throw NotifyNLVerzendException.systeemfout("NotifyNL was niet bereikbaar bij de navraag", e);
         }
     }
 
@@ -205,11 +209,26 @@ public class NotifyNLVerzendAdapter {
                 throw NotifyNLVerzendException.configuratiefout(melding, e);
             }
 
-            throw new NotifyNLVerzendException(melding, e);
+            throw foutstatus(melding, e, body);
         } catch (ProcessingException e) {
             // Verbindingsfout of time-out: geen antwoord, dus ook geen status.
-            throw new NotifyNLVerzendException("NotifyNL was niet bereikbaar", e);
+            throw NotifyNLVerzendException.systeemfout("NotifyNL was niet bereikbaar", e);
         }
+    }
+
+    // Alleen een 4xx in het foutformaat van NotifyNL gaat over het verzoek. Een gateway ervoor kan elk
+    // verzoek met een 4xx weigeren; dat mag geen notificatie op een eindstatus zetten.
+    private static NotifyNLVerzendException foutstatus(String melding, WebApplicationException fout, String body) {
+        int status = fout.getResponse().getStatus();
+        boolean overHetVerzoek = status / 100 == 4
+                && status != 401
+                && status != 403
+                && status != 429
+                && NotifyNLFoutmelding.heeftFoutformaat(body);
+
+        return overHetVerzoek
+                ? NotifyNLVerzendException.afgewezen(melding, fout)
+                : NotifyNLVerzendException.systeemfout(melding, fout);
     }
 
     // NotifyNL geeft een 400 voor meer dan het adres (onbekend template, ontbrekende personalisatie,

@@ -59,7 +59,7 @@ Benodigde env-vars op die deployment:
 | `NMC_KEK_VERSIE_<n>` | KEK van versie `<n>`: base64 van precies 32 random bytes (bijvoorbeeld `openssl rand -base64 32`). Die van de huidige versie is verplicht; ontbreekt hij of is hij geen 32 bytes, dan start de app niet. Een rotatie gaat in twee deploys: eerst `NMC_KEK_VERSIE_<n+1>` toevoegen met `NMC_KEK_HUIDIGE_VERSIE` ongewijzigd, en pas als die volledig is uitgerold `NMC_KEK_HUIDIGE_VERSIE` verhogen. Anders wrapt een nieuwe pod onder een versie die een oude pod niet kent. De onderhoudstaak herwrapt daarna de sleutels onder de oude versie. Een KEK-versie haal je pas weg als `SELECT count(*) FROM notificatie WHERE kek_versie = <n>` nul geeft, en nooit bij een rollback; anders zijn die rijen niet meer te ontsleutelen |
 | `NMC_AFLEVERBEWIJS_BEWAARTERMIJN` | Optioneel, default `365d`. Bewaartermijn van het afleverbewijs: daarna verwijdert de onderhoudstaak notificaties, pogingen en eventpartities. De wettelijke termijn is nog niet vastgesteld, dus per omgeving te kiezen; niet korter dan `NMC_WISSEN_TERMIJN`, anders start de app niet |
 | `NMC_WISSEN_TERMIJN`, `NMC_FEED_MAX_CURSORLEEFTIJD` | Optioneel, default `7d` en `30d`. Wistermijn van de sleutel na de eindstatus, en de leeftijd waarna een bevestiging of leverpositie het opruimen van het eventlog niet meer tegenhoudt (per dienstverlener te overschrijven met `dienstverlener.max_cursorleeftijd`) |
-| `NMC_NOTIFY_MAX_SYSTEEMFOUTEN`, `NMC_NOTIFY_PAUZE_WACHTTIJD` | Optioneel, default `5` en `1m`. Na hoeveel systeemfouten van NotifyNL op rij alle pods stoppen met verzenden en navragen, en hoe lang de eerste pauze duurt; zie de toelichting onder deze tabel |
+| `NMC_NOTIFY_MAX_SYSTEEMFOUTEN`, `NMC_NOTIFY_PAUZE_WACHTTIJD` | Optioneel, default `5` en `1m`. Na hoeveel systeemfouten op rij bij het verzenden alle pods stoppen met verzenden en navragen, en hoe lang de eerste pauze duurt; zie de toelichting onder deze tabel |
 | `NMC_WEBHOOK_JWT_PRIVATE_KEY` | RSA-sleutel waarmee de NMC de JWT op elke webhook-aanroep ondertekent: PKCS#8-PEM van minstens 2048 bits (`openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`) |
 | `NMC_WEBHOOK_JWT_KEY_ID` | Sleutel-id (`kid`) in de JWT-header en in `GET /api/nmc/v1/.well-known/jwks.json`. Kies bij een nieuwe sleutel een nieuwe id |
 | `NMC_WEBHOOK_JWT_EXTRA_PUBLIC_KEY`, `NMC_WEBHOOK_JWT_EXTRA_KEY_ID` | Optioneel, alleen tijdens een sleutelwissel: een tweede publieke RSA-sleutel (X.509-PEM, `openssl pkey -in sleutel.pem -pubout`) en zijn sleutel-id, die de JWKS naast de eigen sleutel publiceert. Zet beide of geen van beide; de stappen staan in `docs/architectuur.md` |
@@ -80,8 +80,8 @@ Benodigde env-vars op die deployment:
 > gebonden is; dat doet alleen de inway. Publiek blijft alleen
 > `/api/nmc/v1/notifynl-callback`.
 
-> **Bij een storing van NotifyNL** (geen antwoord, 401, 403, 429, 5xx of een onbruikbare
-> `NOTIFY_API_KEY`) blijft de NMC notificaties aannemen, receipts verwerken en events leveren,
+> **Bij een storing van NotifyNL** (geen antwoord, 401, 403, 429, 5xx, een 4xx van een
+> gateway ervoor of een onbruikbare `NOTIFY_API_KEY`) blijft de NMC notificaties aannemen, receipts verwerken en events leveren,
 > maar pauzeert het verzenden. Na elke pauze gaat één taak door als proef; mislukt die, dan
 > verdubbelt de pauze, tot ten hoogste een dag. Een notificatie die tijdens de pauze haar
 > `geldig_tot` passeert, eindigt daarna in `verlopen`. De metriek `nmc.notify.pauze` is 1 zolang

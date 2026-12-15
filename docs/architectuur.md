@@ -276,22 +276,22 @@ dienstverleners en het verzendbudget, en de `TaakHandler` van die soort voert ze
 `VerzendTaakHandler` zet een notificatie in een eerste transactie op `in-verzending` met een
 geplande poging, roept daarbuiten de Profielservice (bij centrale regie) en NotifyNL aan met het
 poging-id als `reference`, en zet haar in een tweede transactie op `verzonden` met een
-navraagtaak. Een fout over het adres of de partij geeft een eindstatus, net als een 400 van
+navraagtaak. Een fout over het adres of de partij geeft een eindstatus, net als een 4xx van
 NotifyNL op de gegevens van de notificatie; een 400 die aan de configuratie van de NMC ligt
 (API-key, service of template), een storing en elke andere fout van de Profielservice stellen uit
-zonder dat het een taakpoging kost; een ander onverwacht antwoord van NotifyNL kost een poging.
+zonder dat het een taakpoging kost; een antwoord zonder bruikbaar id kost een poging.
 Een uitgeputte taak met een geplande poging geeft `bezorgstatus-onbekend`, omdat de e-mail al bij
 NotifyNL kan liggen. Welke fout waar valt, staat in
 de javadoc van `VerzendTaakHandler`; welk adres uit de Profielservice gekozen wordt in die van
 `ProfielServiceAdapter`.
 
-**Pauze bij een storing van NotifyNL.** Een systeemfout (geen antwoord, 401, 403, 429, 5xx of
-een onbruikbare API-key) gaat over de aansluiting, niet over de notificatie. Na
+**Pauze bij een storing van NotifyNL.** Een systeemfout (geen antwoord, 401, 403, 429, 5xx,
+een 4xx van een gateway vóór NotifyNL of een onbruikbare API-key) gaat over de aansluiting, niet over de notificatie. Na
 `nmc.notify.max-systeemfouten` op rij zet `Verzendpauze` een pauze op de rij in `verzendpauze`, en
 claimt geen pod nog `VERZENDEN` of `RECONCILIEREN`; de andere taaksoorten, de aanname en de feed
 lopen door. Na de pauze gaat één taak door als proef: slaagt de verzending, dan is de pauze
-voorbij, en een systeemfout verdubbelt haar, tot ten hoogste een dag. Een geslaagde navraag heft de
-pauze niet op, omdat NotifyNL het versturen kan weigeren terwijl opvragen werkt; een wachtende
+voorbij, en een systeemfout verdubbelt haar, tot ten hoogste een dag. Alleen verzendtaken
+bepalen de pauze; een navraag wacht erop, maar verlengt haar niet en heft haar niet op. Een wachtende
 verzending gaat daarom voor als proef. `TaakClaimer` leest en vergrendelt de
 rij in dezelfde transactie als het verzendbudget, zodat twee pods niet allebei een proef starten.
 Fouten van de Profielservice tellen niet mee.

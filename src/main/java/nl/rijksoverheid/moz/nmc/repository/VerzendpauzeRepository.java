@@ -11,9 +11,15 @@ import nl.rijksoverheid.moz.nmc.domain.VerzendpauzeStand_;
 @ApplicationScoped
 public class VerzendpauzeRepository implements PanacheRepositoryBase<VerzendpauzeStand, String> {
 
-    /** Vergrendelt de rij tot het einde van de transactie. */
+    /**
+     * Vergrendelt de rij tot het einde van de transactie.
+     *
+     * @throws IllegalStateException als de rij ontbreekt; zonder die rij gaat er geen verzending of navraag
+     */
     public VerzendpauzeStand vergrendel(String notifyService) {
-        return findById(notifyService, LockModeType.PESSIMISTIC_WRITE);
+        return findByIdOptional(notifyService, LockModeType.PESSIMISTIC_WRITE)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Rij '" + notifyService + "' ontbreekt in tabel verzendpauze; voeg haar weer toe"));
     }
 
     public boolean isGepauzeerd(String notifyService) {

@@ -15,13 +15,14 @@ import java.time.temporal.ChronoUnit;
 import nl.rijksoverheid.moz.nmc.config.NotifyConfig;
 import nl.rijksoverheid.moz.nmc.config.TaakConfig;
 import nl.rijksoverheid.moz.nmc.domain.Taak;
+import nl.rijksoverheid.moz.nmc.domain.TaakSoort;
 import nl.rijksoverheid.moz.nmc.domain.VerzendpauzeStand;
 import nl.rijksoverheid.moz.nmc.repository.VerzendpauzeRepository;
 
 /**
  * De pauze op de aanroepen van NotifyNL bij een storing, als rij per Notify-service in
  * {@code verzendpauze}, zodat alle pods dezelfde pauze zien. Na {@code nmc.notify.max-systeemfouten}
- * systeemfouten op rij claimt geen pod nog taken die NotifyNL aanroepen (verzenden en navraag).
+ * systeemfouten op rij bij het verzenden claimt geen pod nog taken die NotifyNL aanroepen (verzenden en navraag).
  * <p>
  * Is de pauze om, dan krijgt één claim toegang voor één taak: de proef. Die claim schuift de pauze onder
  * de rijvergrendeling op met de duur van een proef, zodat een andere pod intussen niets claimt en de proef
@@ -31,14 +32,15 @@ import nl.rijksoverheid.moz.nmc.repository.VerzendpauzeRepository;
  * verlopen is, dan start de volgende ronde een nieuwe. Wacht er een verzendtaak, dan is die de proef en
  * niet een navraag; zie {@link TaakClaimer}.
  * <p>
- * Alleen een verstuurverzoek dat NotifyNL verwerkt zet de teller op nul en heft de pauze op. Een geslaagde
- * navraag of zoekvraag doet dat niet: NotifyNL kan het versturen weigeren terwijl opvragen werkt, en dan
- * zou de teller nooit oplopen en de pauze niet verdubbelen. Een systeemfout van een taak die al
- * liep toen de pauze begon, verlengt die niet: anders zou één batch de wachttijd al meermaals verdubbelen.
+ * Alleen verzendtaken bepalen de pauze: hun systeemfouten tellen, en een verstuurverzoek dat NotifyNL
+ * verwerkt zet de teller op nul en heft de pauze op. Een navraag wacht wel op de pauze, maar verandert haar
+ * niet. Zou een geslaagde navraag haar opheffen, dan liep de teller nooit op als NotifyNL alleen het
+ * versturen weigert; zou alleen een mislukte meetellen, dan stapelden losse fouten zich in een rustige
+ * nacht op tot een lange pauze. Een systeemfout van een taak die al liep toen de pauze begon, verlengt die niet: anders zou één batch de wachttijd al meermaals verdubbelen.
  * Lukt het vastleggen van een uitkomst niet, dan wordt dat alleen gelogd; de uitkomst van de taak blijft.
  * <p>
  * Metrieken, met tag {@code notify_service}: {@code nmc.notify.pauze} is 1 zolang er een pauze is, en
- * {@code nmc.notify.systeemfouten} telt de systeemfouten (per pod).
+ * {@code nmc.notify.systeemfouten} telt de systeemfouten (per pod), ook die van een navraag.
  */
 @Startup
 @ApplicationScoped
@@ -135,9 +137,14 @@ public class Verzendpauze {
         });
     }
 
-    /** De aanroep van NotifyNL voor deze taak eindigde op een systeemfout. */
+    /** De aanroep van NotifyNL voor deze taak eindigde op een systeemfout; telt voor de pauze bij een verzendtaak. */
     public void registreerSysteemfout(Taak taak) {
         systeemfouten.increment();
+
+        if (taak.getTaakSoort() != TaakSoort.VERZENDEN) {
+            return;
+        }
+
         legVast(() -> telSysteemfout(taak.getProefTot()));
     }
 

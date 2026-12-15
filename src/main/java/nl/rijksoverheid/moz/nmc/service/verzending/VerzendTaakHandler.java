@@ -57,7 +57,7 @@ import nl.rijksoverheid.moz.nmc.service.taak.Verzendpauze;
  * <p>
  * Een fout over het adres of de partij leidt tot {@code niet-bezorgbaar}: een partij die de Profielservice
  * niet kent (404 of 422) of die geen e-mailadres heeft, of een {@code ValidationError} van NotifyNL op
- * {@code email_address}. Een andere 400 van NotifyNL op het versturen, zoals een ontbrekende
+ * {@code email_address}. Een andere 4xx van NotifyNL op het versturen, zoals een ontbrekende
  * personalisation, geeft bij herhaling dezelfde fout en eindigt direct in {@code technisch-mislukt}.
  * <p>
  * Uitgezonderd is een 400 die aan de configuratie van het NMC ligt (de API-key, de service of het
@@ -66,7 +66,8 @@ import nl.rijksoverheid.moz.nmc.service.taak.Verzendpauze;
  * berichttype raken.
  * <p>
  * Een systeemfout gaat over de aansluiting en niet over de notificatie: geen antwoord, een 401, 403, 429
- * of 5xx van NotifyNL, of een API-key waar geen JWT uit te maken is. Die stelt de taak uit zonder dat het
+ * of 5xx van NotifyNL, een andere 4xx zonder het foutformaat van NotifyNL (die komt van een gateway
+ * ervoor), of een API-key waar geen JWT uit te maken is. Die stelt de taak uit zonder dat het
  * een poging kost en telt mee voor {@link Verzendpauze}. Ook elke andere fout van de Profielservice (ook
  * een 400) en een ontbrekende of verkeerde KEK stellen uit zonder poging, maar tellen niet mee voor die
  * pauze. Een 401 of 403 van de Profielservice telt in de metriek {@code nmc.profielservice.geweigerd}.
@@ -74,7 +75,7 @@ import nl.rijksoverheid.moz.nmc.service.taak.Verzendpauze;
  * {@code verlopen}. Bij een herclaim komt die controle pas na het ontsleutelen en het opzoeken bij
  * NotifyNL, dus daar loopt het uitstel door zolang de KEK of NotifyNL faalt.
  * <p>
- * Wat overblijft kost een poging: een andere 4xx, een 400 op het zoeken bij een herclaim en een antwoord
+ * Wat overblijft kost een poging: een 4xx van NotifyNL op het zoeken bij een herclaim en een antwoord
  * zonder bruikbaar notificatie-ID. Na {@code nmc.taak.max-pogingen} eindigt de notificatie in
  * {@code bezorgstatus-onbekend} als er een geplande poging is, want die kan al bij NotifyNL liggen, en
  * anders in {@code technisch-mislukt}. Is de sleutel van de notificatie gewist, dan volgt die eindstatus
@@ -301,7 +302,7 @@ public class VerzendTaakHandler implements TaakHandler {
                 return uitgesteld();
             }
 
-            if (bijVersturen && e.status().filter(status -> status == 400).isPresent()) {
+            if (bijVersturen && e.isAfgewezen()) {
                 // NotifyNL verwerkte de aanroep en wijst de notificatie af; herhalen geeft dezelfde fout.
                 verzendpauze.registreerVerstuurd();
                 Log.errorf(e, "NotifyNL wijst notificatie %s af; technisch-mislukt", verzending.notificatieId());

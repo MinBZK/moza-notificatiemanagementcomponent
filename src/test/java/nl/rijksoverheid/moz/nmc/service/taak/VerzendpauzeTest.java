@@ -104,6 +104,51 @@ class VerzendpauzeTest {
         assertEquals(geteld + 3, systeemfoutenMetriek());
     }
 
+    // Een navraag herstelt de teller niet, dus haar fouten zouden zich over uren opstapelen.
+    @Test
+    void registreerSysteemfout_vanEenNavraag_teltAlleenInDeMetriek() {
+        double geteld = systeemfoutenMetriek();
+
+        for (int i = 0; i < 4; i++) {
+            verzendpauze.registreerSysteemfout(gewoneTaak(TaakSoort.RECONCILIEREN));
+        }
+
+        assertEquals(0, VerzendpauzeFixtures.systeemfouten());
+        assertNull(VerzendpauzeFixtures.gepauzeerdTot());
+        assertEquals(geteld + 4, systeemfoutenMetriek());
+    }
+
+    @Test
+    void navraagAlsProefFaalt_verlengtDePauzeNietEnLaatDeVolgendeToe() {
+        plan(TaakSoort.RECONCILIEREN, 1);
+        faal(3);
+        naDePauze();
+        Taak proef = taakClaimer.claim(TaakSoort.RECONCILIEREN, 10).getFirst();
+
+        verzendpauze.registreerSysteemfout(proef);
+        taakClaimer.sluitProefAf(proef);
+
+        assertEquals(3, VerzendpauzeFixtures.systeemfouten());
+        plan(TaakSoort.VERZENDEN, 1);
+        assertEquals(1, taakClaimer.claim(TaakSoort.VERZENDEN, 10).size());
+    }
+
+    @Test
+    void vergrendel_rijOntbreekt_noemtDeRijEnDeTabel() {
+        QuarkusTransaction.begin();
+
+        try {
+            verzendpauzeRepository.deleteAll();
+
+            IllegalStateException fout = assertThrows(
+                    IllegalStateException.class, () -> verzendpauzeRepository.vergrendel(Verzendpauze.NOTIFY_SERVICE));
+
+            assertEquals("Rij 'standaard' ontbreekt in tabel verzendpauze; voeg haar weer toe", fout.getMessage());
+        } finally {
+            QuarkusTransaction.rollback();
+        }
+    }
+
     // De rest van een batch kan nog falen nadat de pauze begon; dat mag de wachttijd niet verdubbelen.
     @Test
     void registreerSysteemfout_vanEenTaakVanVoorDePauze_laatDePauzeStaan() {
@@ -368,7 +413,11 @@ class VerzendpauzeTest {
     }
 
     private Taak gewoneTaak() {
-        return new Taak(TaakSoort.VERZENDEN, NotificatieFixtures.DV_ID, null, clock.nu(), null, null);
+        return gewoneTaak(TaakSoort.VERZENDEN);
+    }
+
+    private Taak gewoneTaak(TaakSoort soort) {
+        return new Taak(soort, NotificatieFixtures.DV_ID, null, clock.nu(), null, null);
     }
 
     private Taak startProef() {

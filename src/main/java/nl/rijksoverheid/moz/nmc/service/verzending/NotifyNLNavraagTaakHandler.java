@@ -32,7 +32,8 @@ import nl.rijksoverheid.moz.nmc.service.taak.Verzendpauze;
  * uitblijft. Een uitkomst gaat door {@link ReceiptVerwerker}, zoals een receipt. Zonder uitkomst volgt
  * de volgende navraag volgens {@link NotifyNLNavraagmomenten}; een 404 of het einde van de bewaartermijn van
  * NotifyNL brengt de poging naar {@code onbekend} en de notificatie naar {@code bezorgstatus-onbekend}.
- * Een systeemfout telt mee voor {@link Verzendpauze}; een fout kost de taak nooit een poging.
+ * Een systeemfout telt in de metriek van {@link Verzendpauze}, niet voor de pauze zelf; een fout kost de
+ * taak nooit een poging.
  */
 @ApplicationScoped
 public class NotifyNLNavraagTaakHandler implements TaakHandler {

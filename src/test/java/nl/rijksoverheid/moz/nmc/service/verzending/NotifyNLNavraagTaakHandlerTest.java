@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusMock;
@@ -64,6 +65,9 @@ class NotifyNLNavraagTaakHandlerTest {
 
     @InjectMock
     NotifyNLJwtFactory notifyNLJwtFactory;
+
+    @Inject
+    MeterRegistry meterRegistry;
 
     @Inject
     TaakWorker taakWorker;
@@ -173,6 +177,7 @@ class NotifyNLNavraagTaakHandlerTest {
 
     @Test
     void navraag_storingBijNotifyNL_steltUitZonderPoging() {
+        double geteld = systeemfouten();
         Verzonden verzonden = verzonden(clock.nu().minusHours(2));
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
                 .thenThrow(new WebApplicationException(Response.status(503).build()));
@@ -181,7 +186,7 @@ class NotifyNLNavraagTaakHandlerTest {
 
         Taak navraag = taken().getFirst();
         assertEquals(0, navraag.getPogingen());
-        assertEquals(1, VerzendpauzeFixtures.systeemfouten());
+        assertEquals(geteld + 1, systeemfouten());
         assertEquals(clock.nu().plusMinutes(5).toInstant(), navraag.getDue().toInstant());
         assertEquals(
                 NotificatieStatus.VERZONDEN,
@@ -190,25 +195,27 @@ class NotifyNLNavraagTaakHandlerTest {
 
     @Test
     void navraag_apiKeyOnbruikbaar_teltAlsSysteemfoutZonderPoging() {
+        double geteld = systeemfouten();
         verzonden(clock.nu().minusHours(2));
         when(notifyNLJwtFactory.authorizationHeader(any())).thenThrow(new IllegalArgumentException("geen geldige key"));
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
 
         assertEquals(0, taken().getFirst().getPogingen());
-        assertEquals(1, VerzendpauzeFixtures.systeemfouten());
+        assertEquals(geteld + 1, systeemfouten());
     }
 
     // NotifyNL antwoordde: een antwoord zonder status zegt niets over de aansluiting.
     @Test
     void navraag_antwoordZonderStatus_steltUitZonderSysteemfout() {
+        double geteld = systeemfouten();
         Verzonden verzonden = verzonden(clock.nu().minusHours(2));
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString())).thenReturn(new GetOneMessageResponse());
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
 
         assertEquals(0, taken().getFirst().getPogingen());
-        assertEquals(0, VerzendpauzeFixtures.systeemfouten());
+        assertEquals(geteld, systeemfouten());
     }
 
     // Opvragen kan werken terwijl NotifyNL het versturen weigert; alleen versturen herstelt de teller.
@@ -363,6 +370,10 @@ class NotifyNLNavraagTaakHandlerTest {
                 List.of(TaakSoort.RECONCILIEREN),
                 taken().stream().map(Taak::getTaakSoort).toList(),
                 "de navraagtaak blijft staan en er komt geen vaststeltaak");
+    }
+
+    private double systeemfouten() {
+        return meterRegistry.get("nmc.notify.systeemfouten").counter().count();
     }
 
     private record Verzonden(UUID notificatieId, UUID pogingId, UUID notifyId) {}
