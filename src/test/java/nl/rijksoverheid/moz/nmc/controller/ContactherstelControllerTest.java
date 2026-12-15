@@ -88,7 +88,7 @@ class ContactherstelControllerTest {
     @Test
     void contactherstelStarten_ontbrekendVerplichtVeld_geeft400() {
         Map<String, Object> aanvraag = geldigeStartAanvraag();
-        aanvraag.remove("notificatieId");
+        aanvraag.remove("referentieId");
 
         given().contentType(ContentType.JSON)
                 .body(aanvraag)
@@ -180,7 +180,7 @@ class ContactherstelControllerTest {
         aanvraag.put("identificatieType", "KVK");
         aanvraag.put("identificatieNummer", "12345678");
         aanvraag.put("emailAdres", "ontvanger@example.nl");
-        aanvraag.put("notificatieId", UUID.randomUUID().toString());
+        aanvraag.put("referentieId", UUID.randomUUID().toString());
         aanvraag.put("berichtsoort", "kennisgeving");
         aanvraag.put("notificatieStatus", "niet-bezorgbaar");
 
