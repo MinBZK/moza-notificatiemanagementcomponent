@@ -276,11 +276,25 @@ dienstverleners en het verzendbudget, en de `TaakHandler` van die soort voert ze
 `VerzendTaakHandler` zet een notificatie in een eerste transactie op `in-verzending` met een
 geplande poging, roept daarbuiten de Profielservice (bij centrale regie) en NotifyNL aan met het
 poging-id als `reference`, en zet haar in een tweede transactie op `verzonden` met een
-navraagtaak. Een fout over het adres of de partij geeft een eindstatus; een fout in het verzoek
-aan NotifyNL kost de taak een poging; een storing en elke andere fout van de Profielservice
-stellen uit zonder dat het een taakpoging kost. Welke fout waar valt, staat in
+navraagtaak. Een fout over het adres of de partij geeft een eindstatus, net als een 400 van
+NotifyNL op de gegevens van de notificatie; een 400 die aan de configuratie van de NMC ligt
+(API-key, service of template), een storing en elke andere fout van de Profielservice stellen uit
+zonder dat het een taakpoging kost; een ander onverwacht antwoord van NotifyNL kost een poging.
+Een uitgeputte taak met een geplande poging geeft `bezorgstatus-onbekend`, omdat de e-mail al bij
+NotifyNL kan liggen. Welke fout waar valt, staat in
 de javadoc van `VerzendTaakHandler`; welk adres uit de Profielservice gekozen wordt in die van
 `ProfielServiceAdapter`.
+
+**Pauze bij een storing van NotifyNL.** Een systeemfout (geen antwoord, 401, 403, 429, 5xx of
+een onbruikbare API-key) gaat over de aansluiting, niet over de notificatie. Na
+`nmc.notify.max-systeemfouten` op rij zet `Verzendpauze` een pauze op de rij in `verzendpauze`, en
+claimt geen pod nog `VERZENDEN` of `RECONCILIEREN`; de andere taaksoorten, de aanname en de feed
+lopen door. Na de pauze gaat één taak door als proef: slaagt de verzending, dan is de pauze
+voorbij, en een systeemfout verdubbelt haar, tot ten hoogste een dag. Een geslaagde navraag heft de
+pauze niet op, omdat NotifyNL het versturen kan weigeren terwijl opvragen werkt; een wachtende
+verzending gaat daarom voor als proef. `TaakClaimer` leest en vergrendelt de
+rij in dezelfde transactie als het verzendbudget, zodat twee pods niet allebei een proef starten.
+Fouten van de Profielservice tellen niet mee.
 
 De verzendtaak schrijft nog geen LDV-registratie: de `@Logboek`-interceptor werkt alleen
 binnen een REST-aanroep.
@@ -422,6 +436,7 @@ omgeving overschreven als dat nodig is. De verplichte waarden en secrets staan i
 | `nmc.dienstverlener.id` | de rij uit V8; alleen in gebruik als `nmc.fsc.ingeschakeld` uit staat |
 | `nmc.fsc.klokmarge`, `nmc.fsc.jwks-timeout`, `nmc.fsc.jwks-bewaartijd`, `nmc.fsc.jwks-storingstolerantie` | klokverschil bij `exp` en `nbf`, time-out voor het verbinden met en elke leesactie op de JWKS, hoe lang een opgehaalde JWKS wordt bewaard, en hoe lang bewaarde sleutels na de eerste mislukte ophaling een storing bij de Manager overbruggen |
 | `nmc.taak.*` | interval, batch, lease en max-pogingen van de worker-lus, en het uitstel na een storing |
+| `nmc.notify.*` | max-systeemfouten op rij voordat de aanroepen van NotifyNL pauzeren, en de wachttijd van de eerste pauze |
 | `nmc.navraag.*` | momenten en bewaartermijn van NotifyNL |
 | `nmc.vaststelling.*` | termijn en callback-venster |
 | `nmc.receipt.klokmarge` | hoe ver het tijdstip van een receipt na de eigen klok of vóór het verzenden van de poging mag liggen |

@@ -37,7 +37,10 @@ public final class Overgangsregels {
         REDENEN.put(VERLOPEN, EnumSet.of(Reden.VERLOPEN));
         REDENEN.put(GEANNULEERD, EnumSet.of(Reden.GEANNULEERD));
         TOEGESTAAN.put(AANGENOMEN, EnumSet.of(IN_VERZENDING, VERLOPEN, GEANNULEERD));
-        TOEGESTAAN.put(IN_VERZENDING, EnumSet.of(VERZONDEN, TECHNISCH_MISLUKT, VERLOPEN, NIET_BEZORGBAAR));
+        // Bezorgstatus-onbekend: de taak is uitgeput terwijl de poging al bij NotifyNL kan liggen.
+        TOEGESTAAN.put(
+                IN_VERZENDING,
+                EnumSet.of(VERZONDEN, TECHNISCH_MISLUKT, VERLOPEN, NIET_BEZORGBAAR, BEZORGSTATUS_ONBEKEND));
         TOEGESTAAN.put(
                 VERZONDEN,
                 EnumSet.of(VERZONDEN, VERLOPEN, BEZORGD, NIET_BEZORGBAAR, TECHNISCH_MISLUKT, BEZORGSTATUS_ONBEKEND));

@@ -14,6 +14,7 @@ import java.time.format.DateTimeParseException;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.api.GetMessageDataApi;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.api.SendAMessageApi;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.model.GetMultipleMessagesResponse;
@@ -129,7 +130,8 @@ public class NotifyNLVerzendAdapter {
             GetOneMessageResponse antwoord = getMessageDataApi.getMessageData(notifyId.toString());
 
             if (antwoord == null || antwoord.getStatus() == null) {
-                throw new NotifyNLVerzendException("NotifyNL gaf geen status terug voor " + notifyId);
+                throw NotifyNLVerzendException.onbruikbaarAntwoord(
+                        "NotifyNL gaf geen status terug voor " + notifyId, null);
             }
 
             return Optional.of(new NotifyNLAfleverstatus(
@@ -192,11 +194,18 @@ public class NotifyNLVerzendAdapter {
         } catch (WebApplicationException e) {
             Response response = e.getResponse();
             String body = NotifyNLFoutmelding.body(response);
-            throw new NotifyNLVerzendException(
-                    "NotifyNL gaf status " + response.getStatus() + " terug: "
-                            + NotifyNLFoutmelding.beschrijf(response, body),
-                    e,
-                    isAdresAfwijzing(response.getStatus(), body));
+            String melding = "NotifyNL gaf status " + response.getStatus() + " terug: "
+                    + NotifyNLFoutmelding.beschrijf(response, body);
+
+            if (isAdresAfwijzing(response.getStatus(), body)) {
+                throw NotifyNLVerzendException.adresAfgewezen(melding, e);
+            }
+
+            if (heeftFout(response.getStatus(), body, NotifyNLVerzendAdapter::isConfiguratiefout)) {
+                throw NotifyNLVerzendException.configuratiefout(melding, e);
+            }
+
+            throw new NotifyNLVerzendException(melding, e);
         } catch (ProcessingException e) {
             // Verbindingsfout of time-out: geen antwoord, dus ook geen status.
             throw new NotifyNLVerzendException("NotifyNL was niet bereikbaar", e);
@@ -210,16 +219,34 @@ public class NotifyNLVerzendAdapter {
     }
 
     private static boolean isAdresAfwijzing(int status, String body) {
+        return heeftFout(
+                status,
+                body,
+                (soort, melding) -> "ValidationError".equals(soort) && melding.startsWith("email_address"));
+    }
+
+    // NotifyNL geeft geen foutcode, alleen deze teksten. Een tekst die hier niet staat, geldt als een
+    // afwijzing van de notificatie. De apostrof in "Can't" verschilt per versie en staat er dus niet in.
+    private static boolean isConfiguratiefout(String soort, String melding) {
+        return melding.contains("using a team-only API key")
+                || melding.contains("when service is in trial mode")
+                || melding.startsWith("Service is not allowed to send")
+                || melding.startsWith("Template not found")
+                || melding.startsWith("Template has been deleted")
+                || melding.contains("template is not suitable for")
+                || melding.startsWith("template_id");
+    }
+
+    /** Of een 400 een fout bevat waarvan de soort en de melding aan {@code voorwaarde} voldoen. */
+    private static boolean heeftFout(int status, String body, BiPredicate<String, String> voorwaarde) {
         if (status != 400 || body == null) {
             return false;
         }
 
         try {
-            JsonNode fouten = OBJECT_MAPPER.readTree(body).path("errors");
-
-            for (JsonNode fout : fouten) {
-                if ("ValidationError".equals(fout.path("error").asText())
-                        && fout.path("message").asText().startsWith("email_address")) {
+            for (JsonNode fout : OBJECT_MAPPER.readTree(body).path("errors")) {
+                if (voorwaarde.test(
+                        fout.path("error").asText(), fout.path("message").asText())) {
                     return true;
                 }
             }

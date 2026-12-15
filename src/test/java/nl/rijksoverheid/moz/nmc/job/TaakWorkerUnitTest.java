@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -44,6 +45,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 // Zonder Quarkus: in de applicatie heeft inmiddels elke soort een handler.
@@ -149,6 +151,40 @@ class TaakWorkerUnitTest {
 
         verify(handler).voerUit(eq(tweede), any());
         verify(taakClaimer).rondAf(tweede);
+    }
+
+    // NotifyNL werd gepauzeerd terwijl de batch liep: de taak houdt haar due, zodat ze daarna haar plaats
+    // in de volgorde heeft, en de handler roept niets aan.
+    @Test
+    void verwerk_taakMoetWachten_gaatTerugMetHaarEigenDueZonderUitvoering() {
+        TaakHandler handler = handler(TaakSoort.VERZENDEN);
+        Taak taak = taakMetPogingen(TaakSoort.VERZENDEN, 0);
+        OffsetDateTime due = NU.minusMinutes(3);
+        when(taak.getDue()).thenReturn(due);
+        when(taakClaimer.moetWachten(taak)).thenReturn(true);
+
+        worker(VASTE_KLOK, TestConfig.taak(), handler).verwerk(TaakSoort.VERZENDEN);
+
+        verify(taakClaimer).stelUit(taak, due, false);
+        verify(handler, never()).voerUit(any(), any());
+    }
+
+    // Anders houdt een proef zonder uitsluitsel over NotifyNL alle pods de hele proefduur tegen.
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void verwerk_naElkeTaak_sluitDeProefAf(boolean handlerFaalt) {
+        TaakHandler handler = handler(TaakSoort.VERZENDEN);
+        Taak taak = taakMetPogingen(TaakSoort.VERZENDEN, 0);
+
+        if (handlerFaalt) {
+            when(handler.voerUit(any(), any())).thenThrow(new IllegalStateException("gesimuleerde fout"));
+        } else {
+            when(handler.voerUit(any(), any())).thenReturn(TaakUitkomst.uitgesteld(NU, false));
+        }
+
+        worker(VASTE_KLOK, TestConfig.taak(), handler).verwerk(TaakSoort.VERZENDEN);
+
+        verify(taakClaimer).sluitProefAf(taak);
     }
 
     static Stream<Arguments> geplandeMethodes() {

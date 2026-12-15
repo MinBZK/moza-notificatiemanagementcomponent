@@ -46,6 +46,7 @@ import nl.rijksoverheid.moz.nmc.testhelper.NotifyNLFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.TaakFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.TestDatabase;
 import nl.rijksoverheid.moz.nmc.testhelper.VerstelbareClock;
+import nl.rijksoverheid.moz.nmc.testhelper.VerzendpauzeFixtures;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -180,10 +181,47 @@ class NotifyNLNavraagTaakHandlerTest {
 
         Taak navraag = taken().getFirst();
         assertEquals(0, navraag.getPogingen());
+        assertEquals(1, VerzendpauzeFixtures.systeemfouten());
         assertEquals(clock.nu().plusMinutes(5).toInstant(), navraag.getDue().toInstant());
         assertEquals(
                 NotificatieStatus.VERZONDEN,
                 notificatie(verzonden.notificatieId()).getStatus());
+    }
+
+    @Test
+    void navraag_apiKeyOnbruikbaar_teltAlsSysteemfoutZonderPoging() {
+        verzonden(clock.nu().minusHours(2));
+        when(notifyNLJwtFactory.authorizationHeader(any())).thenThrow(new IllegalArgumentException("geen geldige key"));
+
+        TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
+
+        assertEquals(0, taken().getFirst().getPogingen());
+        assertEquals(1, VerzendpauzeFixtures.systeemfouten());
+    }
+
+    // NotifyNL antwoordde: een antwoord zonder status zegt niets over de aansluiting.
+    @Test
+    void navraag_antwoordZonderStatus_steltUitZonderSysteemfout() {
+        Verzonden verzonden = verzonden(clock.nu().minusHours(2));
+        when(getMessageDataApi.getMessageData(verzonden.notifyId().toString())).thenReturn(new GetOneMessageResponse());
+
+        TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
+
+        assertEquals(0, taken().getFirst().getPogingen());
+        assertEquals(0, VerzendpauzeFixtures.systeemfouten());
+    }
+
+    // Opvragen kan werken terwijl NotifyNL het versturen weigert; alleen versturen herstelt de teller.
+    @Test
+    void navraag_geslaagd_laatDeSysteemfoutenStaan() {
+        VerzendpauzeFixtures.zet(2, null);
+        Verzonden verzonden = verzonden(clock.nu().minusHours(2));
+        when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
+                .thenReturn(new GetOneMessageResponse().status("sending"));
+
+        TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
+
+        assertEquals(2, VerzendpauzeFixtures.systeemfouten());
     }
 
     // Een navraag die blijft mislukken (hier een ingetrokken key) houdt ook op bij de bewaartermijn.

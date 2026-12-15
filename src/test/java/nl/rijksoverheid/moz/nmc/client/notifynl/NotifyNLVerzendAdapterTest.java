@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 
 @Tag("unit")
@@ -132,6 +133,41 @@ class NotifyNLVerzendAdapterTest {
 
         assertFalse(e.isAdresAfgewezen());
         assertEquals(Optional.of(400), e.status());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "Can’t send to this recipient using a team-only API key",
+                "Can’t send to this recipient when service is in trial mode ",
+                "Service is not allowed to send emails",
+                "Template not found",
+                "Template has been deleted",
+                "letter template is not suitable for email notification",
+                "template_id is not a valid UUID"
+            })
+    void verstuurEmail_400OpKeyServiceOfTemplate_isConfiguratiefout(String melding) {
+        assertTrue(bij400(melding).isConfiguratiefout());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "Missing personalisation: naam",
+                "Your message is too long. Emails cannot be longer than 2000000 bytes.",
+                "email_address Not a valid email address"
+            })
+    void verstuurEmail_400OpDeNotificatie_isGeenConfiguratiefout(String melding) {
+        assertFalse(bij400(melding).isConfiguratiefout());
+    }
+
+    private NotifyNLVerzendException bij400(String melding) {
+        Mockito.when(sendAMessageApi.sendEmail(any()))
+                .thenThrow(new WebApplicationException(fout(400, NotifyNLFixtures.badRequest(melding))));
+
+        return assertThrows(
+                NotifyNLVerzendException.class,
+                () -> adapter.verstuurEmail("burger@example.nl", TEST_TEMPLATE_ID, Map.of()));
     }
 
     @Test

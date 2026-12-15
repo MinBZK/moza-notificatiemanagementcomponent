@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.Transient;
 import jakarta.persistence.Version;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -76,6 +77,10 @@ public class Taak {
     @Column
     private Map<String, String> payload;
 
+    // Alleen voor de uitvoering na deze claim, niet opgeslagen.
+    @Transient
+    private OffsetDateTime proefTot;
+
     protected Taak() {
         // Voor JPA
     }
@@ -102,6 +107,16 @@ public class Taak {
     /** Zet de lease; bij de flush verhoogt Hibernate het epoch. */
     public void claim(OffsetDateTime leaseTot) {
         this.leaseTot = Objects.requireNonNull(leaseTot, "leaseTot is verplicht");
+    }
+
+    /** Merkt de geclaimde taak als proef na een pauze op NotifyNL, die tot {@code proefTot} duurt. */
+    public void markeerAlsProef(OffsetDateTime proefTot) {
+        this.proefTot = proefTot;
+    }
+
+    /** Tot wanneer de proef duurt waarvoor deze taak geclaimd is; null als ze geen proef is. */
+    public OffsetDateTime getProefTot() {
+        return proefTot;
     }
 
     public UUID getId() {

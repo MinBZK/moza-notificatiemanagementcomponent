@@ -1,5 +1,7 @@
 package nl.rijksoverheid.moz.nmc.service.verzending;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.quarkus.logging.Log;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -39,6 +41,7 @@ import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakClaimer;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakHandler;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakUitkomst;
+import nl.rijksoverheid.moz.nmc.service.taak.Verzendpauze;
 
 /**
  * Verstuurt een aangenomen notificatie. Drie stappen: in een eigen transactie de overgang naar
@@ -52,19 +55,31 @@ import nl.rijksoverheid.moz.nmc.service.taak.TaakUitkomst;
  * ({@code verzonden} naar {@code verzonden}). Na {@code geldig_tot} wordt geen poging meer gestart en
  * eindigt de notificatie in {@code verlopen}; een poging die al bij NotifyNL ligt loopt door.
  * <p>
- * Een fout over het adres of de partij leidt tot een eindstatus ({@code niet-bezorgbaar}): een partij die
- * de Profielservice niet kent (404 of 422) of die geen e-mailadres heeft, of een {@code ValidationError}
- * van NotifyNL op {@code email_address}. Een andere 4xx van NotifyNL, behalve 401, 403 en 429, en een
- * antwoord zonder bruikbaar notificatie-ID liggen aan het verzoek van het NMC en kosten de taak een
- * poging; na {@code nmc.taak.max-pogingen} eindigt de notificatie in {@code technisch-mislukt}. Een
- * 401, 403, 429, 5xx of verbindingsfout bij NotifyNL, een ongeldige NotifyNL-configuratie, elke andere
- * fout van de Profielservice (ook een 400) en een ontbrekende of verkeerde KEK stellen de taak uit
- * zonder dat het een taakpoging kost. Is {@code geldig_tot} dan voorbij, dan eindigt de notificatie bij
- * een volgende claim in {@code verlopen}. Bij een herclaim komt die controle pas na het ontsleutelen en
- * het opzoeken bij NotifyNL, dus daar loopt het uitstel door zolang de KEK of NotifyNL faalt. Is de sleutel van de
- * notificatie gewist, dan eindigt ze direct in {@code technisch-mislukt}. Een herclaim na een verlopen
- * lease hergebruikt de poging en zoekt eerst op {@code reference}, zodat een al aangeboden e-mail niet
- * nog eens gaat.
+ * Een fout over het adres of de partij leidt tot {@code niet-bezorgbaar}: een partij die de Profielservice
+ * niet kent (404 of 422) of die geen e-mailadres heeft, of een {@code ValidationError} van NotifyNL op
+ * {@code email_address}. Een andere 400 van NotifyNL op het versturen, zoals een ontbrekende
+ * personalisation, geeft bij herhaling dezelfde fout en eindigt direct in {@code technisch-mislukt}.
+ * <p>
+ * Uitgezonderd is een 400 die aan de configuratie van het NMC ligt (de API-key, de service of het
+ * template): die stelt uit zonder poging, zodat de notificatie na het herstel alsnog gaat. Hij telt in de
+ * metriek {@code nmc.notify.configuratiefouten} en niet voor de pauze, want hij kan ook maar één
+ * berichttype raken.
+ * <p>
+ * Een systeemfout gaat over de aansluiting en niet over de notificatie: geen antwoord, een 401, 403, 429
+ * of 5xx van NotifyNL, of een API-key waar geen JWT uit te maken is. Die stelt de taak uit zonder dat het
+ * een poging kost en telt mee voor {@link Verzendpauze}. Ook elke andere fout van de Profielservice (ook
+ * een 400) en een ontbrekende of verkeerde KEK stellen uit zonder poging, maar tellen niet mee voor die
+ * pauze. Een 401 of 403 van de Profielservice telt in de metriek {@code nmc.profielservice.geweigerd}.
+ * Is {@code geldig_tot} na het uitstel voorbij, dan eindigt de notificatie bij een volgende claim in
+ * {@code verlopen}. Bij een herclaim komt die controle pas na het ontsleutelen en het opzoeken bij
+ * NotifyNL, dus daar loopt het uitstel door zolang de KEK of NotifyNL faalt.
+ * <p>
+ * Wat overblijft kost een poging: een andere 4xx, een 400 op het zoeken bij een herclaim en een antwoord
+ * zonder bruikbaar notificatie-ID. Na {@code nmc.taak.max-pogingen} eindigt de notificatie in
+ * {@code bezorgstatus-onbekend} als er een geplande poging is, want die kan al bij NotifyNL liggen, en
+ * anders in {@code technisch-mislukt}. Is de sleutel van de notificatie gewist, dan volgt die eindstatus
+ * direct. Een herclaim na een verlopen lease hergebruikt de poging en zoekt eerst op {@code reference},
+ * zodat een al aangeboden e-mail niet nog eens gaat.
  */
 @ApplicationScoped
 public class VerzendTaakHandler implements TaakHandler {
@@ -79,6 +94,9 @@ public class VerzendTaakHandler implements TaakHandler {
     private final Duration uitstel;
     private final NotifyNLNavraagmomenten notifyNLNavraagmomenten;
     private final Verzendbeleid verzendbeleid;
+    private final Verzendpauze verzendpauze;
+    private final Counter profielserviceGeweigerd;
+    private final Counter configuratiefouten;
     private final Clock clock;
 
     public VerzendTaakHandler(
@@ -91,6 +109,8 @@ public class VerzendTaakHandler implements TaakHandler {
             NotifyNLVerzendAdapter verzendAdapter,
             NotifyNLNavraagmomenten notifyNLNavraagmomenten,
             Verzendbeleid verzendbeleid,
+            Verzendpauze verzendpauze,
+            MeterRegistry meterRegistry,
             Clock clock,
             TaakConfig config) {
         this.overgangsfunctie = overgangsfunctie;
@@ -103,6 +123,13 @@ public class VerzendTaakHandler implements TaakHandler {
         this.uitstel = config.uitstel();
         this.notifyNLNavraagmomenten = notifyNLNavraagmomenten;
         this.verzendbeleid = verzendbeleid;
+        this.verzendpauze = verzendpauze;
+        this.profielserviceGeweigerd = Counter.builder("nmc.profielservice.geweigerd")
+                .description("Aanroepen die de Profielservice met een 401 of 403 weigerde")
+                .register(meterRegistry);
+        this.configuratiefouten = Counter.builder("nmc.notify.configuratiefouten")
+                .description("Verzendingen die NotifyNL weigerde om de API-key, de service of het template")
+                .register(meterRegistry);
         this.clock = clock;
     }
 
@@ -112,11 +139,13 @@ public class VerzendTaakHandler implements TaakHandler {
     }
 
     /**
-     * Een uitgeputte verzendtaak eindigt in {@code technisch-mislukt} (ADR 0024, beslispunt 2), zodat de
-     * Dienstverlener een eindstatus krijgt. Vanuit {@code aangenomen} loopt dat via
-     * {@code in-verzending}, omdat er geen directe overgang is. Dat geldt ook voor een herverzending die
-     * haar poging nooit kon aanmaken, en voor {@code in-verzending} zonder poging; anders plant de
-     * controletaak de verzending elke ronde opnieuw. Een notificatie die al verder is, houdt haar status.
+     * Geeft de notificatie van een uitgeputte verzendtaak een eindstatus (ADR 0024, beslispunt 2). Met een
+     * geplande poging is dat {@code bezorgstatus-onbekend}: de e-mail kan al bij NotifyNL liggen, en dat is
+     * de enige eindstatus die een latere receipt nog corrigeert. Zonder geplande poging is er niets
+     * aangeboden en wordt het {@code technisch-mislukt}: vanuit {@code aangenomen} via
+     * {@code in-verzending}, omdat er geen directe overgang is, en ook voor een herverzending die haar
+     * poging nooit kon aanmaken en voor {@code in-verzending} zonder poging; anders plant de controletaak
+     * de verzending elke ronde opnieuw. Een notificatie die al verder is, houdt haar status.
      */
     @Override
     public boolean handelUitputtingAf(Taak taak) {
@@ -125,11 +154,17 @@ public class VerzendTaakHandler implements TaakHandler {
         boolean inVerzendingZonderPoging =
                 laatste.isEmpty() && notificatie.getStatus() == NotificatieStatus.IN_VERZENDING;
 
+        if (laatste.filter(p -> isInVerzending(notificatie, p)).isPresent()) {
+            // De poging blijft gepland, zodat een receipt haar NotifyNL-id en uitkomst nog kan vastleggen.
+            overgangsfunctie.voerUit(notificatie.getId(), NotificatieStatus.BEZORGSTATUS_ONBEKEND, null);
+
+            return true;
+        }
+
         if (notificatie.getStatus() == NotificatieStatus.AANGENOMEN) {
             overgangsfunctie.voerUit(notificatie.getId(), NotificatieStatus.IN_VERZENDING, null);
         } else if (!inVerzendingZonderPoging
-                && laatste.filter(p -> isInVerzending(notificatie, p) || isHerverzendbaar(notificatie, p))
-                        .isEmpty()) {
+                && laatste.filter(p -> isHerverzendbaar(notificatie, p)).isEmpty()) {
             Log.infof(
                     "Notificatie %s staat inmiddels op %s; uitgeputte verzendtaak afgerond zonder overgang",
                     notificatie.getId(), notificatie.getStatus());
@@ -175,6 +210,7 @@ public class VerzendTaakHandler implements TaakHandler {
         lease.verleng();
 
         UUID notifyId;
+        boolean bijVersturen = false;
 
         try {
             Optional<UUID> alAangeboden = verzending.herclaim()
@@ -194,17 +230,23 @@ public class VerzendTaakHandler implements TaakHandler {
                 }
 
                 lease.verleng();
+                bijVersturen = true;
                 notifyId = verzendAdapter.verstuurEmail(
                         emailAdres,
                         verzending.templateId(),
                         verzending.personalisation(),
                         verzending.pogingId().toString());
+                verzendpauze.registreerVerstuurd();
             }
         } catch (ProfielServiceException e) {
             // Een 400, 401 of 403 ligt aan de aanroep van het NMC, niet aan de poging: elke notificatie
             // zou anders in de tijd dat het verzoek of de toegang niet klopt op een eindstatus eindigen.
             // Het wachten wordt alleen door geldig_tot begrensd.
             if (e.status().filter(s -> s == 400 || s == 401 || s == 403).isPresent()) {
+                if (e.status().get() != 400) {
+                    profielserviceGeweigerd.increment();
+                }
+
                 Log.errorf(
                         e,
                         "Profielservice weigert de aanroep voor notificatie %s; verzendtaak uitgesteld",
@@ -225,10 +267,22 @@ public class VerzendTaakHandler implements TaakHandler {
                     e,
                     "NotifyNL-configuratie ongeldig; verzendtaak voor notificatie %s uitgesteld",
                     verzending.notificatieId());
+            verzendpauze.registreerSysteemfout(taak);
 
             return uitgesteld();
         } catch (NotifyNLVerzendException e) {
+            if (e.isSysteemfout()) {
+                Log.warnf(
+                        e,
+                        "Systeemfout bij NotifyNL voor notificatie %s; verzendtaak uitgesteld",
+                        verzending.notificatieId());
+                verzendpauze.registreerSysteemfout(taak);
+
+                return uitgesteld();
+            }
+
             if (e.isAdresAfgewezen()) {
+                verzendpauze.registreerVerstuurd();
                 Log.warnf(
                         "NotifyNL weigert het adres van notificatie %s (%s)",
                         verzending.notificatieId(), e.getMessage());
@@ -236,27 +290,31 @@ public class VerzendTaakHandler implements TaakHandler {
                 return rondAfAls(taak, verzending, NotificatieStatus.NIET_BEZORGBAAR, Reden.ONBEREIKBAAR);
             }
 
-            // Een andere 4xx ligt aan het verzoek van het NMC en kost een poging, zodat de notificatie na
-            // het maximum op technisch-mislukt eindigt; zo ook een antwoord zonder bruikbaar notificatie-ID,
-            // dat zich bij elke herhaling herhaalt. 401, 403, 429, 5xx en een verbindingsfout betreffen de
-            // aanroep, niet de poging, en kosten geen poging: een haperende key of toegang zou anders elke
-            // notificatie van dat moment op technisch-mislukt zetten.
-            if (e.isOnbruikbaarAntwoord()
-                    || e.status().filter(VerzendTaakHandler::isFoutVanHetNmc).isPresent()) {
+            if (e.isConfiguratiefout()) {
+                verzendpauze.registreerVerstuurd();
+                configuratiefouten.increment();
                 Log.errorf(
                         e,
-                        "NotifyNL weigert het verzoek voor notificatie %s; verzendtaak uitgesteld",
+                        "NotifyNL weigert notificatie %s om de configuratie van het NMC; verzendtaak uitgesteld",
                         verzending.notificatieId());
 
-                return uitgesteldAlsPoging();
+                return uitgesteld();
             }
 
-            Log.warnf(
+            if (bijVersturen && e.status().filter(status -> status == 400).isPresent()) {
+                // NotifyNL verwerkte de aanroep en wijst de notificatie af; herhalen geeft dezelfde fout.
+                verzendpauze.registreerVerstuurd();
+                Log.errorf(e, "NotifyNL wijst notificatie %s af; technisch-mislukt", verzending.notificatieId());
+
+                return rondAfAls(taak, verzending, NotificatieStatus.TECHNISCH_MISLUKT, Reden.TECHNISCH);
+            }
+
+            Log.errorf(
                     e,
-                    "NotifyNL niet beschikbaar voor notificatie %s; verzendtaak uitgesteld",
+                    "Onverwacht antwoord van NotifyNL voor notificatie %s; verzendtaak uitgesteld",
                     verzending.notificatieId());
 
-            return uitgesteld();
+            return uitgesteldAlsPoging();
         }
 
         UUID definitiefNotifyId = notifyId;
@@ -470,10 +528,6 @@ public class VerzendTaakHandler implements TaakHandler {
 
     private TaakUitkomst uitgesteldAlsPoging() {
         return TaakUitkomst.uitgesteld(OffsetDateTime.now(clock).plus(uitstel), true);
-    }
-
-    private static boolean isFoutVanHetNmc(int status) {
-        return status / 100 == 4 && status != 401 && status != 403 && status != 429;
     }
 
     private record Verzending(
