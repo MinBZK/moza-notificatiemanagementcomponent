@@ -6,7 +6,7 @@ import java.time.Duration;
 import org.hibernate.validator.constraints.time.DurationMin;
 
 /**
- * De instellingen van de pauze bij een storing van NotifyNL onder {@code nmc.notify}. Een ongeldige
+ * De instellingen voor een storing of weigering van NotifyNL onder {@code nmc.notify}. Een ongeldige
  * waarde laat de applicatie niet starten.
  */
 @ConfigMapping(prefix = "nmc.notify")
@@ -23,4 +23,11 @@ public interface NotifyConfig {
      */
     @DurationMin(nanos = 1)
     Duration pauzeWachttijd();
+
+    /**
+     * Hoe lang een verzendtaak wacht nadat NotifyNL haar weigerde om iets dat niet aan de notificatie hoeft
+     * te liggen, zoals de API-key of het template.
+     */
+    @DurationMin(nanos = 1)
+    Duration afwijzingUitstel();
 }

@@ -79,6 +79,7 @@ class ConfigMappingTest {
         "nmc.taak.uitstel, 0s",
         "nmc.notify.max-systeemfouten, 0",
         "nmc.notify.pauze-wachttijd, 0s",
+        "nmc.notify.afwijzing-uitstel, 0s",
         "nmc.webhook.interval, 0s",
         "nmc.webhook.bundel, 0",
         "nmc.webhook.max-mislukkingen, 0",
@@ -161,6 +162,7 @@ class ConfigMappingTest {
         NotifyConfig notify = config.getConfigMapping(NotifyConfig.class);
         assertEquals(5, notify.maxSysteemfouten());
         assertEquals(Duration.ofMinutes(1), notify.pauzeWachttijd());
+        assertEquals(Duration.ofHours(1), notify.afwijzingUitstel());
         FscConfig fsc = config.getConfigMapping(FscConfig.class);
         assertTrue(fsc.ingeschakeld(), "buiten dev en test staat de controle van het token aan");
         assertEquals(Duration.ofSeconds(30), fsc.klokmarge());

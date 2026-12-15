@@ -20,6 +20,7 @@ import nl.rijksoverheid.moz.nmc.client.profielservice.PartijIdentificatie;
 import nl.rijksoverheid.moz.nmc.client.profielservice.PartijNietGevondenException;
 import nl.rijksoverheid.moz.nmc.client.profielservice.ProfielServiceAdapter;
 import nl.rijksoverheid.moz.nmc.client.profielservice.ProfielServiceException;
+import nl.rijksoverheid.moz.nmc.config.NotifyConfig;
 import nl.rijksoverheid.moz.nmc.config.TaakConfig;
 import nl.rijksoverheid.moz.nmc.controller.IdentificatieType;
 import nl.rijksoverheid.moz.nmc.domain.Notificatie;
@@ -57,13 +58,13 @@ import nl.rijksoverheid.moz.nmc.service.taak.Verzendpauze;
  * <p>
  * Een fout over het adres of de partij leidt tot {@code niet-bezorgbaar}: een partij die de Profielservice
  * niet kent (404 of 422) of die geen e-mailadres heeft, of een {@code ValidationError} van NotifyNL op
- * {@code email_address}. Een andere 4xx van NotifyNL op het versturen, zoals een ontbrekende
+ * {@code email_address}. Een 400 die zeker over de gegevens van de notificatie gaat, zoals een ontbrekende
  * personalisation, geeft bij herhaling dezelfde fout en eindigt direct in {@code technisch-mislukt}.
  * <p>
- * Uitgezonderd is een 400 die aan de configuratie van het NMC ligt (de API-key, de service of het
- * template): die stelt uit zonder poging, zodat de notificatie na het herstel alsnog gaat. Hij telt in de
- * metriek {@code nmc.notify.configuratiefouten} en niet voor de pauze, want hij kan ook maar één
- * berichttype raken.
+ * Elke andere 4xx van NotifyNL op het versturen kan aan de configuratie van het NMC liggen (de API-key, de
+ * service of het template). Die stelt uit met {@code nmc.notify.afwijzing-uitstel} zonder poging, zodat de
+ * notificatie na het herstel alsnog gaat. Hij telt in de metriek {@code nmc.notify.uitgestelde-afwijzingen}
+ * en niet voor de pauze, want hij kan ook maar één berichttype raken.
  * <p>
  * Een systeemfout gaat over de aansluiting en niet over de notificatie: geen antwoord, een 401, 403, 429
  * of 5xx van NotifyNL, een andere 4xx zonder het foutformaat van NotifyNL (die komt van een gateway
@@ -97,7 +98,8 @@ public class VerzendTaakHandler implements TaakHandler {
     private final Verzendbeleid verzendbeleid;
     private final Verzendpauze verzendpauze;
     private final Counter profielserviceGeweigerd;
-    private final Counter configuratiefouten;
+    private final Counter uitgesteldeAfwijzingen;
+    private final Duration afwijzingUitstel;
     private final Clock clock;
 
     public VerzendTaakHandler(
@@ -113,7 +115,8 @@ public class VerzendTaakHandler implements TaakHandler {
             Verzendpauze verzendpauze,
             MeterRegistry meterRegistry,
             Clock clock,
-            TaakConfig config) {
+            TaakConfig config,
+            NotifyConfig notifyConfig) {
         this.overgangsfunctie = overgangsfunctie;
         this.pogingRepository = pogingRepository;
         this.taakRepository = taakRepository;
@@ -128,8 +131,9 @@ public class VerzendTaakHandler implements TaakHandler {
         this.profielserviceGeweigerd = Counter.builder("nmc.profielservice.geweigerd")
                 .description("Aanroepen die de Profielservice met een 401 of 403 weigerde")
                 .register(meterRegistry);
-        this.configuratiefouten = Counter.builder("nmc.notify.configuratiefouten")
-                .description("Verzendingen die NotifyNL weigerde om de API-key, de service of het template")
+        this.afwijzingUitstel = notifyConfig.afwijzingUitstel();
+        this.uitgesteldeAfwijzingen = Counter.builder("nmc.notify.uitgestelde-afwijzingen")
+                .description("Verzendingen die NotifyNL weigerde en die wachten op herstel van de oorzaak")
                 .register(meterRegistry);
         this.clock = clock;
     }
@@ -291,23 +295,22 @@ public class VerzendTaakHandler implements TaakHandler {
                 return rondAfAls(taak, verzending, NotificatieStatus.NIET_BEZORGBAAR, Reden.ONBEREIKBAAR);
             }
 
-            if (e.isConfiguratiefout()) {
-                verzendpauze.registreerVerstuurd();
-                configuratiefouten.increment();
-                Log.errorf(
-                        e,
-                        "NotifyNL weigert notificatie %s om de configuratie van het NMC; verzendtaak uitgesteld",
-                        verzending.notificatieId());
-
-                return uitgesteld();
-            }
-
-            if (bijVersturen && e.isAfgewezen()) {
-                // NotifyNL verwerkte de aanroep en wijst de notificatie af; herhalen geeft dezelfde fout.
+            if (e.isNotificatieAfgewezen()) {
                 verzendpauze.registreerVerstuurd();
                 Log.errorf(e, "NotifyNL wijst notificatie %s af; technisch-mislukt", verzending.notificatieId());
 
                 return rondAfAls(taak, verzending, NotificatieStatus.TECHNISCH_MISLUKT, Reden.TECHNISCH);
+            }
+
+            if (bijVersturen && e.isAfgewezen()) {
+                verzendpauze.registreerVerstuurd();
+                uitgesteldeAfwijzingen.increment();
+                // Zonder stacktrace: dezelfde fout kan de hele wachtrij raken.
+                Log.errorf(
+                        "NotifyNL weigert het versturen van notificatie %s; opnieuw over %s: %s",
+                        verzending.notificatieId(), afwijzingUitstel, e.getMessage());
+
+                return TaakUitkomst.uitgesteld(OffsetDateTime.now(clock).plus(afwijzingUitstel), false);
             }
 
             Log.errorf(

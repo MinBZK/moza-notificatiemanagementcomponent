@@ -205,8 +205,8 @@ public class NotifyNLVerzendAdapter {
                 throw NotifyNLVerzendException.adresAfgewezen(melding, e);
             }
 
-            if (heeftFout(response.getStatus(), body, NotifyNLVerzendAdapter::isConfiguratiefout)) {
-                throw NotifyNLVerzendException.configuratiefout(melding, e);
+            if (heeftFout(response.getStatus(), body, NotifyNLVerzendAdapter::isNotificatieAfwijzing)) {
+                throw NotifyNLVerzendException.notificatieAfgewezen(melding, e);
             }
 
             throw foutstatus(melding, e, body);
@@ -244,16 +244,13 @@ public class NotifyNLVerzendAdapter {
                 (soort, melding) -> "ValidationError".equals(soort) && melding.startsWith("email_address"));
     }
 
-    // NotifyNL geeft geen foutcode, alleen deze teksten. Een tekst die hier niet staat, geldt als een
-    // afwijzing van de notificatie. De apostrof in "Can't" verschilt per versie en staat er dus niet in.
-    private static boolean isConfiguratiefout(String soort, String melding) {
-        return melding.contains("using a team-only API key")
-                || melding.contains("when service is in trial mode")
-                || melding.startsWith("Service is not allowed to send")
-                || melding.startsWith("Template not found")
-                || melding.startsWith("Template has been deleted")
-                || melding.contains("template is not suitable for")
-                || melding.startsWith("template_id");
+    // NotifyNL geeft geen foutcode, alleen een tekst. Alleen een tekst die zeker over de gegevens van de
+    // notificatie gaat staat hier: daarop eindigt ze, en dat is niet terug te draaien.
+    private static boolean isNotificatieAfwijzing(String soort, String melding) {
+        return melding.startsWith("Missing personalisation")
+                || melding.startsWith("Your message is too long")
+                || melding.startsWith("Emails cannot be longer than")
+                || melding.startsWith("Your message is empty");
     }
 
     /** Of een 400 een fout bevat waarvan de soort en de melding aan {@code voorwaarde} voldoen. */

@@ -26,6 +26,7 @@ import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -328,15 +329,15 @@ class VerzendTaakHandlerTest {
                         .build()))
                 .thenReturn(new SendEmailResponse().id(UUID.randomUUID().toString()));
         UUID id = aannameService.neemAan(decentraal());
-        double geteld = configuratiefouten();
+        double geteld = uitgesteldeAfwijzingen();
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
 
         Taak uitgesteld = taken().getFirst();
         assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());
         assertEquals(0, uitgesteld.getPogingen());
-        assertEquals(clock.nu().plusMinutes(5).toInstant(), uitgesteld.getDue().toInstant());
-        assertEquals(geteld + 1, configuratiefouten());
+        assertEquals(clock.nu().plusHours(1).toInstant(), uitgesteld.getDue().toInstant());
+        assertEquals(geteld + 1, uitgesteldeAfwijzingen());
         assertEquals(0, VerzendpauzeFixtures.systeemfouten(), "NotifyNL verwerkte de aanroep");
 
         zetDue(uitgesteld, clock.nu().minusSeconds(1));
@@ -364,11 +365,10 @@ class VerzendTaakHandlerTest {
         verify(sendAMessageApi, times(1)).sendEmail(any());
     }
 
-    // NotifyNL zelf wees het verzoek af: de e-mail ligt daar zeker niet en herhalen helpt niet.
+    // Een weigering die het NMC niet herkent, is geen reden voor een eindstatus.
     @ParameterizedTest
-    @ValueSource(ints = {402, 404, 422, 499})
-    void notifyWeigertHetVerzoekMetEenAndere4xx_eindigtMeteenInTechnischMislukt(int status) {
-        VerzendpauzeFixtures.zet(2, null);
+    @ValueSource(ints = {400, 402, 404, 422, 499})
+    void notifyWeigertOmEenOnbekendeReden_steltEenUurUitZonderPoging(int status) {
         when(sendAMessageApi.sendEmail(any()))
                 .thenThrow(new WebApplicationException(Response.status(status)
                         .entity(NotifyNLFixtures.badRequest("onbekende melding"))
@@ -377,10 +377,28 @@ class VerzendTaakHandlerTest {
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
 
-        assertEquals(NotificatieStatus.TECHNISCH_MISLUKT, notificatie(id).getStatus());
-        assertEquals(Reden.TECHNISCH, notificatie(id).getReden());
-        assertEquals(List.of(), taken(TaakSoort.VERZENDEN));
+        Taak uitgesteld = taken().getFirst();
+        assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());
+        assertEquals(0, uitgesteld.getPogingen());
+        assertEquals(clock.nu().plusHours(1).toInstant(), uitgesteld.getDue().toInstant());
         assertEquals(0, VerzendpauzeFixtures.systeemfouten(), "NotifyNL verwerkte de aanroep");
+    }
+
+    // Wordt de oorzaak niet hersteld, dan begrenst geldig_tot het wachten.
+    @Test
+    void notifyBlijftWeigeren_eindigtNaGeldigTotInVerlopen() {
+        when(sendAMessageApi.sendEmail(any()))
+                .thenThrow(new WebApplicationException(Response.status(400)
+                        .entity(NotifyNLFixtures.TEAM_KEY_FOUT)
+                        .build()));
+        UUID id = aannameService.neemAan(decentraal());
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+
+        clock.zet(clock.instant().plus(Duration.ofDays(8)));
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+
+        assertEquals(NotificatieStatus.VERLOPEN, notificatie(id).getStatus());
+        verify(sendAMessageApi, times(1)).sendEmail(any());
     }
 
     // Een gateway vóór NotifyNL weigert elk verzoek; dat mag de wachtrij niet op een eindstatus zetten.
@@ -957,8 +975,8 @@ class VerzendTaakHandlerTest {
         verify(sendAMessageApi, never()).sendEmail(any());
     }
 
-    private double configuratiefouten() {
-        return meterRegistry.get("nmc.notify.configuratiefouten").counter().count();
+    private double uitgesteldeAfwijzingen() {
+        return meterRegistry.get("nmc.notify.uitgestelde-afwijzingen").counter().count();
     }
 
     private double profielserviceGeweigerd() {

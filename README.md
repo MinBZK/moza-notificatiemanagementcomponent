@@ -19,12 +19,13 @@ asynchrone bezorgstatus:
 4. Is er geen partij of geen e-mailadres, of weigert NotifyNL het adres, dan eindigt
    de notificatie in `niet-bezorgbaar`. Een storing bij de Profielservice of NotifyNL, ook
    een geweigerde key of toegang (401, 403) of een 400 van de Profielservice, stelt de taak
-   uit; na `nmc.notify.max-systeemfouten` systeemfouten op rij bij het verzenden pauzeert de NMC alle aanroepen
-   van NotifyNL. Een 400 van NotifyNL die aan de configuratie van de NMC ligt (API-key, service
-   of template) stelt ook uit; elke andere 4xx van NotifyNL zelf op het versturen eindigt direct
-   in `technisch-mislukt`. Een antwoord zonder bruikbaar id kost een poging, en na
-   `nmc.taak.max-pogingen` eindigt de notificatie in `bezorgstatus-onbekend`, omdat de e-mail
-   al bij NotifyNL kan liggen.
+   uit; na `nmc.notify.max-systeemfouten` systeemfouten op rij bij het verzenden pauzeert de
+   NMC alle aanroepen van NotifyNL. Keurt NotifyNL de gegevens van de notificatie af, zoals een
+   ontbrekende personalisation, dan eindigt ze direct in `technisch-mislukt`. Elke andere 4xx van
+   NotifyNL op het versturen kan aan de configuratie van de NMC liggen (API-key, service of
+   template) en stelt de taak uit met `nmc.notify.afwijzing-uitstel`. Een antwoord zonder
+   bruikbaar id kost een poging, en na `nmc.taak.max-pogingen` eindigt de notificatie in
+   `bezorgstatus-onbekend`, omdat de e-mail al bij NotifyNL kan liggen.
 5. NotifyNL roept asynchroon `POST /api/nmc/v1/notifynl-callback` aan met de
    bezorgstatus (delivery receipt).
 6. De NMC legt de uitkomst op de verzendpoging vast en voert de bijbehorende

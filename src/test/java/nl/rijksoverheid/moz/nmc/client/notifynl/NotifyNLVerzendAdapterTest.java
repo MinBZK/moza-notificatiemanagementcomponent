@@ -138,27 +138,33 @@ class NotifyNLVerzendAdapterTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "Can’t send to this recipient using a team-only API key",
-                "Can’t send to this recipient when service is in trial mode ",
-                "Service is not allowed to send emails",
-                "Template not found",
-                "Template has been deleted",
-                "letter template is not suitable for email notification",
-                "template_id is not a valid UUID"
+                "Missing personalisation: naam",
+                "Your message is too long. Emails cannot be longer than 2000000 bytes.",
+                "Emails cannot be longer than 2000000 bytes. Your message is 2000001 bytes.",
+                "Your message is empty."
             })
-    void verstuurEmail_400OpKeyServiceOfTemplate_isConfiguratiefout(String melding) {
-        assertTrue(bij400(melding).isConfiguratiefout());
+    void verstuurEmail_400OpDeGegevens_isNotificatieAfgewezen(String melding) {
+        NotifyNLVerzendException e = bij400(melding);
+
+        assertTrue(e.isNotificatieAfgewezen());
+        assertFalse(e.isAfgewezen());
     }
 
+    // Een fout van het NMC, of een tekst die het niet kent: geen reden om de notificatie te laten eindigen.
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "Missing personalisation: naam",
-                "Your message is too long. Emails cannot be longer than 2000000 bytes.",
-                "email_address Not a valid email address"
+                "Can’t send to this recipient using a team-only API key",
+                "Service is not allowed to send emails",
+                "Template not found",
+                "template_id is not a valid UUID",
+                "een tekst die NotifyNL later toevoegt"
             })
-    void verstuurEmail_400OpDeNotificatie_isGeenConfiguratiefout(String melding) {
-        assertFalse(bij400(melding).isConfiguratiefout());
+    void verstuurEmail_andere400_isAfgewezenMaarNietOmDeNotificatie(String melding) {
+        NotifyNLVerzendException e = bij400(melding);
+
+        assertTrue(e.isAfgewezen());
+        assertFalse(e.isNotificatieAfgewezen());
     }
 
     private NotifyNLVerzendException bij400(String melding) {

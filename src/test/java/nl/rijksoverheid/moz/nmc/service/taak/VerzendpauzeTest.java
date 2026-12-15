@@ -299,6 +299,20 @@ class VerzendpauzeTest {
         assertEquals(3, VerzendpauzeFixtures.systeemfouten());
     }
 
+    // De eerste proef duurde langer dan haar reservering; intussen loopt er een nieuwe.
+    @Test
+    void systeemfoutVanEenVerlopenProef_laatDeNieuweProefLopen() {
+        plan(TaakSoort.VERZENDEN, 2);
+        faal(3);
+        Taak verlopen = startProef();
+        Taak nieuw = startProef();
+
+        verzendpauze.registreerSysteemfout(verlopen);
+
+        assertPauzeTot(nieuw.getProefTot());
+        assertEquals(3, VerzendpauzeFixtures.systeemfouten());
+    }
+
     // De proef eindigde zonder NotifyNL te bereiken, bijvoorbeeld op een storing van de Profielservice.
     @Test
     void proefZonderUitsluitsel_laatMeteenEenVolgendeProefToe() {

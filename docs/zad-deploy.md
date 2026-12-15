@@ -60,6 +60,7 @@ Benodigde env-vars op die deployment:
 | `NMC_AFLEVERBEWIJS_BEWAARTERMIJN` | Optioneel, default `365d`. Bewaartermijn van het afleverbewijs: daarna verwijdert de onderhoudstaak notificaties, pogingen en eventpartities. De wettelijke termijn is nog niet vastgesteld, dus per omgeving te kiezen; niet korter dan `NMC_WISSEN_TERMIJN`, anders start de app niet |
 | `NMC_WISSEN_TERMIJN`, `NMC_FEED_MAX_CURSORLEEFTIJD` | Optioneel, default `7d` en `30d`. Wistermijn van de sleutel na de eindstatus, en de leeftijd waarna een bevestiging of leverpositie het opruimen van het eventlog niet meer tegenhoudt (per dienstverlener te overschrijven met `dienstverlener.max_cursorleeftijd`) |
 | `NMC_NOTIFY_MAX_SYSTEEMFOUTEN`, `NMC_NOTIFY_PAUZE_WACHTTIJD` | Optioneel, default `5` en `1m`. Na hoeveel systeemfouten op rij bij het verzenden alle pods stoppen met verzenden en navragen, en hoe lang de eerste pauze duurt; zie de toelichting onder deze tabel |
+| `NMC_NOTIFY_AFWIJZING_UITSTEL` | Optioneel, default `1h`. Hoe lang een verzending wacht nadat NotifyNL haar weigerde om iets dat niet aan de notificatie hoeft te liggen; zie de toelichting onder deze tabel |
 | `NMC_WEBHOOK_JWT_PRIVATE_KEY` | RSA-sleutel waarmee de NMC de JWT op elke webhook-aanroep ondertekent: PKCS#8-PEM van minstens 2048 bits (`openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`) |
 | `NMC_WEBHOOK_JWT_KEY_ID` | Sleutel-id (`kid`) in de JWT-header en in `GET /api/nmc/v1/.well-known/jwks.json`. Kies bij een nieuwe sleutel een nieuwe id |
 | `NMC_WEBHOOK_JWT_EXTRA_PUBLIC_KEY`, `NMC_WEBHOOK_JWT_EXTRA_KEY_ID` | Optioneel, alleen tijdens een sleutelwissel: een tweede publieke RSA-sleutel (X.509-PEM, `openssl pkey -in sleutel.pem -pubout`) en zijn sleutel-id, die de JWKS naast de eigen sleutel publiceert. Zet beide of geen van beide; de stappen staan in `docs/architectuur.md` |
@@ -92,11 +93,12 @@ Benodigde env-vars op die deployment:
 > dan hervat het verzenden vanzelf bij de volgende proef. Eerder hervatten kan met
 > `UPDATE verzendpauze SET gepauzeerd_tot = now();`: de volgende claim is dan de proef.
 
-> **Weigert NotifyNL om de configuratie** (een team-only key, een service in trial mode of zonder
-> e-mailrecht, of een onbekend, verwijderd of verkeerd template), dan wachten de geraakte
-> notificaties zonder pauze voor de rest, en gaan ze na het herstel vanzelf, zolang `geldig_tot`
-> niet verstreken is. Elke weigering geeft een ERROR-log en telt in
-> `nmc.notify.configuratiefouten`.
+> **Weigert NotifyNL een verzending om iets anders dan het adres of de gegevens** (een team-only
+> key, een service in trial mode of zonder e-mailrecht, een onbekend of verwijderd template, of een
+> melding die de NMC niet kent), dan wacht die notificatie steeds `NMC_NOTIFY_AFWIJZING_UITSTEL`,
+> zonder pauze voor de rest. Na het herstel gaat ze dus binnen die tijd, zolang `geldig_tot` niet
+> verstreken is. Elke weigering geeft een ERROR-regel met de melding van NotifyNL en telt in
+> `nmc.notify.uitgestelde-afwijzingen`.
 
 > De drie `QUARKUS_DATASOURCE_*` zijn geen env-vars maar **aliassen** op component `nmcapi`
 > (`zadctl alias list nmcapi`). Ze vertalen de variabelen die de `postgresql-database`-service

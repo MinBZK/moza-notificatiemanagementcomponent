@@ -12,7 +12,7 @@ public class NotifyNLVerzendException extends Exception {
     private enum Soort {
         SYSTEEMFOUT,
         ADRES_AFGEWEZEN,
-        CONFIGURATIEFOUT,
+        NOTIFICATIE_AFGEWEZEN,
         AFGEWEZEN,
         ONBRUIKBAAR_ANTWOORD
     }
@@ -34,12 +34,12 @@ public class NotifyNLVerzendException extends Exception {
         return new NotifyNLVerzendException(message, cause, Soort.ADRES_AFGEWEZEN);
     }
 
-    /** NotifyNL weigerde het verzoek om iets dat het NMC zelf moet herstellen. */
-    public static NotifyNLVerzendException configuratiefout(String message, Throwable cause) {
-        return new NotifyNLVerzendException(message, cause, Soort.CONFIGURATIEFOUT);
+    /** NotifyNL keurde de gegevens van deze notificatie af. */
+    public static NotifyNLVerzendException notificatieAfgewezen(String message, Throwable cause) {
+        return new NotifyNLVerzendException(message, cause, Soort.NOTIFICATIE_AFGEWEZEN);
     }
 
-    /** NotifyNL wees het verzoek om een andere reden af. */
+    /** NotifyNL wees het verzoek af om een reden die niet bij deze notificatie hoeft te liggen. */
     public static NotifyNLVerzendException afgewezen(String message, Throwable cause) {
         return new NotifyNLVerzendException(message, cause, Soort.AFGEWEZEN);
     }
@@ -63,15 +63,15 @@ public class NotifyNLVerzendException extends Exception {
         return soort == Soort.ADRES_AFGEWEZEN;
     }
 
-    /**
-     * Of de 400 aan de configuratie van het NMC bij NotifyNL ligt: de API-key, de service of het template.
-     * Is dat hersteld, dan slaagt hetzelfde verzoek.
-     */
-    public boolean isConfiguratiefout() {
-        return soort == Soort.CONFIGURATIEFOUT;
+    /** NotifyNL keurde de gegevens van deze notificatie af; hetzelfde verzoek geeft weer dezelfde fout. */
+    public boolean isNotificatieAfgewezen() {
+        return soort == Soort.NOTIFICATIE_AFGEWEZEN;
     }
 
-    /** NotifyNL zelf wees het verzoek af met een 4xx; hetzelfde verzoek geeft weer dezelfde fout. */
+    /**
+     * NotifyNL zelf wees het verzoek af met een andere 4xx, zoals een onbekend template of een team-only
+     * key. Is de oorzaak hersteld, dan kan hetzelfde verzoek slagen.
+     */
     public boolean isAfgewezen() {
         return soort == Soort.AFGEWEZEN;
     }
