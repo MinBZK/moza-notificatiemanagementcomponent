@@ -24,7 +24,6 @@ import nl.rijksoverheid.moz.nmc.service.Verzendbeleid;
 import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.hibernate.exception.ConstraintViolationException;
-import org.postgresql.util.PSQLException;
 
 /**
  * Neemt een notificatie aan: notificatie op {@code aangenomen} met event 0, de versleutelde payload en
@@ -119,11 +118,15 @@ public class AannameService {
                 notificatie.getAangenomenOp().plus(verzendbeleid.geldigheid(opdracht.berichtType())));
 
         // Een gelijktijdige aanvraag met dezelfde referentieId komt langs de controle hierboven; de insert
-        // wacht dan op de andere transactie en botst op de unieke index.
+        // wacht dan op de andere transactie en botst op de unieke index. Hibernate haalt de naam van de
+        // constraint uit de Engelse foutmelding van PostgreSQL: met een andere lc_messages op de server is
+        // hij null en wordt deze botsing een 500.
         try {
             overgangsfunctie.neemAan(notificatie);
         } catch (ConstraintViolationException e) {
-            throw botstOpReferentieId(e) ? new ReferentieIdBestaatAlException(opdracht.referentieId()) : e;
+            throw NotificatieRepository.REFERENTIE_ID_INDEX.equals(e.getConstraintName())
+                    ? new ReferentieIdBestaatAlException(opdracht.referentieId())
+                    : e;
         }
 
         taakRepository.persist(new Taak(
@@ -135,22 +138,6 @@ public class AannameService {
                 null));
 
         return notificatie.getId();
-    }
-
-    /**
-     * Of de insert botste op de unieke index van de referentieId. Niet via {@code getConstraintName()}:
-     * Hibernate leest die naam uit de Engelse foutmelding, en met een andere {@code lc_messages} op de server
-     * is hij null. PostgreSQL stuurt de naam ook als apart veld, los van de taal.
-     */
-    private static boolean botstOpReferentieId(ConstraintViolationException fout) {
-        for (Throwable oorzaak = fout.getCause(); oorzaak != null; oorzaak = oorzaak.getCause()) {
-            if (oorzaak instanceof PSQLException postgres && postgres.getServerErrorMessage() != null) {
-                return NotificatieRepository.REFERENTIE_ID_INDEX.equals(
-                        postgres.getServerErrorMessage().getConstraint());
-            }
-        }
-
-        return false;
     }
 
     /**
