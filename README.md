@@ -426,6 +426,11 @@ clients (zie "OpenAPI-specificatie & codegen" hierboven), geconfigureerd in
   De API-key staat leeg in de repository; zonder waarde start de applicatie wel, maar faalt
   het eerste gebruik van `NotifyNLVerzendAdapter`. Lokaal in te vullen via
   `application-dev.properties` (niet ingecheckt).
+- `quarkus.rest-client.notify.connect-timeout` en `read-timeout`: de time-outs op een aanroep
+  van NotifyNL, in milliseconden. Een aanroep duurt in totaal ten hoogste de som van beide.
+  Die som moet korter zijn dan `nmc.taak.lease`, anders start de applicatie niet; zie
+  "Time-outs en de lease" in
+  [`docs/architectuur.md`](docs/architectuur.md).
 - `notify.callback.bearer-token`: het bearer token waarmee NotifyNL zich
   authenticeert op het `/notifynl-callback`-endpoint. Staat leeg in de
   repository; zonder waarde start de applicatie niet op. Lokaal in te vullen

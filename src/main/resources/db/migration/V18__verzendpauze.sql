@@ -1,4 +1,4 @@
--- V17: de pauze op de aanroepen van NotifyNL. Eén rij per Notify-service, los van verzendbudget: die rij
+-- V18: de pauze op de aanroepen van NotifyNL. Eén rij per Notify-service, los van verzendbudget: die rij
 -- vervalt met haar tijdvak van een minuut en kan een pauze dus niet dragen.
 
 CREATE TABLE verzendpauze (

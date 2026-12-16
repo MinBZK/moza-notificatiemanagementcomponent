@@ -47,7 +47,7 @@ import nl.rijksoverheid.moz.nmc.repository.VerzendpauzeRepository;
 @ApplicationScoped
 public class Verzendpauze {
 
-    /** De enige Notify-service van het NMC; de rij komt uit migratie V17. */
+    /** De enige Notify-service van het NMC; de rij komt uit migratie V18. */
     static final String NOTIFY_SERVICE = "standaard";
 
     private static final Duration MAX_WACHTTIJD = Duration.ofDays(1);
