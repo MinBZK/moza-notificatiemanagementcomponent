@@ -54,6 +54,8 @@ class ConfigMappingTest {
                 Duration.ofDays(7),
                 config.getConfigMapping(VaststellingConfig.class).termijn());
         assertEquals(20, config.getConfigMapping(VerzendbudgetConfig.class).tokensPerMinuut());
+        assertEquals(2_000, config.getConfigMapping(NotifyClientConfig.class).connectTimeout());
+        assertEquals(10_000, config.getConfigMapping(NotifyClientConfig.class).readTimeout());
     }
 
     @Test
@@ -108,7 +110,11 @@ class ConfigMappingTest {
         "nmc.wissen.termijn, 0s",
         "nmc.afleverbewijs.bewaartermijn, -1d",
         "nmc.afleverbewijs.bewaartermijn, 0s",
-        "nmc.fsc.jwks-bewaartijd, 0s"
+        "nmc.fsc.jwks-bewaartijd, 0s",
+        "quarkus.rest-client.notify.connect-timeout, 0",
+        "quarkus.rest-client.notify.connect-timeout, -1",
+        "quarkus.rest-client.notify.read-timeout, 0",
+        "quarkus.rest-client.notify.read-timeout, -1"
     })
     void ongeldigeWaarde_weigertOpTeStarten(String sleutel, String waarde) {
         Map<String, String> waarden = new HashMap<>(SLEUTEL);
@@ -183,6 +189,19 @@ class ConfigMappingTest {
         assertDoesNotThrow(() -> validatie(config));
     }
 
+    // Elke time-out apart: de andere houdt zijn waarde uit application.properties.
+    @ParameterizedTest
+    @ValueSource(strings = {"quarkus.rest-client.notify.connect-timeout", "quarkus.rest-client.notify.read-timeout"})
+    void notifyTimeoutNietKorterDanDeLease_weigertOpTeStarten(String property) {
+        Map<String, String> waarden = new HashMap<>(SLEUTEL);
+        waarden.put(property, "120000");
+        SmallRyeConfig config = bouw(waarden);
+
+        IllegalStateException fout = assertThrows(IllegalStateException.class, () -> validatie(config));
+
+        assertTrue(fout.getMessage().contains("samen korter dan nmc.taak.lease"), fout.getMessage());
+    }
+
     private static ConfigValidatie validatie(SmallRyeConfig config) {
         return new ConfigValidatie(
                 config.getConfigMapping(TaakConfig.class),
@@ -190,7 +209,8 @@ class ConfigMappingTest {
                 config.getConfigMapping(VerzendbudgetConfig.class),
                 config.getConfigMapping(WissenConfig.class),
                 config.getConfigMapping(AfleverbewijsConfig.class),
-                config.getConfigMapping(FscConfig.class));
+                config.getConfigMapping(FscConfig.class),
+                config.getConfigMapping(NotifyClientConfig.class));
     }
 
     @Test
@@ -220,6 +240,7 @@ class ConfigMappingTest {
                     .withMapping(WissenConfig.class)
                     .withMapping(AfleverbewijsConfig.class)
                     .withMapping(FscConfig.class)
+                    .withMapping(NotifyClientConfig.class)
                     .withValidator(new BeanValidationConfigValidatorImpl())
                     .withSources(
                             new PropertiesConfigSource(ConfigMappingTest.class.getResource("/application.properties")))
