@@ -158,13 +158,15 @@ public class NotifyNLVerzendAdapter {
         }
     }
 
-    // De read-time-out van de client geldt tussen twee stukken antwoord en begrenst ook het wachten op
-    // een verbinding; een NotifyNL die zijn antwoord rekt houdt de aanroep anders langer open dan de
-    // lease van de taak.
-    //
-    // De client levert een fout zonder antwoord (geen verbinding, time-out, een antwoord van het
-    // verkeerde type) kaal af, zonder ProcessingException eromheen; hier krijgt hij die terug, zodat
-    // hij als storing telt.
+    /**
+     * Wacht op het antwoord van NotifyNL, ten hoogste de connect- plus de read-time-out. De read-time-out
+     * van de client geldt tussen twee stukken antwoord en begrenst ook het wachten op een verbinding; een
+     * NotifyNL die zijn antwoord rekt houdt de aanroep anders langer open dan de lease van de taak.
+     * <p>
+     * De client levert een fout zonder antwoord (geen verbinding, time-out, een antwoord van het
+     * verkeerde type) kaal af, zonder ProcessingException eromheen; hier krijgt hij die terug, zodat hij
+     * als storing telt.
+     */
     private <T> T wacht(Uni<T> aanroep) {
         try {
             return aanroep.ifNoItem()
