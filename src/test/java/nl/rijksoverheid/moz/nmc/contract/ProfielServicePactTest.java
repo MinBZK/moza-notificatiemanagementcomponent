@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import au.com.dius.pact.consumer.dsl.PactDslWithProvider;
+import au.com.dius.pact.consumer.junit.MockServerConfig;
 import au.com.dius.pact.consumer.junit5.PactConsumerTestExt;
 import au.com.dius.pact.consumer.junit5.PactTestFor;
 import au.com.dius.pact.core.model.PactSpecVersion;
@@ -48,7 +49,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
  */
 @QuarkusTest
 @ExtendWith(PactConsumerTestExt.class)
-@PactTestFor(providerName = "moza-profiel-service", port = "8081", pactVersion = PactSpecVersion.V3)
+@MockServerConfig(port = "8081")
+@PactTestFor(providerName = "moza-profiel-service", pactVersion = PactSpecVersion.V3)
 class ProfielServicePactTest {
 
     private static final String CONSUMER = "moza-notificatiemanagementcomponent";
