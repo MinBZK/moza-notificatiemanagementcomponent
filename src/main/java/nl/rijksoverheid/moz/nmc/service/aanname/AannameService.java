@@ -24,6 +24,7 @@ import nl.rijksoverheid.moz.nmc.service.Verzendbeleid;
 import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.hibernate.exception.ConstraintViolationException;
+import org.postgresql.util.PSQLException;
 
 /**
  * Neemt een notificatie aan: notificatie op {@code aangenomen} met event 0, de versleutelde payload en
@@ -118,15 +119,11 @@ public class AannameService {
                 notificatie.getAangenomenOp().plus(verzendbeleid.geldigheid(opdracht.berichtType())));
 
         // Een gelijktijdige aanvraag met dezelfde referentieId komt langs de controle hierboven; de insert
-        // wacht dan op de andere transactie en botst op de unieke index. Hibernate haalt de naam van de
-        // constraint uit de Engelse foutmelding van PostgreSQL: met een andere lc_messages op de server is
-        // hij null en wordt deze botsing een 500.
+        // wacht dan op de andere transactie en botst op de unieke index.
         try {
             overgangsfunctie.neemAan(notificatie);
         } catch (ConstraintViolationException e) {
-            throw NotificatieRepository.REFERENTIE_ID_INDEX.equals(e.getConstraintName())
-                    ? new ReferentieIdBestaatAlException(opdracht.referentieId())
-                    : e;
+            throw botstOpReferentieId(e) ? new ReferentieIdBestaatAlException(opdracht.referentieId()) : e;
         }
 
         taakRepository.persist(new Taak(
@@ -140,9 +137,27 @@ public class AannameService {
         return notificatie.getId();
     }
 
-    // Per kalenderdag in UTC. Het quotum uit het register gaat voor; zonder quotum daar geldt de standaard.
-    // De telling is niet vergrendeld: gelijktijdige aanvragen op meerdere pods kunnen het quotum met
-    // enkele overschrijden. Het quotum begrenst, het rekent niet af, dus dat is aanvaard.
+    /**
+     * Of de insert botste op de unieke index van de referentieId. Niet via {@code getConstraintName()}:
+     * Hibernate leest die naam uit de Engelse foutmelding, en met een andere {@code lc_messages} op de server
+     * is hij null. PostgreSQL stuurt de naam ook als apart veld, los van de taal.
+     */
+    private static boolean botstOpReferentieId(ConstraintViolationException fout) {
+        for (Throwable oorzaak = fout.getCause(); oorzaak != null; oorzaak = oorzaak.getCause()) {
+            if (oorzaak instanceof PSQLException postgres && postgres.getServerErrorMessage() != null) {
+                return NotificatieRepository.REFERENTIE_ID_INDEX.equals(
+                        postgres.getServerErrorMessage().getConstraint());
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Per kalenderdag in UTC. Het quotum uit het register gaat voor; zonder quotum daar geldt de standaard.
+     * De telling is niet vergrendeld: gelijktijdige aanvragen op meerdere pods kunnen het quotum met
+     * enkele overschrijden. Het quotum begrenst, het rekent niet af, dus dat is aanvaard.
+     */
     private void toetsQuotum(UUID dvId, Dienstverlener dienstverlener) {
         dienstverlener.getQuotumPerDag().or(() -> standaardQuotumPerDag).ifPresent(quotum -> {
             OffsetDateTime beginVanDeDag = LocalDate.now(clock).atStartOfDay().atOffset(ZoneOffset.UTC);
