@@ -32,15 +32,15 @@ public class ConfigValidatie {
                     + ") zijn, is " + webhook.timeout());
         }
 
-        // De handler verlengt de lease vóór elke aanroep van NotifyNL, niet tijdens. Als ruime bovengrens
-        // telt het verbinden voor de grootste van beide time-outs en het lezen voor de read-time-out.
-        long verbindenMs = Math.max(notifyClient.connectTimeout(), notifyClient.readTimeout());
-        Duration notifyTimeout = Duration.ofMillis(verbindenMs).plusMillis(notifyClient.readTimeout());
+        // De handler verlengt de lease vóór elke aanroep van NotifyNL, niet tijdens; de adapter breekt een
+        // aanroep af na de som van beide time-outs.
+        Duration notifyTimeout =
+                Duration.ofMillis(notifyClient.connectTimeout()).plusMillis(notifyClient.readTimeout());
 
         if (notifyTimeout.compareTo(taak.lease()) >= 0) {
-            throw new IllegalStateException("de grootste van quarkus.rest-client.notify.connect-timeout en"
-                    + " quarkus.rest-client.notify.read-timeout, plus de read-time-out, moet korter dan"
-                    + " nmc.taak.lease (" + taak.lease() + ") zijn, is " + verbindenMs + " ms + "
+            throw new IllegalStateException("quarkus.rest-client.notify.connect-timeout en"
+                    + " quarkus.rest-client.notify.read-timeout moeten samen korter dan nmc.taak.lease ("
+                    + taak.lease() + ") zijn, zijn " + notifyClient.connectTimeout() + " ms + "
                     + notifyClient.readTimeout() + " ms");
         }
 

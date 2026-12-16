@@ -54,6 +54,8 @@ class ConfigMappingTest {
                 Duration.ofDays(7),
                 config.getConfigMapping(VaststellingConfig.class).termijn());
         assertEquals(20, config.getConfigMapping(VerzendbudgetConfig.class).tokensPerMinuut());
+        assertEquals(2_000, config.getConfigMapping(NotifyClientConfig.class).connectTimeout());
+        assertEquals(10_000, config.getConfigMapping(NotifyClientConfig.class).readTimeout());
     }
 
     @Test
@@ -197,8 +199,7 @@ class ConfigMappingTest {
 
         IllegalStateException fout = assertThrows(IllegalStateException.class, () -> validatie(config));
 
-        assertTrue(
-                fout.getMessage().contains("plus de read-time-out, moet korter dan nmc.taak.lease"), fout.getMessage());
+        assertTrue(fout.getMessage().contains("samen korter dan nmc.taak.lease"), fout.getMessage());
     }
 
     private static ConfigValidatie validatie(SmallRyeConfig config) {
