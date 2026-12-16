@@ -24,6 +24,8 @@ paths:
   dezelfde migratie uit de oude, en laat de `DROP COLUMN` pas volgen als niets hem meer leest.
   De contract-migratie gaat in een latere uitrol dan de expand, als geen pod met de oude code
   meer draait. V4 (expand), V5 (overstap en backfill) en V6 (contract) zijn het voorbeeld.
+  Een migratie die de oude code toch laat falen, zoals V17 met een kolom die meteen `NOT NULL`
+  is, vraagt een uitrol zonder overlap van pods (`docs/zad-deploy.md`). Noem dat in de PR.
 - **Gepartitioneerde tabellen (`event`, `taak`) hebben de partitiesleutel in de primary key.**
   Een query op `taak` noemt daarom de `soort`, anders zoekt PostgreSQL in elke partitie. Een
   nieuwe `TaakSoort` vraagt een migratie met een nieuwe partitie.
