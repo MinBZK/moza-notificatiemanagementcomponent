@@ -82,7 +82,7 @@ class SecurityHeadersTest {
         Headers headers = antwoord.getHeaders();
 
         assertEquals(status, antwoord.getStatusCode());
-        assertEquals(List.of(), headers.getValues("Strict-Transport-Security"));
+        assertEquals(List.of("max-age=31536000; includeSubDomains"), headers.getValues("Strict-Transport-Security"));
         assertEquals(List.of("nosniff"), headers.getValues("X-Content-Type-Options"));
         assertEquals(List.of("DENY"), headers.getValues("X-Frame-Options"));
         assertEquals(List.of("frame-ancestors 'none'"), headers.getValues("Content-Security-Policy"));
