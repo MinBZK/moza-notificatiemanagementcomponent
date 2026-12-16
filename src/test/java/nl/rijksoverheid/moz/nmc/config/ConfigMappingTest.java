@@ -54,6 +54,8 @@ class ConfigMappingTest {
                 Duration.ofDays(7),
                 config.getConfigMapping(VaststellingConfig.class).termijn());
         assertEquals(20, config.getConfigMapping(VerzendbudgetConfig.class).tokensPerMinuut());
+        assertEquals(2_000, config.getConfigMapping(NotifyClientConfig.class).connectTimeout());
+        assertEquals(10_000, config.getConfigMapping(NotifyClientConfig.class).readTimeout());
     }
 
     @Test
