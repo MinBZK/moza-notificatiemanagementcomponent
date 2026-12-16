@@ -185,7 +185,8 @@ class NotifyNLVerzendAdapterTest {
 
     private NotifyNLVerzendException bij400(String melding) {
         Mockito.when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(Uni.createFrom().failure(new WebApplicationException(fout(400, NotifyNLFixtures.badRequest(melding)))));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(fout(400, NotifyNLFixtures.badRequest(melding)))));
 
         return assertThrows(
                 NotifyNLVerzendException.class,
@@ -487,9 +488,10 @@ class NotifyNLVerzendAdapterTest {
     void vraagStatusOp_404VanNotifyNL_isLeeg() throws Exception {
         UUID id = UUID.randomUUID();
         Mockito.when(getMessageDataApi.getMessageData(id.toString()))
-                .thenReturn(Uni.createFrom().failure(new WebApplicationException(Response.status(404)
-                        .entity(NotifyNLFixtures.VERZENDING_ONBEKEND)
-                        .build())));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(404)
+                                .entity(NotifyNLFixtures.VERZENDING_ONBEKEND)
+                                .build())));
 
         assertTrue(adapter.vraagStatusOp(id).isEmpty());
     }
@@ -499,8 +501,9 @@ class NotifyNLVerzendAdapterTest {
     void vraagStatusOp_404VanEenGateway_isEenSysteemfout(String body) {
         UUID id = UUID.randomUUID();
         Mockito.when(getMessageDataApi.getMessageData(id.toString()))
-                .thenReturn(Uni.createFrom().failure(new WebApplicationException(
-                        Response.status(404).entity(body).build())));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(
+                                Response.status(404).entity(body).build())));
 
         assertTrue(assertThrows(NotifyNLVerzendException.class, () -> adapter.vraagStatusOp(id))
                 .isSysteemfout());

@@ -119,9 +119,10 @@ class NotifyNLNavraagTaakHandlerTest {
     void navraag_404_leidtTotBezorgstatusOnbekend_enEenLateReceiptCorrigeertDie() {
         Verzonden verzonden = verzonden(clock.nu().minusHours(2));
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
-                .thenReturn(Uni.createFrom().failure(new WebApplicationException(Response.status(404)
-                        .entity(NotifyNLFixtures.VERZENDING_ONBEKEND)
-                        .build())));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(404)
+                                .entity(NotifyNLFixtures.VERZENDING_ONBEKEND)
+                                .build())));
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
 
@@ -151,8 +152,10 @@ class NotifyNLNavraagTaakHandlerTest {
     void navraag_404VanEenGateway_steltUitEnLaatDeNotificatieStaan() {
         Verzonden verzonden = verzonden(clock.nu().minusHours(2));
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
-                .thenReturn(Uni.createFrom().failure(new WebApplicationException(
-                        Response.status(404).entity("<html>not found</html>").build())));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(404)
+                                .entity("<html>not found</html>")
+                                .build())));
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
 
@@ -236,7 +239,8 @@ class NotifyNLNavraagTaakHandlerTest {
     void navraag_antwoordZonderStatus_steltUitZonderSysteemfout() {
         double geteld = systeemfouten();
         Verzonden verzonden = verzonden(clock.nu().minusHours(2));
-        when(getMessageDataApi.getMessageData(verzonden.notifyId().toString())).thenReturn(Uni.createFrom().item(new GetOneMessageResponse()));
+        when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
+                .thenReturn(Uni.createFrom().item(new GetOneMessageResponse()));
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
 
@@ -328,9 +332,10 @@ class NotifyNLNavraagTaakHandlerTest {
         QuarkusTransaction.requiringNew()
                 .run(() -> overgangsfunctie.voerUit(verzonden.notificatieId(), NotificatieStatus.BEZORGD, null));
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
-                .thenReturn(Uni.createFrom().failure(new WebApplicationException(Response.status(404)
-                        .entity(NotifyNLFixtures.VERZENDING_ONBEKEND)
-                        .build())));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(404)
+                                .entity(NotifyNLFixtures.VERZENDING_ONBEKEND)
+                                .build())));
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
 

@@ -283,7 +283,8 @@ class VerzendTaakHandlerTest {
     // Dienstverlener krijgt een eindstatus die een late receipt nog corrigeert.
     @Test
     void uitgeputteVerzendtaak_eindigtInBezorgstatusOnbekend_enEenLateReceiptCorrigeertDie() {
-        when(sendAMessageApi.sendEmail(any())).thenReturn(Uni.createFrom().item(new SendEmailResponse().id("geen-uuid")));
+        when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom().item(new SendEmailResponse().id("geen-uuid")));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -329,10 +330,12 @@ class VerzendTaakHandlerTest {
     void notifyWeigertOmDeConfiguratie_steltUitZonderPoging_enVerstuurtNaHerstel() {
         VerzendpauzeFixtures.zet(2, null);
         when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(Uni.createFrom().failure(new WebApplicationException(Response.status(400)
-                        .entity(NotifyNLFixtures.TEAM_KEY_FOUT)
-                        .build())))
-                .thenReturn(Uni.createFrom().item(new SendEmailResponse().id(UUID.randomUUID().toString())));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(400)
+                                .entity(NotifyNLFixtures.TEAM_KEY_FOUT)
+                                .build())))
+                .thenReturn(Uni.createFrom()
+                        .item(new SendEmailResponse().id(UUID.randomUUID().toString())));
         UUID id = aannameService.neemAan(decentraal());
         double geteld = uitgesteldeAfwijzingen();
 
@@ -356,9 +359,10 @@ class VerzendTaakHandlerTest {
     void notifyWeigertDeGegevens_eindigtMeteenInTechnischMislukt() {
         VerzendpauzeFixtures.zet(2, null);
         when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(Uni.createFrom().failure(new WebApplicationException(Response.status(400)
-                        .entity(NotifyNLFixtures.PERSONALISATION_ONTBREEKT)
-                        .build())));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(400)
+                                .entity(NotifyNLFixtures.PERSONALISATION_ONTBREEKT)
+                                .build())));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -375,9 +379,10 @@ class VerzendTaakHandlerTest {
     @ValueSource(ints = {400, 402, 404, 422, 499})
     void notifyWeigertOmEenOnbekendeReden_steltEenUurUitZonderPoging(int status) {
         when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(Uni.createFrom().failure(new WebApplicationException(Response.status(status)
-                        .entity(NotifyNLFixtures.badRequest("onbekende melding"))
-                        .build())));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(status)
+                                .entity(NotifyNLFixtures.badRequest("onbekende melding"))
+                                .build())));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -393,9 +398,10 @@ class VerzendTaakHandlerTest {
     @Test
     void notifyBlijftWeigeren_eindigtNaGeldigTotInVerlopen() {
         when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(Uni.createFrom().failure(new WebApplicationException(Response.status(400)
-                        .entity(NotifyNLFixtures.TEAM_KEY_FOUT)
-                        .build())));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(400)
+                                .entity(NotifyNLFixtures.TEAM_KEY_FOUT)
+                                .build())));
         UUID id = aannameService.neemAan(decentraal());
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
 
@@ -417,8 +423,9 @@ class VerzendTaakHandlerTest {
     })
     void gatewayWeigertMetEen4xx_steltUitZonderPoging_enTeltAlsSysteemfout(int status, String body) {
         when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(Uni.createFrom().failure(new WebApplicationException(
-                        Response.status(status).entity(body).build())));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(
+                                Response.status(status).entity(body).build())));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -430,9 +437,12 @@ class VerzendTaakHandlerTest {
 
     @Test
     void gatewayWeigertDeZoekvraagBijEenHerclaim_kostGeenPoging() {
-        when(sendAMessageApi.sendEmail(any())).thenReturn(Uni.createFrom().failure(new ConnectException("connection timed out")));
+        when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom().failure(new ConnectException("connection timed out")));
         when(getMessageDataApi.getMultipleMessagesStatus(any(), any(), any(), any(), any()))
-                .thenReturn(Uni.createFrom().failure(new WebApplicationException(Response.status(400).build())));
+                .thenReturn(Uni.createFrom()
+                        .failure(
+                                new WebApplicationException(Response.status(400).build())));
         aannameService.neemAan(decentraal());
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
         zetDue(taken().getFirst(), clock.nu().minusSeconds(1));
@@ -449,9 +459,10 @@ class VerzendTaakHandlerTest {
     @ValueSource(ints = {401, 403})
     void notifyWeigertDeKey_steltUitZonderPoging(int status) {
         when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(Uni.createFrom().failure(new WebApplicationException(Response.status(status)
-                        .entity(NotifyNLFixtures.badRequest("fout"))
-                        .build())));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(status)
+                                .entity(NotifyNLFixtures.badRequest("fout"))
+                                .build())));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -551,8 +562,9 @@ class VerzendTaakHandlerTest {
     @Test
     void herclaimMetSleutelDieNietOpengaat_eindigtInBezorgstatusOnbekend() {
         when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(Uni.createFrom().failure(new WebApplicationException(
-                        Response.status(Response.Status.SERVICE_UNAVAILABLE).build())));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                                .build())));
         UUID id = aannameService.neemAan(decentraal());
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
         assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());
@@ -628,9 +640,10 @@ class VerzendTaakHandlerTest {
     @ValueSource(ints = {399, 429, 500, 503})
     void notifySysteemfout_steltUitZonderPoging(int status) {
         when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(Uni.createFrom().failure(new WebApplicationException(Response.status(status)
-                        .entity(NotifyNLFixtures.badRequest("fout"))
-                        .build())));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(status)
+                                .entity(NotifyNLFixtures.badRequest("fout"))
+                                .build())));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
