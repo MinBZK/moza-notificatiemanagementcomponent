@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -32,6 +31,9 @@ import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.postgresql.util.PSQLException;
+import org.postgresql.util.PSQLState;
+import org.postgresql.util.ServerErrorMessage;
 
 // Het standaardquotum komt uit de configuratie; AannameServiceTest draait zonder, dus hier zonder Quarkus.
 @Tag("unit")
@@ -104,12 +106,11 @@ class AannameQuotumTest {
     }
 
     // Twee gelijktijdige aanvragen komen allebei langs de controle vooraf; de tweede botst op de unieke index.
+    // Hibernate kent de naam van de constraint hier niet, zoals bij een server met een andere lc_messages.
     @Test
     void neemAan_insertBotstOpDeIndexVanDeReferentieId_weigertEnPlantGeenVerzendtaak() {
         zetRegister(Optional.empty(), 0);
-        when(overgangsfunctie.neemAan(any()))
-                .thenThrow(new ConstraintViolationException(
-                        "dubbel", new SQLException("dubbel"), NotificatieRepository.REFERENTIE_ID_INDEX));
+        when(overgangsfunctie.neemAan(any())).thenThrow(botsingOp(NotificatieRepository.REFERENTIE_ID_INDEX));
         AannameOpdracht opdracht = opdracht();
 
         ReferentieIdBestaatAlException fout = assertThrows(
@@ -127,8 +128,7 @@ class AannameQuotumTest {
     @Test
     void neemAan_insertBotstOpEenAndereConstraint_gooitDieFoutDoor() {
         zetRegister(Optional.empty(), 0);
-        ConstraintViolationException andere =
-                new ConstraintViolationException("anders", new SQLException("anders"), "notificatie_pkey");
+        ConstraintViolationException andere = botsingOp("notificatie_pkey");
         when(overgangsfunctie.neemAan(any())).thenThrow(andere);
 
         ConstraintViolationException fout = assertThrows(
@@ -140,8 +140,34 @@ class AannameQuotumTest {
     }
 
     @Test
+    void neemAan_botsingZonderFoutVanDeServer_gooitDieFoutDoor() {
+        zetRegister(Optional.empty(), 0);
+        ConstraintViolationException zonderServerfout = new ConstraintViolationException(
+                "dubbel", new PSQLException("dubbel", PSQLState.UNIQUE_VIOLATION), null);
+        when(overgangsfunctie.neemAan(any())).thenThrow(zonderServerfout);
+
+        ConstraintViolationException fout = assertThrows(
+                ConstraintViolationException.class,
+                () -> aannameService(Optional.empty()).neemAan(opdracht()));
+
+        assertSame(zonderServerfout, fout);
+    }
+
+    @Test
     void standaardquotumNul_laatDeApplicatieNietStarten() {
         assertThrows(IllegalStateException.class, () -> aannameService(Optional.of(0)));
+    }
+
+    // De velden van een foutmelding van PostgreSQL: S ernst, C SQLState, M tekst, n constraint.
+    private static ConstraintViolationException botsingOp(String constraint) {
+        ServerErrorMessage melding = new ServerErrorMessage(String.join(
+                "\0",
+                "SFOUT",
+                "C23505",
+                "Mdubbele sleutelwaarde schendt unieke beperking \u201c" + constraint + "\u201d",
+                "n" + constraint));
+
+        return new ConstraintViolationException("dubbel", new PSQLException(melding), null);
     }
 
     private void zetRegister(Optional<Integer> quotum, long vandaagAangenomen) {
