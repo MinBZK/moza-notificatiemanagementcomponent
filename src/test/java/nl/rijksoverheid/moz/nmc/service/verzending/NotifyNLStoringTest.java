@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.smallrye.mutiny.Uni;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
@@ -156,7 +157,9 @@ class NotifyNLStoringTest {
         doAnswer(aanroep -> {
                     clock.zet(clock.instant().plusMillis(1));
 
-                    throw new WebApplicationException(Response.status(status).build());
+                    return Uni.createFrom()
+                            .failure(new WebApplicationException(
+                                    Response.status(status).build()));
                 })
                 .when(sendAMessageApi)
                 .sendEmail(any());
@@ -169,7 +172,8 @@ class NotifyNLStoringTest {
                     SendEmailRequest verzoek = aanroep.getArgument(0);
                     verzonden.add(verzoek.getEmailAddress());
 
-                    return new SendEmailResponse().id(UUID.randomUUID().toString());
+                    return Uni.createFrom()
+                            .item(new SendEmailResponse().id(UUID.randomUUID().toString()));
                 })
                 .when(sendAMessageApi)
                 .sendEmail(any());
