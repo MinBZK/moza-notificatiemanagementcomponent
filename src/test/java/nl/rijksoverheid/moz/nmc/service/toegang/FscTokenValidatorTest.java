@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocketFactory;
 import nl.rijksoverheid.moz.nmc.config.FscConfig;
@@ -42,6 +43,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
@@ -182,10 +184,29 @@ class FscTokenValidatorTest {
         assertEquals("een claim heeft niet de verwachte vorm", fout.getMessage());
     }
 
+    // Zo geeft OpenFSC het token van een gewone verbinding uit.
     @Test
-    void valideer_tokenVoorEenGedelegeerdeVerbinding_wordtGeweigerd() {
+    void valideer_actMetLegeSub_geeftHetOinUitSub() {
         JwtClaims claims = claims();
-        claims.setClaim("act", Map.of("sub", "00000000000000200000"));
+        claims.setClaim("act", Map.of("sub", ""));
+
+        assertEquals(OIN, validator.valideer(sleutel.token(claims)));
+    }
+
+    static Stream<Object> actVanEenGedelegeerdeOfOnbekendeVorm() {
+        return Stream.of(
+                Map.of("sub", "00000000000000200000"),
+                Map.of("sub", " "),
+                Map.of("sub", "", "act", Map.of("sub", "00000000000000200000")),
+                Map.of(),
+                "");
+    }
+
+    @ParameterizedTest
+    @MethodSource("actVanEenGedelegeerdeOfOnbekendeVorm")
+    void valideer_actMetEenAndereInhoudDanEenLegeSub_wordtGeweigerd(Object act) {
+        JwtClaims claims = claims();
+        claims.setClaim("act", act);
 
         OngeldigFscTokenException fout =
                 assertThrows(OngeldigFscTokenException.class, () -> validator.valideer(sleutel.token(claims)));

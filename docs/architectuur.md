@@ -188,8 +188,9 @@ over FSC; de inway geeft het toegangstoken door in de header `Fsc-Authorization`
 NotifyNL-callback heeft die annotatie). `FscTokenValidator` toetst
 de handtekening aan de JWKS van de Manager (`nmc.fsc.jwks-url`), `exp` en `nbf`, en of `iss`,
 `aud`, `gid` en `svc` de geconfigureerde uitgever, inway, groep en dienst zijn; een token voor
-een gedelegeerde verbinding (`act`) wordt geweigerd. De binding aan het certificaat (`cnf`) kan
-alleen de inway toetsen. Wie een geldig token heeft en het NMC buiten de inway om bereikt, wordt
+een gedelegeerde verbinding (`act` met een ingevulde `sub`; OpenFSC laat die anders leeg) wordt
+geweigerd. De binding aan het certificaat (`cnf`) kan alleen de inway toetsen.
+Wie een geldig token heeft en het NMC buiten de inway om bereikt, wordt
 dus tot `exp` op het token alleen beoordeeld. Deze endpoints moeten daarom op netwerkniveau
 alleen vanaf de inway bereikbaar zijn; alleen de NotifyNL-callback hoort publiek te zijn. Het
 NMC regelt en controleert dat niet zelf: het is een eis aan de
@@ -238,7 +239,9 @@ bijwerkt.
 **Ontvanger en personalisation staan versleuteld op de rij** (`Sleutelbeheer`, een
 eigen sleutel per notificatie, gewrapt met de KEK): bij decentrale regie het
 e-mailadres van de aanroeper, bij centrale regie het identificerend nummer, nooit het
-adres uit de Profielservice.
+adres uit de Profielservice. Bij het opstarten toetst `KekOpstartcontrole` de geconfigureerde
+KEK's aan de sleutels die al in de database staan; een notificatie waarvan de sleutel daarna toch
+niet opengaat, eindigt bij het verzenden in `technisch-mislukt`.
 
 ### Statusmodel en eventlog
 
@@ -274,6 +277,32 @@ dienstverleners en het verzendbudget, en de `TaakHandler` van die soort voert ze
 | `CONTROLE` | `ControleTaakHandler` | vangnet voor notificaties en webhooks zonder taak |
 | `ONDERHOUD` | `OnderhoudTaakHandler` | partities, KEK-rotatie en bewaartermijn |
 | `ONGELDIG_MELDEN` | nog geen | zie hieronder |
+
+### Time-outs en de lease
+
+Een taak is van een worker zolang zijn lease (`nmc.taak.lease`, 2 minuten) loopt. De worker
+verlengt de lease vóór elke taak en de handler vóór elke aanroep van NotifyNL of een webhook,
+niet tijdens: een aanroep die langer duurt dan de lease laat een tweede worker dezelfde taak
+oppakken. Daarom hebben die aanroepen een grens op hun hele duur die korter is dan de lease:
+
+| Aanroep | Property | Grens |
+|---------|----------|-------|
+| NotifyNL | `quarkus.rest-client.notify.connect-timeout` plus `quarkus.rest-client.notify.read-timeout` | 2 s + 10 s = 12 s |
+| Webhook | `nmc.webhook.timeout` | 10 s |
+
+De read-time-out van de REST-client begrenst zelf niet de hele aanroep: hij geldt tussen twee
+stukken antwoord, en ook voor het wachten op een verbinding. Een tegenpartij die haar antwoord
+rekt, houdt een aanroep daarmee onbeperkt open. `NotifyNLVerzendAdapter` en `WebhookAdapter`
+breken de aanroep daarom zelf af zodra de grens uit de tabel voorbij is.
+
+`ConfigValidatie` weigert bij het opstarten een configuratie waarin de twee time-outs van
+NotifyNL samen, of die van de webhook, niet korter zijn dan de lease. Wie de lease verkort of
+een time-out verhoogt, ziet dat dus bij het starten. De client van de Profielservice heeft nog
+geen eigen time-outs, geen grens op de hele aanroep en geen eigen verlenging van de lease, en
+valt buiten die controle; daar gelden de Quarkus-standaarden van 15 s verbinden en 30 s lezen.
+
+Een time-out bij NotifyNL geldt als storing: de verzendtaak en de navraagtaak stellen uit met
+`nmc.taak.uitstel` zonder dat het een taakpoging kost.
 
 ### Verzenden en herverzenden
 
@@ -426,6 +455,7 @@ omgeving overschreven als dat nodig is. De verplichte waarden en secrets staan i
 | `nmc.dienstverlener.id` | de rij uit V8; alleen in gebruik als `nmc.fsc.ingeschakeld` uit staat |
 | `nmc.fsc.klokmarge`, `nmc.fsc.jwks-timeout`, `nmc.fsc.jwks-bewaartijd`, `nmc.fsc.jwks-storingstolerantie` | klokverschil bij `exp` en `nbf`, time-out voor het verbinden met en elke leesactie op de JWKS, hoe lang een opgehaalde JWKS wordt bewaard, en hoe lang bewaarde sleutels na de eerste mislukte ophaling een storing bij de Manager overbruggen |
 | `nmc.taak.*` | interval, batch, lease en max-pogingen van de worker-lus, en het uitstel na een storing |
+| `quarkus.rest-client.notify.connect-timeout`, `quarkus.rest-client.notify.read-timeout` | time-out voor het verbinden met en het lezen van NotifyNL, in milliseconden (2000 en 10000); samen de grens op een hele aanroep; zie "Time-outs en de lease" |
 | `nmc.navraag.*` | momenten en bewaartermijn van NotifyNL |
 | `nmc.vaststelling.*` | termijn en callback-venster |
 | `nmc.receipt.klokmarge` | hoe ver het tijdstip van een receipt na de eigen klok of vóór het verzenden van de poging mag liggen |

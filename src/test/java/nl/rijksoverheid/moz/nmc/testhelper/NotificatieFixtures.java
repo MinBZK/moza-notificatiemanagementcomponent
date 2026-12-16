@@ -302,6 +302,25 @@ public final class NotificatieFixtures {
                 .executeUpdate();
     }
 
+    /** Haalt alleen de gewrapte sleutel weg en laat de KEK-versie staan; de applicatie wist altijd beide. */
+    public static void wisAlleenSleutel(EntityManager entityManager, UUID id) {
+        entityManager
+                .createQuery("UPDATE Notificatie SET " + Notificatie_.SLEUTEL_GEWRAPT + " = NULL WHERE "
+                        + Notificatie_.ID + " = :id")
+                .setParameter("id", id)
+                .executeUpdate();
+    }
+
+    /** Vervangt de versleutelde ontvanger door nullen, zodat de sleutel nog opengaat maar de ontvanger niet. */
+    public static void beschadigOntvanger(EntityManager entityManager, UUID id) {
+        entityManager
+                .createQuery("UPDATE Notificatie SET " + Notificatie_.ONTVANGER_VERSLEUTELD + " = :bytes WHERE "
+                        + Notificatie_.ID + " = :id")
+                .setParameter("bytes", new byte[40])
+                .setParameter("id", id)
+                .executeUpdate();
+    }
+
     public static void zetKekVersie(EntityManager entityManager, UUID id, int kekVersie) {
         entityManager
                 .createQuery("UPDATE Notificatie SET " + Notificatie_.KEK_VERSIE + " = :kekVersie WHERE "

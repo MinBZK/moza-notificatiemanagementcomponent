@@ -423,6 +423,11 @@ clients (zie "OpenAPI-specificatie & codegen" hierboven), geconfigureerd in
   De API-key staat leeg in de repository; zonder waarde start de applicatie wel, maar faalt
   het eerste gebruik van `NotifyNLVerzendAdapter`. Lokaal in te vullen via
   `application-dev.properties` (niet ingecheckt).
+- `quarkus.rest-client.notify.connect-timeout` en `read-timeout`: de time-outs op een aanroep
+  van NotifyNL, in milliseconden. Een aanroep duurt in totaal ten hoogste de som van beide.
+  Die som moet korter zijn dan `nmc.taak.lease`, anders start de applicatie niet; zie
+  "Time-outs en de lease" in
+  [`docs/architectuur.md`](docs/architectuur.md).
 - `notify.callback.bearer-token`: het bearer token waarmee NotifyNL zich
   authenticeert op het `/notifynl-callback`-endpoint. Staat leeg in de
   repository; zonder waarde start de applicatie niet op. Lokaal in te vullen
@@ -438,7 +443,9 @@ clients (zie "OpenAPI-specificatie & codegen" hierboven), geconfigureerd in
 - `nmc.kek.huidige-versie` en `nmc.kek.versie.<n>`: de sleutel (KEK) waarmee de NMC de
   sleutel per notificatie versleutelt, als base64 van 32 bytes per versie. Leeg in de
   repository; zonder waarde start de applicatie niet op. Lokaal een sleutel maken met
-  `openssl rand -base64 32`.
+  `openssl rand -base64 32`. De sleutel hoort bij de lokale database: staan daar al notificaties
+  in, dan start de applicatie met een nieuwe sleutel niet. Zet de oude waarde terug of begin met een
+  lege database (`podman compose down -v`).
 - `nmc.webhook.jwt.private-key` en `nmc.webhook.jwt.key-id`: de RSA-sleutel
   (PKCS#8-PEM, minstens 2048 bits) waarmee de NMC de JWT op de webhook ondertekent,
   en de sleutel-id in de JWKS. Leeg in de repository; zonder waarde start de
