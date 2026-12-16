@@ -224,7 +224,7 @@ class VerzendpauzeTest {
         List<Taak> proef = taakClaimer.claim(TaakSoort.VERZENDEN, 10);
 
         assertEquals(1, proef.size());
-        assertNotNull(proef.getFirst().getProefTot());
+        assertNotNull(proef.getFirst().getEindeProefPeriode());
         assertTrue(anderePod.claim(TaakSoort.VERZENDEN, 10).isEmpty());
         assertTrue(anderePod.claim(TaakSoort.RECONCILIEREN, 10).isEmpty());
     }
@@ -295,7 +295,7 @@ class VerzendpauzeTest {
 
         faal(1);
 
-        assertPauzeTot(proef.getProefTot());
+        assertPauzeTot(proef.getEindeProefPeriode());
         assertEquals(3, VerzendpauzeFixtures.systeemfouten());
     }
 
@@ -309,7 +309,7 @@ class VerzendpauzeTest {
 
         verzendpauze.registreerSysteemfout(verlopen);
 
-        assertPauzeTot(nieuw.getProefTot());
+        assertPauzeTot(nieuw.getEindeProefPeriode());
         assertEquals(3, VerzendpauzeFixtures.systeemfouten());
     }
 
@@ -331,10 +331,10 @@ class VerzendpauzeTest {
         plan(TaakSoort.VERZENDEN, 2);
         faal(3);
         Taak proef = startProef();
-        clock.zet(proef.getProefTot().minusSeconds(1).toInstant());
+        clock.zet(proef.getEindeProefPeriode().minusSeconds(1).toInstant());
         assertTrue(anderePod().claim(TaakSoort.VERZENDEN, 10).isEmpty());
 
-        clock.zet(proef.getProefTot().toInstant());
+        clock.zet(proef.getEindeProefPeriode().toInstant());
 
         assertEquals(1, anderePod().claim(TaakSoort.VERZENDEN, 10).size());
     }
@@ -387,7 +387,7 @@ class VerzendpauzeTest {
         List<Taak> geclaimd = taakClaimer.claim(TaakSoort.RECONCILIEREN, 10);
 
         assertEquals(1, geclaimd.size());
-        assertNotNull(geclaimd.getFirst().getProefTot());
+        assertNotNull(geclaimd.getFirst().getEindeProefPeriode());
     }
 
     // Zonder token start er geen proef; de pauze blijft verstreken zodat het volgende tijdvak haar geeft.

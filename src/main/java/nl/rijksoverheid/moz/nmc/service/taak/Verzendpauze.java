@@ -117,8 +117,8 @@ public class Verzendpauze {
     }
 
     /** Laat meteen een volgende proef toe, tenzij deze al een uitkomst gaf. */
-    public void geefProefTerug(OffsetDateTime proefTot) {
-        legVast(() -> verzendpauzeRepository.verzetPauze(NOTIFY_SERVICE, proefTot, nu()));
+    public void geefProefTerug(OffsetDateTime eindeProefPeriode) {
+        legVast(() -> verzendpauzeRepository.verzetPauze(NOTIFY_SERVICE, eindeProefPeriode, nu()));
     }
 
     /** Of er een pauze is, ook als die om is maar er nog niets verstuurd is. */
@@ -144,15 +144,15 @@ public class Verzendpauze {
             return;
         }
 
-        legVast(() -> telSysteemfout(taak.getProefTot()));
+        legVast(() -> telSysteemfout(taak.getEindeProefPeriode()));
     }
 
-    private void telSysteemfout(OffsetDateTime proefTot) {
+    private void telSysteemfout(OffsetDateTime eindeProefPeriode) {
         VerzendpauzeStand stand = verzendpauzeRepository.vergrendel(NOTIFY_SERVICE);
         OffsetDateTime lopend = stand.getGepauzeerdTot();
 
         // Tijdens een pauze telt alleen de lopende proef.
-        if (lopend != null && (proefTot == null || !lopend.isEqual(proefTot))) {
+        if (lopend != null && (eindeProefPeriode == null || !lopend.isEqual(eindeProefPeriode))) {
             return;
         }
 

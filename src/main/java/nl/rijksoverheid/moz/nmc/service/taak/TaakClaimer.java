@@ -97,7 +97,7 @@ public class TaakClaimer {
             geclaimd = QuarkusTransaction.requiringNew().call(() -> claimTaken(taakSoort, dienstverleners, budget, nu));
         } catch (RuntimeException e) {
             geefTerug(genomen, budget);
-            geefProefTerug(voorbereiding.proefTot());
+            geefProefTerug(voorbereiding.eindeProefPeriode());
 
             throw e;
         }
@@ -105,10 +105,10 @@ public class TaakClaimer {
         geefTerug(genomen, budget - geclaimd.size());
 
         if (geclaimd.isEmpty()) {
-            geefProefTerug(voorbereiding.proefTot());
+            geefProefTerug(voorbereiding.eindeProefPeriode());
         }
 
-        geclaimd.forEach(taak -> taak.markeerAlsProef(voorbereiding.proefTot()));
+        geclaimd.forEach(taak -> taak.markeerAlsProef(voorbereiding.eindeProefPeriode()));
 
         return geclaimd;
     }
@@ -140,24 +140,24 @@ public class TaakClaimer {
     /** Of de taak moet wachten omdat NotifyNL gepauzeerd werd nadat ze geclaimd was. De proef wacht niet. */
     public boolean moetWachten(Taak taak) {
         return taak.getTaakSoort().budgetDoel().isPresent()
-                && taak.getProefTot() == null
+                && taak.getEindeProefPeriode() == null
                 && verzendpauze.isGepauzeerd();
     }
 
     /** Laat een volgende proef toe als deze taak een proef was die geen uitsluitsel over NotifyNL gaf. */
     public void sluitProefAf(Taak taak) {
-        geefProefTerug(taak.getProefTot());
+        geefProefTerug(taak.getEindeProefPeriode());
     }
 
-    private void geefProefTerug(OffsetDateTime proefTot) {
-        if (proefTot != null) {
-            verzendpauze.geefProefTerug(proefTot);
+    private void geefProefTerug(OffsetDateTime eindeProefPeriode) {
+        if (eindeProefPeriode != null) {
+            verzendpauze.geefProefTerug(eindeProefPeriode);
         }
     }
 
-    /** Wat een claim nodig heeft voordat hij taken pakt; {@code proefTot} is null als hij geen proef is. */
+    /** Wat een claim nodig heeft voordat hij taken pakt; {@code eindeProefPeriode} is null als hij geen proef is. */
     private record Voorbereiding(
-            List<UUID> dienstverleners, Optional<Verzendbudget.Genomen> genomen, OffsetDateTime proefTot) {}
+            List<UUID> dienstverleners, Optional<Verzendbudget.Genomen> genomen, OffsetDateTime eindeProefPeriode) {}
 
     // De taken zijn al geclaimd of de claim is al mislukt; een teruggave die niet lukt verandert daar
     // niets aan. De tokens vervallen dan met het tijdvak.

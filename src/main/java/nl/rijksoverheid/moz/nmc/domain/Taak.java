@@ -79,7 +79,7 @@ public class Taak {
 
     // Alleen voor de uitvoering na deze claim, niet opgeslagen.
     @Transient
-    private OffsetDateTime proefTot;
+    private OffsetDateTime eindeProefPeriode;
 
     protected Taak() {
         // Voor JPA
@@ -109,14 +109,14 @@ public class Taak {
         this.leaseTot = Objects.requireNonNull(leaseTot, "leaseTot is verplicht");
     }
 
-    /** Merkt de geclaimde taak als proef na een pauze op NotifyNL, die tot {@code proefTot} duurt. */
-    public void markeerAlsProef(OffsetDateTime proefTot) {
-        this.proefTot = proefTot;
+    /** Merkt de geclaimde taak als proef na een pauze op NotifyNL, die tot {@code eindeProefPeriode} duurt. */
+    public void markeerAlsProef(OffsetDateTime eindeProefPeriode) {
+        this.eindeProefPeriode = eindeProefPeriode;
     }
 
     /** Tot wanneer de proef duurt waarvoor deze taak geclaimd is; null als ze geen proef is. */
-    public OffsetDateTime getProefTot() {
-        return proefTot;
+    public OffsetDateTime getEindeProefPeriode() {
+        return eindeProefPeriode;
     }
 
     public UUID getId() {
