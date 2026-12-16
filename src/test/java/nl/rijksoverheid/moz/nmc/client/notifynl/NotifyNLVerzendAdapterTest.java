@@ -20,12 +20,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.api.GetMessageDataApi;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.api.SendAMessageApi;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.model.GetMultipleMessagesResponse;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.model.GetOneMessageResponse;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.model.SendEmailResponse;
 import nl.rijksoverheid.moz.nmc.testhelper.NotifyNLFixtures;
+import nl.rijksoverheid.moz.nmc.testhelper.TestConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -59,8 +61,7 @@ class NotifyNLVerzendAdapterTest {
                 notifyNLJwtFactory,
                 authorizationHolder,
                 Optional.of("test-key"),
-                20,
-                30);
+                TestConfig.notifyClient(20, 30));
 
         NotifyNLFixtures.stubJwt(notifyNLJwtFactory);
     }
@@ -190,8 +191,7 @@ class NotifyNLVerzendAdapterTest {
                         notifyNLJwtFactory,
                         authorizationHolder,
                         Optional.empty(),
-                        20,
-                        30));
+                        TestConfig.notifyClient(20, 30)));
     }
 
     @Test
@@ -204,17 +204,16 @@ class NotifyNLVerzendAdapterTest {
                         notifyNLJwtFactory,
                         authorizationHolder,
                         Optional.of("  "),
-                        20,
-                        30));
+                        TestConfig.notifyClient(20, 30)));
     }
 
     // De mock geeft nooit antwoord; de grens is de 20 ms plus 30 ms uit setUp. Zonder grens wacht de
     // test eindeloos, vandaar de time-out.
     @Test
     @Timeout(5)
-    void verstuurEmail_geenAntwoordBinnenDeGrens_gooitVerzendExceptionZonderStatus() {
-        Mockito.when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(Uni.createFrom().nothing());
+    void verstuurEmail_geenAntwoordBinnenDeGrens_gooitVerzendExceptionZonderStatusEnBreektAf() {
+        AtomicBoolean afgebroken = new AtomicBoolean();
+        Mockito.when(sendAMessageApi.sendEmail(any())).thenReturn(nooitAntwoord(afgebroken));
 
         NotifyNLVerzendException e = assertThrows(
                 NotifyNLVerzendException.class,
@@ -222,30 +221,34 @@ class NotifyNLVerzendAdapterTest {
 
         assertEquals(Optional.empty(), e.status());
         assertTrue(e.getCause().getMessage().contains("PT0.05S"), e.getCause().getMessage());
+        assertTrue(afgebroken.get(), "de aanroep is na de grens afgebroken");
     }
 
     @Test
     @Timeout(5)
-    void zoekOpReference_geenAntwoordBinnenDeGrens_gooitVerzendException() {
+    void zoekOpReference_geenAntwoordBinnenDeGrens_gooitVerzendExceptionEnBreektAf() {
+        AtomicBoolean afgebroken = new AtomicBoolean();
         Mockito.when(getMessageDataApi.getMultipleMessagesStatus(isNull(), isNull(), eq(REFERENCE), isNull(), isNull()))
-                .thenReturn(Uni.createFrom().nothing());
+                .thenReturn(nooitAntwoord(afgebroken));
 
         NotifyNLVerzendException e =
                 assertThrows(NotifyNLVerzendException.class, () -> adapter.zoekOpReference(REFERENCE));
 
         assertEquals(Optional.empty(), e.status());
+        assertTrue(afgebroken.get(), "de aanroep is na de grens afgebroken");
     }
 
     @Test
     @Timeout(5)
-    void vraagStatusOp_geenAntwoordBinnenDeGrens_gooitVerzendException() {
+    void vraagStatusOp_geenAntwoordBinnenDeGrens_gooitVerzendExceptionEnBreektAf() {
+        AtomicBoolean afgebroken = new AtomicBoolean();
         UUID id = UUID.randomUUID();
-        Mockito.when(getMessageDataApi.getMessageData(id.toString()))
-                .thenReturn(Uni.createFrom().nothing());
+        Mockito.when(getMessageDataApi.getMessageData(id.toString())).thenReturn(nooitAntwoord(afgebroken));
 
         NotifyNLVerzendException e = assertThrows(NotifyNLVerzendException.class, () -> adapter.vraagStatusOp(id));
 
         assertEquals(Optional.empty(), e.status());
+        assertTrue(afgebroken.get(), "de aanroep is na de grens afgebroken");
     }
 
     @Test
@@ -541,5 +544,11 @@ class NotifyNLVerzendAdapterTest {
         Mockito.when(getMessageDataApi.getMultipleMessagesStatus(isNull(), isNull(), eq(REFERENCE), isNull(), isNull()))
                 .thenReturn(
                         Uni.createFrom().item(new GetMultipleMessagesResponse().notifications(List.of(verzendingen))));
+    }
+
+    // Een aanroep die nooit antwoordt en bijhoudt of hij is geannuleerd: de REST-client breekt het
+    // lopende verzoek pas af bij een annulering.
+    private static <T> Uni<T> nooitAntwoord(AtomicBoolean afgebroken) {
+        return Uni.createFrom().<T>nothing().onCancellation().invoke(() -> afgebroken.set(true));
     }
 }

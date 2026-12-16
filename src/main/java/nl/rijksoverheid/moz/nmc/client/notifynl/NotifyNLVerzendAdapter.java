@@ -24,6 +24,7 @@ import nl.rijksoverheid.moz.nmc.client.notifynl.generated.model.GetOneMessageRes
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.model.SendEmailRequest;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.model.SendEmailRequestPersonalisation;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.model.SendEmailResponse;
+import nl.rijksoverheid.moz.nmc.config.NotifyClientConfig;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
@@ -56,8 +57,7 @@ public class NotifyNLVerzendAdapter {
             NotifyNLJwtFactory notifyNLJwtFactory,
             NotifyNLAuthorizationHolder notifyNLAuthorizationHolder,
             @ConfigProperty(name = "notify.api-key") Optional<String> notifyApiKey,
-            @ConfigProperty(name = "quarkus.rest-client.notify.connect-timeout") long connectTimeoutMs,
-            @ConfigProperty(name = "quarkus.rest-client.notify.read-timeout") long readTimeoutMs) {
+            NotifyClientConfig notifyClient) {
         this.sendAMessageApi = sendAMessageApi;
         this.getMessageDataApi = getMessageDataApi;
         this.notifyNLJwtFactory = notifyNLJwtFactory;
@@ -65,7 +65,8 @@ public class NotifyNLVerzendAdapter {
         this.notifyApiKey = notifyApiKey
                 .filter(s -> !s.isBlank())
                 .orElseThrow(() -> new IllegalStateException("notify.api-key is niet geconfigureerd"));
-        this.grens = Duration.ofMillis(connectTimeoutMs).plusMillis(readTimeoutMs);
+        // Dezelfde som die ConfigValidatie bij het opstarten tegen de lease toetst.
+        this.grens = Duration.ofMillis(notifyClient.connectTimeout()).plusMillis(notifyClient.readTimeout());
     }
 
     public UUID verstuurEmail(
