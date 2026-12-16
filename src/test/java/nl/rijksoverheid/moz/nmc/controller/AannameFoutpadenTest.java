@@ -276,8 +276,14 @@ class AannameFoutpadenTest {
     @ParameterizedTest
     @EnumSource(Intake.class)
     void aanname_referentieIdGeenUuid_retourneert400(Intake intake) {
+        // 24 tekens base64 leest Jackson zelf als UUID; zonder StrikteUuid gaf die waarde een 202.
         for (String waarde : new String[] {
-            "\"order-1\"", "\"\"", "\"3f1a2b4c-5d6e-4f70-8a9b\"", "12345", "\"3f1a2b4c5d6e4f708a9b0c1d2e3f4a5b\""
+            "\"order-1\"",
+            "\"\"",
+            "\"3f1a2b4c-5d6e-4f70-8a9b\"",
+            "12345",
+            "\"AAAAAAAAAAAAAAAAAAAAAA==\"",
+            "\"3f1a2b4c5d6e4f708a9b0c1d2e3f4a5b\""
         }) {
             given().contentType(ContentType.JSON)
                     .body(intake.aanvraagMetReferentieId("\"referentieId\": " + waarde + ","))
