@@ -46,6 +46,14 @@ public final class Problems {
                 .build();
     }
 
+    public static HttpProblem notFound(String title, String detail) {
+        return HttpProblem.builder()
+                .withStatus(Response.Status.NOT_FOUND)
+                .withTitle(title)
+                .withDetail(detail)
+                .build();
+    }
+
     public static HttpProblem gone(URI type, String title, String detail) {
         return HttpProblem.builder()
                 .withType(type)
