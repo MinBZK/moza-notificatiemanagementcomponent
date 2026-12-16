@@ -34,11 +34,9 @@ import nl.rijksoverheid.moz.nmc.repository.VerzendpauzeRepository;
  * <p>
  * Alleen verzendtaken bepalen de pauze: hun systeemfouten tellen, en een verstuurverzoek dat NotifyNL
  * verwerkt zet de teller op nul en heft de pauze op. Een navraag wacht wel op de pauze, maar verandert haar
- * niet. Zou een geslaagde navraag haar opheffen, dan liep de teller nooit op als NotifyNL alleen het
- * versturen weigert; zou alleen een mislukte meetellen, dan stapelden losse fouten zich in een rustige
- * nacht op tot een lange pauze. Een systeemfout van een taak die al liep toen de pauze begon, verlengt die
- * niet: anders zou één batch de wachttijd al meermaals verdubbelen.
- * Lukt het vastleggen van een uitkomst niet, dan wordt dat alleen gelogd; de uitkomst van de taak blijft.
+ * niet, want NotifyNL kan het versturen weigeren terwijl opvragen werkt. Een systeemfout van een taak die al
+ * liep toen de pauze begon, verlengt die niet. Lukt het vastleggen van een uitkomst niet, dan wordt dat
+ * alleen gelogd; de uitkomst van de taak blijft.
  * <p>
  * Metrieken, met tag {@code notify_service}: {@code nmc.notify.pauze} is 1 zolang er een pauze is, en
  * {@code nmc.notify.systeemfouten} telt de systeemfouten (per pod), ook die van een navraag.

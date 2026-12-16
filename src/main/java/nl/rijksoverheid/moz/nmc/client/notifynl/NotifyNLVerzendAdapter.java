@@ -254,9 +254,8 @@ public class NotifyNLVerzendAdapter {
     }
 
     /**
-     * Deelt een foutstatus in als afwijzing van het verzoek of als systeemfout. Alleen een 4xx in het
-     * foutformaat van NotifyNL gaat over het verzoek. Een gateway ervoor kan elk verzoek met een 4xx weigeren;
-     * dat mag geen notificatie op een eindstatus zetten.
+     * Deelt een foutstatus in als afwijzing van het verzoek of als systeemfout. Een 4xx zonder het foutformaat
+     * van NotifyNL komt van een gateway ervoor en zegt niets over het verzoek.
      */
     private static NotifyNLVerzendException foutstatus(String melding, WebApplicationException fout, String body) {
         int status = fout.getResponse().getStatus();
@@ -288,9 +287,8 @@ public class NotifyNLVerzendAdapter {
     }
 
     /**
-     * Of NotifyNL de gegevens van de notificatie afwijst. Het geeft geen foutcode, alleen een tekst. Hier staan
-     * alleen teksten die zeker over die gegevens gaan: daarop eindigt de notificatie, en dat is niet terug te
-     * draaien.
+     * Of NotifyNL de gegevens van de notificatie afwijst, herkend aan de tekst omdat een foutcode ontbreekt.
+     * Neem alleen teksten op die zeker over die gegevens gaan: de notificatie eindigt erop.
      */
     private static boolean isNotificatieAfwijzing(String soort, String melding) {
         return melding.startsWith("Missing personalisation")

@@ -114,12 +114,11 @@ public class TaakClaimer {
     }
 
     /**
-     * Neemt de tokens voor deze claim en start zo nodig de proef, in één transactie: eerst de rij van de
-     * pauze, dan die van het budget. De proef begint pas als er een token voor is. Alleen een verzending kan
-     * de pauze opheffen, dus een navraag laat haar voorgaan; anders kan een reeks navragen de proef steeds
-     * innemen.
+     * Neemt de tokens voor deze claim en start zo nodig de proef, in één transactie. Een navraag laat een
+     * wachtende verzending voorgaan als proef, omdat alleen een verzending de pauze kan opheffen.
      */
     private Voorbereiding neemTokens(List<UUID> dienstverleners, BudgetDoel doel, int batch, OffsetDateTime nu) {
+        // Vergrendelt altijd eerst de rij van de pauze en dan die van het budget.
         Verzendpauze.Toegang toegang = verzendpauze.toegang();
         int gevraagd = switch (toegang) {
             case OPEN -> batch;

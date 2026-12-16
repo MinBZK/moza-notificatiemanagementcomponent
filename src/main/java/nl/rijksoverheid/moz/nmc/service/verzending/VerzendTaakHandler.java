@@ -57,35 +57,34 @@ import nl.rijksoverheid.moz.nmc.service.taak.Verzendpauze;
  * ({@code verzonden} naar {@code verzonden}). Na {@code geldig_tot} wordt geen poging meer gestart en
  * eindigt de notificatie in {@code verlopen}; een poging die al bij NotifyNL ligt loopt door.
  * <p>
- * Een fout over het adres of de partij leidt tot {@code niet-bezorgbaar}: een partij die de Profielservice
- * niet kent (404 of 422) of die geen e-mailadres heeft, of een {@code ValidationError} van NotifyNL op
- * {@code email_address}. Een 400 die zeker over de gegevens van de notificatie gaat, zoals een ontbrekende
- * personalisation, geeft bij herhaling dezelfde fout en eindigt direct in {@code technisch-mislukt}.
- * <p>
- * Elke andere 4xx van NotifyNL op het versturen kan aan de configuratie van het NMC liggen (de API-key, de
- * service of het template). Die stelt uit met {@code nmc.notify.afwijzing-uitstel} zonder poging, zodat de
- * notificatie na het herstel alsnog gaat. Hij telt in de metriek {@code nmc.notify.uitgestelde-afwijzingen}
- * en niet voor de pauze, want hij kan ook maar één berichttype raken.
- * <p>
- * Een systeemfout gaat over de aansluiting en niet over de notificatie: geen antwoord, een 401, 403, 429
- * of 5xx van NotifyNL, een andere 4xx zonder het foutformaat van NotifyNL (die komt van een gateway
- * ervoor), of een API-key waar geen JWT uit te maken is. Die stelt de taak uit zonder dat het
- * een poging kost en telt mee voor {@link Verzendpauze}. Ook elke andere fout van de Profielservice (ook
- * een 400) en een KEK-versie die op deze pod niet geconfigureerd is stellen uit zonder poging, maar tellen
- * niet mee voor die pauze. Een 401 of 403 van de Profielservice telt in de metriek {@code nmc.profielservice.geweigerd}.
- * Is {@code geldig_tot} na het uitstel voorbij, dan eindigt de notificatie bij een volgende claim in
- * {@code verlopen}. Bij een herclaim komt die controle pas na het ontsleutelen en het opzoeken bij
- * NotifyNL, dus daar loopt het uitstel door zolang de KEK-versie ontbreekt of NotifyNL faalt.
- * <p>
- * Wat overblijft kost een poging: een 4xx van NotifyNL op het zoeken bij een herclaim en een antwoord
- * zonder bruikbaar notificatie-ID. Na {@code nmc.taak.max-pogingen} eindigt de notificatie in
- * {@code bezorgstatus-onbekend} als er een geplande poging is, want die kan al bij NotifyNL liggen, en
- * anders in {@code technisch-mislukt}. Is de sleutel van de notificatie gewist, of gaan sleutel of gegevens
- * met de geconfigureerde KEK niet open, dan volgt die eindstatus direct, zodat de Dienstverlener het hoort.
- * Een verkeerde KEK onder een bestaande versie houdt
- * {@link nl.rijksoverheid.moz.nmc.service.sleutel.KekOpstartcontrole} bij het opstarten tegen; zie daar wat
- * die controle niet ziet. Een herclaim na een verlopen lease hergebruikt de poging en zoekt eerst op
- * {@code reference}, zodat een al aangeboden e-mail niet nog eens gaat.
+ * Wat een fout met de taak doet:
+ * <ul>
+ *   <li><b>Adres of partij</b>: direct {@code niet-bezorgbaar}. De Profielservice kent de partij niet (404 of
+ *       422) of heeft geen e-mailadres, of NotifyNL geeft een {@code ValidationError} op {@code email_address}.
+ *   <li><b>Gegevens van de notificatie</b>: direct {@code technisch-mislukt}. Een 400 van NotifyNL die zeker
+ *       over die gegevens gaat, zoals een ontbrekende personalisation.
+ *   <li><b>Andere 4xx van NotifyNL op het versturen</b>: uitstel met {@code nmc.notify.afwijzing-uitstel}
+ *       zonder poging, omdat de oorzaak in de configuratie van het NMC kan liggen (API-key, service,
+ *       template). Telt in {@code nmc.notify.uitgestelde-afwijzingen}, niet voor de pauze: de fout kan ook
+ *       maar één berichttype raken.
+ *   <li><b>Systeemfout van NotifyNL</b>: uitstel zonder poging; telt voor {@link Verzendpauze}. Geen antwoord,
+ *       een 401, 403, 429 of 5xx, een 4xx zonder het foutformaat van NotifyNL (van een gateway ervoor), of een
+ *       API-key waar geen JWT uit te maken is.
+ *   <li><b>Andere fout van de Profielservice, of een KEK-versie die deze pod niet kent</b>: uitstel zonder
+ *       poging; telt niet voor de pauze. Een 401 of 403 telt in {@code nmc.profielservice.geweigerd}.
+ *   <li><b>4xx van NotifyNL op het zoeken bij een herclaim, of een antwoord zonder bruikbaar
+ *       notificatie-ID</b>: kost een poging. Na {@code nmc.taak.max-pogingen} volgt de eindstatus van
+ *       {@link #handelUitputtingAf}.
+ *   <li><b>Sleutel gewist, of sleutel of gegevens gaan met de geconfigureerde KEK niet open</b>: direct die
+ *       eindstatus, zodat de Dienstverlener het hoort. Een verkeerde KEK onder een bestaande versie houdt
+ *       {@link nl.rijksoverheid.moz.nmc.service.sleutel.KekOpstartcontrole} bij het opstarten tegen; zie daar
+ *       wat die controle niet ziet.
+ * </ul>
+ * Is {@code geldig_tot} na een uitstel voorbij, dan eindigt de notificatie bij een volgende claim in
+ * {@code verlopen}. Een herclaim na een verlopen lease hergebruikt de poging en zoekt eerst op
+ * {@code reference}, zodat een al aangeboden e-mail niet nog eens gaat. De controle op {@code geldig_tot} komt
+ * daar pas na het ontsleutelen en het zoeken, dus het uitstel loopt door zolang de KEK-versie ontbreekt of
+ * NotifyNL faalt.
  */
 @ApplicationScoped
 public class VerzendTaakHandler implements TaakHandler {
@@ -148,13 +147,9 @@ public class VerzendTaakHandler implements TaakHandler {
     }
 
     /**
-     * Geeft de notificatie van een uitgeputte verzendtaak een eindstatus (ADR 0024, beslispunt 2). Met een
-     * geplande poging is dat {@code bezorgstatus-onbekend}: de e-mail kan al bij NotifyNL liggen, en dat is
-     * de enige eindstatus die een latere receipt nog corrigeert. Zonder geplande poging is er niets
-     * aangeboden en wordt het {@code technisch-mislukt}: vanuit {@code aangenomen} via
-     * {@code in-verzending}, omdat er geen directe overgang is, en ook voor een herverzending die haar
-     * poging nooit kon aanmaken en voor {@code in-verzending} zonder poging; anders plant de controletaak
-     * de verzending elke ronde opnieuw. Een notificatie die al verder is, houdt haar status.
+     * Geeft de notificatie van een uitgeputte verzendtaak een eindstatus: {@code bezorgstatus-onbekend} met
+     * een geplande poging, want de e-mail kan al bij NotifyNL liggen en een latere receipt corrigeert die
+     * status nog, en anders {@code technisch-mislukt}. Een notificatie die al verder is, houdt haar status.
      */
     @Override
     public boolean handelUitputtingAf(Taak taak) {
@@ -170,6 +165,8 @@ public class VerzendTaakHandler implements TaakHandler {
             return true;
         }
 
+        // Zonder eindstatus plant de controletaak de verzending elke ronde opnieuw, ook bij een herverzending die
+        // haar poging nooit kon aanmaken. Van aangenomen naar technisch-mislukt is er geen directe overgang.
         if (notificatie.getStatus() == NotificatieStatus.AANGENOMEN) {
             overgangsfunctie.voerUit(notificatie.getId(), NotificatieStatus.IN_VERZENDING, null);
         } else if (!inVerzendingZonderPoging

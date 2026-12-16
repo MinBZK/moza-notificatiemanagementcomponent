@@ -210,8 +210,7 @@ public class TaakWorker {
 
     /**
      * Voert één geclaimde taak uit, tenzij ze op een pauze van NotifyNL moet wachten. Alleen een fout in de
-     * handler kost een poging. Een fout in de boekhouding ervoor of erna laat de taak staan; ze komt terug
-     * zodra haar lease verloopt.
+     * handler kost een poging; na een fout in de boekhouding komt de taak terug zodra haar lease verloopt.
      */
     private void voerUit(TaakHandler handler, Taak taak) {
         try {
