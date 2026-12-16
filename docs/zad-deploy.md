@@ -122,6 +122,20 @@ Benodigde env-vars op die deployment:
 URL-patroon: `https://nmcapi-pr-<n>-nd-j7s.rig.prd1.gn2.quattro.rijksapps.nl`
 → `/q/swagger-ui`, `/q/openapi`, `/q/health/ready`.
 
+## Uitrol zonder overlap
+
+Flyway draait bij het starten van de nieuwe pod, terwijl de oude pod nog verkeer krijgt. Een
+migratie die de oude code laat falen, vraagt daarom een uitrol zonder overlap: eerst alle oude
+pods weg, dan de nieuwe. V17 is zo'n migratie. Die maakt `referentie_id` op `notificatie` en
+`event` meteen `NOT NULL`, en de code van daarvoor laat die kolom leeg. Tijdens de overlap
+weigert de database dan elke insert van een oude pod. Een aanname geeft een 500, en een taak die
+een overgang schrijft, verliest een poging.
+
+- **Op ZAD** (previews, `latest` en `pentest`) nemen we die fouten voor lief, omdat daar geen
+  productiedata staat.
+- **Op het release-cluster** gaat zo'n versie uit met de strategie `Recreate`, of door de
+  deployment eerst naar nul replica's te schalen.
+
 ## Tst-project (`nt-8bl`)
 
 Naast `nd-j7s` (NMC - dev) bestaat het ZAD-project `nt-8bl` (NMC - tst), met dezelfde opbouw:
