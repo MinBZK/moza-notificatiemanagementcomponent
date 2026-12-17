@@ -109,9 +109,9 @@ Elke regel uit versie 2.2.2, in de volgorde van de standaard.
 
 | Regel | Uitkomst | Onderbouwing |
 |-------|----------|--------------|
-| `/core/transport/tls` | buiten de applicatie | De applicatie spreekt zelf geen TLS; dat doet de inway of het platform ervoor. Niet getoetst in deze toets |
+| `/core/transport/tls` | voldoet, buiten de applicatie | De applicatie spreekt zelf geen TLS. Via FSC loopt het verkeer over mTLS tussen de outway en de inway; FSC maakt dat verplicht, en de groepsregels bepalen de minimale TLS-versie. Op de directe route van ZAD (de NotifyNL-callback, het OpenAPI-document) handelt het platform TLS af |
 | `/core/transport/no-sensitive-uris` | voldoet | BSN, KVK-nummer, RSIN en e-mailadres staan in de body. In een URI staan alleen de cursor en het id van een contactherstel |
-| `/core/transport/security-headers` | voldoet, op HSTS en de JWKS na | `Cache-Control: no-store`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` en `X-Frame-Options: DENY` staan op elk antwoord van de app-poort; `SecurityHeadersTest` bewaakt het. Bewust anders is de JWKS: die draagt `Cache-Control: private, max-age=`, omdat een ontvanger de publieke sleutels hoort te bewaren en ze anders bij elke webhook opnieuw ophaalt; dezelfde test bewaakt ook dat. `Strict-Transport-Security` zet de applicatie niet; dezelfde test bewaakt ook dat. Of de laag ervoor hem zet, is hier niet getoetst |
+| `/core/transport/security-headers` | voldoet, op de JWKS na | `Strict-Transport-Security`, `Cache-Control: no-store`, `Content-Security-Policy: frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` en `X-Frame-Options: DENY` staan op elk antwoord van de app-poort; `SecurityHeadersTest` bewaakt het. Bewust anders is de JWKS: die draagt `Cache-Control: private, max-age=`, omdat een ontvanger de publieke sleutels hoort te bewaren en ze anders bij elke webhook opnieuw ophaalt; dezelfde test bewaakt ook dat. HSTS staat in de applicatie omdat de outway en de inway hem niet zetten; op de directe route van ZAD zet het platform een eigen HSTS-header |
 | `/core/transport/cors` | voldoet | De API stuurt geen `Access-Control-Allow-Origin`, dus een browser op een ander domein kan haar niet lezen. Alleen het OpenAPI-document staat elke origin toe, wat de regel daarvoor toelaat |
 
 ### Modules
@@ -178,10 +178,8 @@ Deze punten zijn niet in deze toets opgelost. Elk vraagt een besluit of een eige
 5. **Ondertekening van de webhook** (`/core/modules/signing`): beoordelen of de JWT met
    `body_sha256` onder de module valt, en zo ja of de NMC overstapt of de afwijking uitlegt. Dit
    raakt het contract met de Dienstverlener.
-6. **TLS en HSTS** (`/core/transport/tls`, `/core/transport/security-headers`): vastleggen welke
-   laag vóór de applicatie TLS afhandelt en `Strict-Transport-Security` zet, per route.
-7. **Locatie van het document** (`/core/publish-openapi`): de eigen story voor `/openapi.json`.
-8. **Linter**: de Spectral-ruleset van de API Design Rules
+6. **Locatie van het document** (`/core/publish-openapi`): de eigen story voor `/openapi.json`.
+7. **Linter**: de Spectral-ruleset van de API Design Rules
    (`https://static.developer.overheid.nl/adr/ruleset.yaml`) is niet gedraaid. Uit de regels is
    te verwachten dat hij het ontbrekende `servers`-blok en het ontbreken van `/openapi.json`
    meldt. Hem in CI draaien dwingt het deel van de regels af dat uit het document te lezen is.

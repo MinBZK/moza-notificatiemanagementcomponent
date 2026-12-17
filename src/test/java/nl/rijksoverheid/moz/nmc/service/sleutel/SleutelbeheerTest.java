@@ -299,7 +299,7 @@ class SleutelbeheerTest {
 
     @Test
     void versleutel_ontvanger_ciphertextBevatIvEnTag() throws Exception {
-        Ontvanger ontvanger = Ontvanger.email("a@b.nl");
+        Ontvanger ontvanger = Ontvanger.email("a@example.nl");
         VersleuteldeGegevens gegevens = sleutelbeheer.versleutel(ID, ontvanger, Map.of());
 
         // De ontvanger gaat als JSON de versleuteling in.

@@ -20,10 +20,12 @@ import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.smallrye.mutiny.Uni;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
+import java.net.ConnectException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -135,7 +137,8 @@ class VerzendTaakHandlerTest {
     @Test
     void decentraal_happyFlow_verzondenMetPogingNavraagtaakEnAfgerondeVerzendtaak() {
         UUID notifyId = UUID.randomUUID();
-        when(sendAMessageApi.sendEmail(any())).thenReturn(new SendEmailResponse().id(notifyId.toString()));
+        when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom().item(new SendEmailResponse().id(notifyId.toString())));
         UUID id = aannameService.neemAan(decentraal());
 
         assertEquals(1, TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN));
@@ -172,7 +175,8 @@ class VerzendTaakHandlerTest {
     void centraal_happyFlow_haaltHetAdresOpInDeVerzendtaakEnBewaartHetNiet() {
         when(profielApi.apiProfielserviceV1PartijPost(any())).thenReturn(partijMetEmail(EMAIL));
         when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(new SendEmailResponse().id(UUID.randomUUID().toString()));
+                .thenReturn(Uni.createFrom()
+                        .item(new SendEmailResponse().id(UUID.randomUUID().toString())));
         UUID id = aannameService.neemAan(centraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -251,7 +255,8 @@ class VerzendTaakHandlerTest {
     @Test
     void verzendtaakZonderPayload_verstuurtMetDeGegevensVanDeNotificatie() {
         when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(new SendEmailResponse().id(UUID.randomUUID().toString()));
+                .thenReturn(Uni.createFrom()
+                        .item(new SendEmailResponse().id(UUID.randomUUID().toString())));
         UUID id = aannameService.neemAan(decentraal());
         UUID dvId = notificatie(id).getDvId();
         QuarkusTransaction.requiringNew().run(() -> {
@@ -273,13 +278,15 @@ class VerzendTaakHandlerTest {
     @Test
     void uitgeputteVerzendtaak_eindigtInTechnischMislukt() {
         when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new WebApplicationException(Response.status(400)
-                        .entity(NotifyNLFixtures.TEAM_KEY_FOUT)
-                        .build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(400)
+                                .entity(NotifyNLFixtures.TEAM_KEY_FOUT)
+                                .build())));
         when(getMessageDataApi.getMultipleMessagesStatus(any(), any(), any(), any(), any()))
-                .thenThrow(new WebApplicationException(Response.status(400)
-                        .entity(NotifyNLFixtures.TEAM_KEY_FOUT)
-                        .build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(400)
+                                .entity(NotifyNLFixtures.TEAM_KEY_FOUT)
+                                .build())));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -320,9 +327,10 @@ class VerzendTaakHandlerTest {
     @Test
     void notifyWeigertHetVerzoekOmEenAndereReden_kostEenPoging() {
         when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new WebApplicationException(Response.status(400)
-                        .entity(NotifyNLFixtures.TEAM_KEY_FOUT)
-                        .build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(400)
+                                .entity(NotifyNLFixtures.TEAM_KEY_FOUT)
+                                .build())));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -336,7 +344,9 @@ class VerzendTaakHandlerTest {
     @ValueSource(ints = {402, 404, 422, 499})
     void notifyWeigertHetVerzoekMetEenAndere4xx_kostEenPoging(int status) {
         when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new WebApplicationException(Response.status(status).build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(
+                                Response.status(status).build())));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -351,7 +361,9 @@ class VerzendTaakHandlerTest {
     @ValueSource(ints = {401, 403})
     void notifyWeigertDeKey_steltUitZonderPoging(int status) {
         when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new WebApplicationException(Response.status(status).build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(
+                                Response.status(status).build())));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -366,7 +378,8 @@ class VerzendTaakHandlerTest {
     // opnieuw lopen en nooit technisch-mislukt worden.
     @Test
     void notifyGeeftEenOngeldigNotificatieId_kostEenPoging() {
-        when(sendAMessageApi.sendEmail(any())).thenReturn(new SendEmailResponse().id("geen-uuid"));
+        when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom().item(new SendEmailResponse().id("geen-uuid")));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -379,12 +392,14 @@ class VerzendTaakHandlerTest {
     @Test
     void herclaimZoekvraagGeeft400_isGeenAdresafwijzing() {
         when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new WebApplicationException(
-                        Response.status(Response.Status.SERVICE_UNAVAILABLE).build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                                .build())));
         when(getMessageDataApi.getMultipleMessagesStatus(any(), any(), any(), any(), any()))
-                .thenThrow(new WebApplicationException(Response.status(400)
-                        .entity(NotifyNLFixtures.ADRES_AFGEWEZEN)
-                        .build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(400)
+                                .entity(NotifyNLFixtures.ADRES_AFGEWEZEN)
+                                .build())));
         UUID id = aannameService.neemAan(decentraal());
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
         zetDue(taken().getFirst(), clock.nu().minusSeconds(1));
@@ -409,23 +424,58 @@ class VerzendTaakHandlerTest {
         verify(sendAMessageApi, never()).sendEmail(any());
     }
 
-    // Een verkeerde maar goed gevormde KEK start gewoon op en raakt elke notificatie. Ook na het maximum
-    // aantal rondes (%test: max-pogingen=2) staat de notificatie er nog, zodat herstel van de KEK volstaat.
+    // De opstartcontrole heeft de KEK's van deze pod al getoetst, dus een sleutel die niet opengaat is een defect
+    // van de rij: de Dienstverlener krijgt meteen een eindstatus in plaats van een notificatie die blijft staan.
+    // De sleutel blijft staan tot de wistaak, voor onderzoek.
     @Test
-    void gewrapteSleutelPastNietBijDeKek_steltUitZonderPoging() {
+    void gewrapteSleutelPastNietBijDeKek_eindigtMeteenInTechnischMislukt() {
         UUID id = aannameService.neemAan(decentraal());
         int kekVersie = notificatie(id).getVersleuteldeGegevens().kekVersie();
         QuarkusTransaction.requiringNew().run(() -> notificatieRepository.zetSleutel(id, new byte[60], kekVersie));
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
-        zetDue(taken().getFirst(), clock.nu().minusSeconds(1));
-        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
-        zetDue(taken().getFirst(), clock.nu().minusSeconds(1));
+
+        Notificatie notificatie = notificatie(id);
+        assertEquals(NotificatieStatus.TECHNISCH_MISLUKT, notificatie.getStatus());
+        assertEquals(Reden.TECHNISCH, notificatie.getReden());
+        assertEquals(List.of(), taken(TaakSoort.VERZENDEN));
+        assertEquals(kekVersie, notificatie.getVersleuteldeGegevens().kekVersie());
+        verify(sendAMessageApi, never()).sendEmail(any());
+    }
+
+    // De sleutel gaat open, maar de versleutelde ontvanger niet: ook dat is een defect van de rij.
+    @Test
+    void versleuteldeOntvangerBeschadigd_eindigtMeteenInTechnischMislukt() {
+        UUID id = aannameService.neemAan(decentraal());
+        QuarkusTransaction.requiringNew()
+                .run(() -> NotificatieFixtures.beschadigOntvanger(taakRepository.getEntityManager(), id));
+
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
 
-        assertEquals(NotificatieStatus.AANGENOMEN, notificatie(id).getStatus());
-        assertEquals(0, taken().getFirst().getPogingen());
+        assertEquals(NotificatieStatus.TECHNISCH_MISLUKT, notificatie(id).getStatus());
+        assertEquals(Reden.TECHNISCH, notificatie(id).getReden());
         verify(sendAMessageApi, never()).sendEmail(any());
+    }
+
+    // Bij een herclaim komt het ontsleutelen vóór de controle op geldig_tot; met uitstel zou de notificatie hier
+    // nooit een eindstatus krijgen.
+    @Test
+    void herclaimMetSleutelDieNietOpengaat_eindigtInTechnischMislukt() {
+        when(sendAMessageApi.sendEmail(any()))
+                .thenThrow(new WebApplicationException(
+                        Response.status(Response.Status.SERVICE_UNAVAILABLE).build()));
+        UUID id = aannameService.neemAan(decentraal());
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+        assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());
+        int kekVersie = notificatie(id).getVersleuteldeGegevens().kekVersie();
+        QuarkusTransaction.requiringNew().run(() -> notificatieRepository.zetSleutel(id, new byte[60], kekVersie));
+        zetDue(taken().getFirst(), clock.nu().minusSeconds(1));
+
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+
+        assertEquals(NotificatieStatus.TECHNISCH_MISLUKT, notificatie(id).getStatus());
+        assertEquals(List.of(), taken(TaakSoort.VERZENDEN));
+        verify(sendAMessageApi, times(1)).sendEmail(any());
     }
 
     // Een gewiste sleutel komt niet terug: de notificatie eindigt in de eerste ronde, zonder herhalingen.
@@ -467,9 +517,10 @@ class VerzendTaakHandlerTest {
     @Test
     void notifyWeigertHetAdres_eindigtInNietBezorgbaarMetOnbereikbaar() {
         when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new WebApplicationException(Response.status(400)
-                        .entity(NotifyNLFixtures.ADRES_AFGEWEZEN)
-                        .build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(400)
+                                .entity(NotifyNLFixtures.ADRES_AFGEWEZEN)
+                                .build())));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -486,7 +537,9 @@ class VerzendTaakHandlerTest {
     @ValueSource(ints = {399, 429, 500, 503})
     void notifySysteemfout_steltUitZonderPoging(int status) {
         when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new WebApplicationException(Response.status(status).build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(
+                                Response.status(status).build())));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -502,10 +555,12 @@ class VerzendTaakHandlerTest {
     // notificatie wordt bezorgd en de volgende ronde rondt de taak af zonder opnieuw te versturen.
     @Test
     void receiptTijdensHetWachtenNaEenTimeout_bezorgtZonderTweedeVerzending() {
-        when(sendAMessageApi.sendEmail(any())).thenThrow(new ProcessingException("connection timed out"));
+        when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom().failure(new ConnectException("connection timed out")));
         when(getMessageDataApi.getMultipleMessagesStatus(any(), any(), any(), any(), any()))
-                .thenThrow(new WebApplicationException(
-                        Response.status(Response.Status.FORBIDDEN).build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(
+                                Response.status(Response.Status.FORBIDDEN).build())));
         UUID id = aannameService.neemAan(decentraal());
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
         zetDue(taken().getFirst(), clock.nu().minusSeconds(1));
@@ -534,8 +589,9 @@ class VerzendTaakHandlerTest {
     @Test
     void notifyStoring_steltUit_enHerclaimZoektEerstOpReference() {
         when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new WebApplicationException(
-                        Response.status(Response.Status.SERVICE_UNAVAILABLE).build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                                .build())));
         UUID id = aannameService.neemAan(decentraal());
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
 
@@ -548,10 +604,11 @@ class VerzendTaakHandlerTest {
         UUID notifyId = UUID.randomUUID();
         when(getMessageDataApi.getMultipleMessagesStatus(
                         isNull(), isNull(), eq(poging.getId().toString()), isNull(), isNull()))
-                .thenReturn(new GetMultipleMessagesResponse()
-                        .notifications(List.of(new GetOneMessageResponse()
-                                .id(notifyId.toString())
-                                .reference(poging.getId().toString()))));
+                .thenReturn(Uni.createFrom()
+                        .item(new GetMultipleMessagesResponse()
+                                .notifications(List.of(new GetOneMessageResponse()
+                                        .id(notifyId.toString())
+                                        .reference(poging.getId().toString())))));
         zetDue(uitgesteld, clock.nu().minusSeconds(1));
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -565,10 +622,11 @@ class VerzendTaakHandlerTest {
     @Test
     void notifyNietBereikbaar_steltUit_enHerclaimZonderTrefferVerstuurtOpnieuwMetDezelfdePoging() {
         when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new ProcessingException("connection timed out"))
-                .thenReturn(new SendEmailResponse().id(UUID.randomUUID().toString()));
+                .thenReturn(Uni.createFrom().failure(new ConnectException("connection timed out")))
+                .thenReturn(Uni.createFrom()
+                        .item(new SendEmailResponse().id(UUID.randomUUID().toString())));
         when(getMessageDataApi.getMultipleMessagesStatus(any(), any(), any(), any(), any()))
-                .thenReturn(new GetMultipleMessagesResponse().notifications(List.of()));
+                .thenReturn(Uni.createFrom().item(new GetMultipleMessagesResponse().notifications(List.of())));
         UUID id = aannameService.neemAan(decentraal());
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
         zetDue(taken().getFirst(), clock.nu().minusSeconds(1));
@@ -590,7 +648,7 @@ class VerzendTaakHandlerTest {
             SendEmailRequest verzoek = aanroep.getArgument(0);
             receiptVerwerker.verwerk(notifyId, verzoek.getReference(), "delivered", clock.nu());
 
-            return new SendEmailResponse().id(notifyId.toString());
+            return Uni.createFrom().item(new SendEmailResponse().id(notifyId.toString()));
         });
         UUID id = aannameService.neemAan(decentraal());
 
@@ -624,9 +682,10 @@ class VerzendTaakHandlerTest {
             SendEmailRequest verzoek = aanroep.getArgument(0);
             receiptVerwerker.verwerk(notifyId, verzoek.getReference(), "delivered", clock.nu());
 
-            throw new WebApplicationException(Response.status(400)
-                    .entity(NotifyNLFixtures.ADRES_AFGEWEZEN)
-                    .build());
+            return Uni.createFrom()
+                    .failure(new WebApplicationException(Response.status(400)
+                            .entity(NotifyNLFixtures.ADRES_AFGEWEZEN)
+                            .build()));
         });
         UUID id = aannameService.neemAan(decentraal());
 
@@ -745,7 +804,7 @@ class VerzendTaakHandlerTest {
             SendEmailRequest verzoek = aanroep.getArgument(0);
             receiptVerwerker.verwerk(eerder, verzoek.getReference(), "delivered", clock.nu());
 
-            return new SendEmailResponse().id(nieuw.toString());
+            return Uni.createFrom().item(new SendEmailResponse().id(nieuw.toString()));
         });
         UUID id = aannameService.neemAan(decentraal());
 
@@ -817,7 +876,8 @@ class VerzendTaakHandlerTest {
         when(sendAMessageApi.sendEmail(any())).thenAnswer(aanroep -> {
             claimDoorAndereWorker(taakId);
 
-            return new SendEmailResponse().id(UUID.randomUUID().toString());
+            return Uni.createFrom()
+                    .item(new SendEmailResponse().id(UUID.randomUUID().toString()));
         });
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -877,7 +937,8 @@ class VerzendTaakHandlerTest {
     // Een decentrale notificatie op verzonden, met een lopende poging en haar navraagtaak.
     private UUID verzonden() {
         when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(new SendEmailResponse().id(UUID.randomUUID().toString()));
+                .thenReturn(Uni.createFrom()
+                        .item(new SendEmailResponse().id(UUID.randomUUID().toString())));
         UUID id = aannameService.neemAan(decentraal());
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
         assertEquals(NotificatieStatus.VERZONDEN, notificatie(id).getStatus());

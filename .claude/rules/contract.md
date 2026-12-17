@@ -51,13 +51,8 @@ Er zijn drie servercontracten, elk met een eigen execution van de
   en de vorm van het CloudEvent zijn een belofte aan afnemers. Een breuk vraagt een
   versieverhoging en afstemming; noem hem expliciet in de PR. `GepubliceerdeSpecTest` toetst de
   statuswaarden en redenen in het gepubliceerde document.
-- **Het contract volgt de API Design Rules en het NL GOV profile for CloudEvents.** Toets een
-  wijziging aan de punten onder "Standaarden" in `AGENTS.md`; wat de NMC per regel doet en welke
-  afwijking bewust is, staat in `docs/standaarden.md`. Werk dat document bij als een regel daar
-  anders uitvalt.
-- **`Access-Control-Allow-Origin: *` staat alleen op `/q/openapi*`** (`quarkus.http.header` in
-  `application.properties`), zodat een browser op een ander domein het document kan lezen en de
-  API niet. `GepubliceerdeSpecTest` bewaakt beide kanten.
+- **Het contract volgt de API Design Rules en het NL GOV profile for CloudEvents**: zie
+  "Standaarden" in `AGENTS.md`.
 - **Het OpenAPI-document krijgt `API-Version` uit `quarkus.http.header`**, niet uit
   `ApiVersionFilter`: `/q/openapi` is geen controller. De waarde verwijst naar
   `mp.openapi.info.version`, zodat hij gelijk blijft aan de header van de API.

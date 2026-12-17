@@ -143,12 +143,13 @@ ook alleen een identificatie doorgeven en de NMC de regie laten.
   dienstverlener.
 
 **Security headers.** Elk antwoord op de app-poort, ook een foutantwoord dat Quarkus zelf maakt
-(zoals de 413), draagt de headers uit de API Design Rules (transport security): `X-Content-Type-Options`,
+(zoals de 413), draagt de headers uit de API Design Rules (transport security): `Strict-Transport-Security`, `X-Content-Type-Options`,
 `X-Frame-Options` en `Content-Security-Policy: frame-ancestors 'none'` via `quarkus.http.header`,
 en `Cache-Control: no-store` via `CacheControlFilter`, alleen als het antwoord geen eigen
-`Cache-Control` heeft. Zo houdt de JWKS zijn `max-age`. `Strict-Transport-Security` zet de
-applicatie niet; `SecurityHeadersTest` bewaakt dat. De beheerpoort (`/q/metrics`) is niet publiek
-en krijgt deze headers niet. Het OpenAPI-document op `/q/openapi` krijgt daarnaast
+`Cache-Control` heeft. Zo houdt de JWKS zijn `max-age`. HSTS staat in de applicatie omdat via FSC
+de outway en de inway TLS afhandelen en hem niet zetten; op de directe route van ZAD zet het
+platform een eigen HSTS-header. De beheerpoort (`/q/metrics`) is niet publiek en krijgt deze
+headers niet. Het OpenAPI-document op `/q/openapi` krijgt daarnaast
 `Access-Control-Allow-Origin: *`, zodat een browser op een ander domein het kan lezen; de API
 zelf niet. Hoe de NMC zich tot de API Design Rules en het CloudEvents-profiel verhoudt, staat in
 [`standaarden.md`](standaarden.md).
@@ -186,8 +187,9 @@ over FSC; de inway geeft het toegangstoken door in de header `Fsc-Authorization`
 NotifyNL-callback heeft die annotatie). `FscTokenValidator` toetst
 de handtekening aan de JWKS van de Manager (`nmc.fsc.jwks-url`), `exp` en `nbf`, en of `iss`,
 `aud`, `gid` en `svc` de geconfigureerde uitgever, inway, groep en dienst zijn; een token voor
-een gedelegeerde verbinding (`act`) wordt geweigerd. De binding aan het certificaat (`cnf`) kan
-alleen de inway toetsen. Wie een geldig token heeft en het NMC buiten de inway om bereikt, wordt
+een gedelegeerde verbinding (`act` met een ingevulde `sub`; OpenFSC laat die anders leeg) wordt
+geweigerd. De binding aan het certificaat (`cnf`) kan alleen de inway toetsen.
+Wie een geldig token heeft en het NMC buiten de inway om bereikt, wordt
 dus tot `exp` op het token alleen beoordeeld. Deze endpoints moeten daarom op netwerkniveau
 alleen vanaf de inway bereikbaar zijn; alleen de NotifyNL-callback hoort publiek te zijn. Het
 NMC regelt en controleert dat niet zelf: het is een eis aan de
@@ -236,7 +238,9 @@ bijwerkt.
 **Ontvanger en personalisation staan versleuteld op de rij** (`Sleutelbeheer`, een
 eigen sleutel per notificatie, gewrapt met de KEK): bij decentrale regie het
 e-mailadres van de aanroeper, bij centrale regie het identificerend nummer, nooit het
-adres uit de Profielservice.
+adres uit de Profielservice. Bij het opstarten toetst `KekOpstartcontrole` de geconfigureerde
+KEK's aan de sleutels die al in de database staan; een notificatie waarvan de sleutel daarna toch
+niet opengaat, eindigt bij het verzenden in `technisch-mislukt`.
 
 ### Statusmodel en eventlog
 
@@ -272,6 +276,32 @@ dienstverleners en het verzendbudget, en de `TaakHandler` van die soort voert ze
 | `CONTROLE` | `ControleTaakHandler` | vangnet voor notificaties en webhooks zonder taak |
 | `ONDERHOUD` | `OnderhoudTaakHandler` | partities, KEK-rotatie en bewaartermijn |
 | `ONGELDIG_MELDEN` | nog geen | zie hieronder |
+
+### Time-outs en de lease
+
+Een taak is van een worker zolang zijn lease (`nmc.taak.lease`, 2 minuten) loopt. De worker
+verlengt de lease vóór elke taak en de handler vóór elke aanroep van NotifyNL of een webhook,
+niet tijdens: een aanroep die langer duurt dan de lease laat een tweede worker dezelfde taak
+oppakken. Daarom hebben die aanroepen een grens op hun hele duur die korter is dan de lease:
+
+| Aanroep | Property | Grens |
+|---------|----------|-------|
+| NotifyNL | `quarkus.rest-client.notify.connect-timeout` plus `quarkus.rest-client.notify.read-timeout` | 2 s + 10 s = 12 s |
+| Webhook | `nmc.webhook.timeout` | 10 s |
+
+De read-time-out van de REST-client begrenst zelf niet de hele aanroep: hij geldt tussen twee
+stukken antwoord, en ook voor het wachten op een verbinding. Een tegenpartij die haar antwoord
+rekt, houdt een aanroep daarmee onbeperkt open. `NotifyNLVerzendAdapter` en `WebhookAdapter`
+breken de aanroep daarom zelf af zodra de grens uit de tabel voorbij is.
+
+`ConfigValidatie` weigert bij het opstarten een configuratie waarin de twee time-outs van
+NotifyNL samen, of die van de webhook, niet korter zijn dan de lease. Wie de lease verkort of
+een time-out verhoogt, ziet dat dus bij het starten. De client van de Profielservice heeft nog
+geen eigen time-outs, geen grens op de hele aanroep en geen eigen verlenging van de lease, en
+valt buiten die controle; daar gelden de Quarkus-standaarden van 15 s verbinden en 30 s lezen.
+
+Een time-out bij NotifyNL geldt als storing: de verzendtaak en de navraagtaak stellen uit met
+`nmc.taak.uitstel` zonder dat het een taakpoging kost.
 
 ### Verzenden en herverzenden
 
@@ -413,17 +443,41 @@ Wissen is een wistaak, verwijderen een onderhoudstaak.
   `src/main/resources/openapi/profielservice_api.json` is een kopie; wijzigt het
   contract in `../moza-profiel-service`, werk de kopie dan bij.
 
+## Verplichte configuratie
+
+Deze waarden staan leeg in `application.properties` en zijn **verplicht**. Zonder `nmc.kek.*`,
+`nmc.webhook.jwt.*`, `notify.callback.bearer-token` of (buiten dev en test) `nmc.fsc.*` start de
+applicatie niet; `notify.api-key` en `hash.pepper` falen pas bij het eerste gebruik. Lokaal horen
+ze in een niet-ingecheckte `src/main/resources/application-dev.properties`; onder `%test` staan
+dummywaarden.
+
+| Property | Gebruikt door |
+|----------|---------------|
+| `notify.api-key` | `NotifyNLVerzendAdapter`: JWT voor NotifyNL |
+| `notify.callback.bearer-token` | `NotifyNLCallbackAuthFilter`: controle op de NotifyNL-callback |
+| `hash.pepper` | `HashHelper`: HMAC-SHA-256 om BSN/KVK/RSIN en e-mailadressen te pseudonimiseren voor het logboek, en voor de HMAC's van `dvRef` en de inhoud waaraan de aanname een herhaalde aanvraag herkent |
+| `nmc.kek.huidige-versie` | `ConfigKekProvider`: KEK-versie waarmee `Sleutelbeheer` nieuwe sleutels wrapt |
+| `nmc.kek.versie.<n>` | `ConfigKekProvider`: KEK per versie, base64 van 32 bytes; oudere versies zolang er rijen mee bestaan. `KekOpstartcontrole` laat de applicatie niet starten als een versie ontbreekt of de bestaande sleutels niet opent (tot drie geprobeerd, van notificaties zonder eindstatus). Heeft een versie maar één zo'n sleutel, dan houdt die alleen bij de huidige versie het opstarten tegen |
+| `nmc.webhook.jwt.private-key` | `WebhookSleutel`: RSA-sleutel (PKCS#8-PEM, minstens 2048 bits) voor de webhook-JWT |
+| `nmc.webhook.jwt.key-id` | `WebhookSleutel`: `kid` in de JWT-header en de JWKS |
+| `nmc.fsc.jwks-url` | `FscTokenValidator`: de JWKS van de Manager die de FSC-toegangstokens uitgeeft |
+| `nmc.fsc.uitgever`, `nmc.fsc.inway-adres`, `nmc.fsc.groep`, `nmc.fsc.dienst` | `FscTokenValidator`: de verwachte `iss`, `aud`, `gid` en `svc` van het token |
+
+Ook `quarkus.rest-client.profielservice.url` en `quarkus.rest-client.notify.url` hebben buiten
+`%test` geen default. Prod-config loopt via env-vars: zie [`zad-deploy.md`](zad-deploy.md).
+
 ## Configuratie met een default
 
 Deze waarden hebben een default in `application.properties` en worden alleen per
-omgeving overschreven als dat nodig is. De verplichte waarden en secrets staan in
-`AGENTS.md`; de volledige lijst env-vars voor ZAD in [`zad-deploy.md`](zad-deploy.md).
+omgeving overschreven als dat nodig is. De verplichte waarden en secrets staan
+hierboven; de volledige lijst env-vars voor ZAD in [`zad-deploy.md`](zad-deploy.md).
 
 | Prefix | Waarvoor |
 |--------|----------|
 | `nmc.dienstverlener.id` | de rij uit V8; alleen in gebruik als `nmc.fsc.ingeschakeld` uit staat |
 | `nmc.fsc.klokmarge`, `nmc.fsc.jwks-timeout`, `nmc.fsc.jwks-bewaartijd`, `nmc.fsc.jwks-storingstolerantie` | klokverschil bij `exp` en `nbf`, time-out voor het verbinden met en elke leesactie op de JWKS, hoe lang een opgehaalde JWKS wordt bewaard, en hoe lang bewaarde sleutels na de eerste mislukte ophaling een storing bij de Manager overbruggen |
 | `nmc.taak.*` | interval, batch, lease en max-pogingen van de worker-lus, en het uitstel na een storing |
+| `quarkus.rest-client.notify.connect-timeout`, `quarkus.rest-client.notify.read-timeout` | time-out voor het verbinden met en het lezen van NotifyNL, in milliseconden (2000 en 10000); samen de grens op een hele aanroep; zie "Time-outs en de lease" |
 | `nmc.navraag.*` | momenten en bewaartermijn van NotifyNL |
 | `nmc.vaststelling.*` | termijn en callback-venster |
 | `nmc.receipt.klokmarge` | hoe ver het tijdstip van een receipt na de eigen klok of vóór het verzenden van de poging mag liggen |
