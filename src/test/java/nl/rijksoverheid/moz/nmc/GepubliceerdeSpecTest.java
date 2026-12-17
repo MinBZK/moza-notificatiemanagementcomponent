@@ -125,7 +125,7 @@ class GepubliceerdeSpecTest {
             }
         }
 
-        assertEquals(8, operaties, "elke operatie van het notificatie- en het contactherstelcontract");
+        assertEquals(9, operaties, "elke operatie van het notificatie- en het contactherstelcontract");
         assertEquals("Fsc-Authorization", spec.getString("components.securitySchemes.fscToegangstoken.name"));
     }
 
