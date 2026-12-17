@@ -60,7 +60,7 @@ public class Notificatie {
     @Column(name = "kek_versie", updatable = false)
     private Integer kekVersie;
 
-    // De referentie waaronder de dienstverlener de notificatie kent; per dienstverlener uniek.
+    // De referentie waaronder de dienstverlener de notificatie kent; uniek over alle dienstverleners.
     @Column(name = "referentie_id", nullable = false, updatable = false)
     private UUID referentieId;
 

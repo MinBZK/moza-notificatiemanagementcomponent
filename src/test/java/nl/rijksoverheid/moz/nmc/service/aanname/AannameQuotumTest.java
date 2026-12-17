@@ -93,7 +93,7 @@ class AannameQuotumTest {
     void neemAan_referentieIdBestaatAl_weigertVoorHetQuotumEnSlaatNietsOp() {
         zetRegister(Optional.of(1), 1);
         AannameOpdracht opdracht = opdracht();
-        when(notificatieRepository.bestaatMetReferentieId(DV_ID, opdracht.referentieId()))
+        when(notificatieRepository.bestaatMetReferentieId(opdracht.referentieId()))
                 .thenReturn(true);
 
         assertThrows(

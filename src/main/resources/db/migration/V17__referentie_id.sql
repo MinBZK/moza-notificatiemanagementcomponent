@@ -19,6 +19,7 @@ SET CONSTRAINTS notificatie_overgang IMMEDIATE;
 ALTER TABLE notificatie ALTER COLUMN referentie_id SET NOT NULL;
 ALTER TABLE event ALTER COLUMN referentie_id SET NOT NULL;
 
--- Per Dienstverlener hoort bij een referentieId ten hoogste één notificatie. Zonder CONCURRENTLY, omdat
--- deze migratie vóór de eerste productiedata draait.
-CREATE UNIQUE INDEX notificatie_referentie_idx ON notificatie (dv_id, referentie_id);
+-- Over alle Dienstverleners heen hoort bij een referentieId ten hoogste één notificatie, zodat het
+-- subject van een CloudEvent in het hele NMC één notificatie aanwijst. Zonder CONCURRENTLY, omdat deze
+-- migratie vóór de eerste productiedata draait.
+CREATE UNIQUE INDEX notificatie_referentie_idx ON notificatie (referentie_id);

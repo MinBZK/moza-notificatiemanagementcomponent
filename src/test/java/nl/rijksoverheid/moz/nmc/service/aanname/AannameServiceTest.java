@@ -256,7 +256,7 @@ class AannameServiceTest {
     void neemAan_controleVoorafMistDeEerdereNotificatie_weigertOpDeUniekeIndexEnMaaktNietsAan() {
         UUID referentieId = UUID.randomUUID();
         aannameService.neemAan(centraal(referentieId));
-        doReturn(false).when(notificatieRepository).bestaatMetReferentieId(any(), any());
+        doReturn(false).when(notificatieRepository).bestaatMetReferentieId(any());
 
         assertThrows(ReferentieIdBestaatAlException.class, () -> aannameService.neemAan(centraal(referentieId)));
 

@@ -87,7 +87,7 @@ paths:
           $ref: '#/components/responses/GeenToegang'
         '409':
           description: >-
-            De Dienstverlener heeft al een notificatie aangeboden met deze `referentieId`
+            Er is al een notificatie aangeboden met deze `referentieId`
             (`type` `https://mijnoverheidzakelijk.nl/nmc/problemen/referentie-id-bestaat-al`). Er is geen
             tweede notificatie aangemaakt en de aanvraag telt niet mee voor het quotum. Na een aanvraag
             waarvan het antwoord niet aankwam, betekent dit dat de eerste aanvraag is aangenomen.
@@ -163,7 +163,7 @@ paths:
           $ref: '#/components/responses/GeenToegang'
         '409':
           description: >-
-            De Dienstverlener heeft al een notificatie aangeboden met deze `referentieId`
+            Er is al een notificatie aangeboden met deze `referentieId`
             (`type` `https://mijnoverheidzakelijk.nl/nmc/problemen/referentie-id-bestaat-al`). Er is geen
             tweede notificatie aangemaakt en de aanvraag telt niet mee voor het quotum. Na een aanvraag
             waarvan het antwoord niet aankwam, betekent dit dat de eerste aanvraag is aangenomen.
@@ -521,7 +521,7 @@ components:
           format: uuid
           description: >-
             De eigen referentie van de Dienstverlener voor deze notificatie. Maak per notificatie een nieuwe
-            UUID aan. Aan deze referentie volgt de Dienstverlener de notificatie: zij staat in het antwoord
+            UUID aan; de referentie moet uniek zijn over alle Dienstverleners. Aan deze referentie volgt de Dienstverlener de notificatie: zij staat in het antwoord
             en als `subject` in elk event. Kwam het antwoord op een aanvraag niet aan, stuur de aanvraag dan
             opnieuw met dezelfde referentie: is de eerste aanvraag aangenomen, dan is het antwoord 409 en
             komt er geen tweede notificatie. Een referentie is bezet zolang het NMC de notificatie bewaart,
@@ -565,7 +565,7 @@ components:
           format: uuid
           description: >-
             De eigen referentie van de Dienstverlener voor deze notificatie. Maak per notificatie een nieuwe
-            UUID aan. Aan deze referentie volgt de Dienstverlener de notificatie: zij staat in het antwoord
+            UUID aan; de referentie moet uniek zijn over alle Dienstverleners. Aan deze referentie volgt de Dienstverlener de notificatie: zij staat in het antwoord
             en als `subject` in elk event. Kwam het antwoord op een aanvraag niet aan, stuur de aanvraag dan
             opnieuw met dezelfde referentie: is de eerste aanvraag aangenomen, dan is het antwoord 409 en
             komt er geen tweede notificatie. Een referentie is bezet zolang het NMC de notificatie bewaart,

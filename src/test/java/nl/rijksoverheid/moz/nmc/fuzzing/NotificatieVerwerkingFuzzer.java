@@ -512,10 +512,9 @@ public class NotificatieVerwerkingFuzzer {
         }
 
         @Override
-        public boolean bestaatMetReferentieId(UUID dvId, UUID referentieId) {
+        public boolean bestaatMetReferentieId(UUID referentieId) {
             return opgeslagen.values().stream()
-                    .anyMatch(notificatie ->
-                            dvId.equals(notificatie.getDvId()) && referentieId.equals(notificatie.getReferentieId()));
+                    .anyMatch(notificatie -> referentieId.equals(notificatie.getReferentieId()));
         }
     }
 }

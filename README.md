@@ -263,14 +263,14 @@ een OIN dat niet is aangesloten `403`. Lokaal en in de tests staat die controle 
 - **`POST /centraal/notificaties`**: neemt de notificatie aan op een identificerend
   nummer; de verzendtaak haalt later het adres op bij de Profielservice.
   Retourneert `202` met de `referentieId`, `400` bij een onbekend
-  berichttype, `409` bij een `referentieId` die de Dienstverlener al gebruikte, en `429` als
+  berichttype, `409` bij een `referentieId` die al gebruikt is, en `429` als
   het quotum van de Dienstverlener voor vandaag bereikt is.
 - **`POST /decentraal/notificaties`**: idem voor een meegegeven e-mailadres (geen
   Profielservice-lookup). Retourneert `202`, `400` bij een onbekend berichttype of
   een ongeldig e-mailadres, en `429` bij het quotum.
   Beide aannames eisen een `referentieId`: een UUID die de Dienstverlener per notificatie
   aanmaakt en waaraan hij de notificatie volgt (het `subject` van elk event). Een aanvraag
-  met een `referentieId` die de Dienstverlener al gebruikte geeft `409`, ongeacht de
+  met een `referentieId` die al gebruikt is, ook door een andere Dienstverlener, geeft `409`, ongeacht de
   inhoud, en maakt geen tweede notificatie. Na een antwoord dat niet aankwam stuurt de
   Dienstverlener dus dezelfde `referentieId` opnieuw: `409` betekent dat de eerste
   aanvraag is aangenomen.

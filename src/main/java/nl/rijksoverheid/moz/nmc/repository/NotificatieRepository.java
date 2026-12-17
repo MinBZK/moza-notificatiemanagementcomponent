@@ -19,7 +19,7 @@ import org.hibernate.type.StandardBasicTypes;
 @ApplicationScoped
 public class NotificatieRepository implements PanacheRepositoryBase<Notificatie, UUID> {
 
-    /** De unieke index op dienstverlener en referentieId; een botsing daarop is een al gebruikte referentie. */
+    /** De unieke index op de referentieId; een botsing daarop is een al gebruikte referentie. */
     public static final String REFERENTIE_ID_INDEX = "notificatie_referentie_idx";
 
     // Native vanwege FOR UPDATE SKIP LOCKED in de subselect: een notificatie die een overgang of een
@@ -144,8 +144,8 @@ public class NotificatieRepository implements PanacheRepositoryBase<Notificatie,
     }
 
     /** Of deze dienstverlener al een notificatie met deze referentieId heeft. */
-    public boolean bestaatMetReferentieId(UUID dvId, UUID referentieId) {
-        return count(Notificatie_.DV_ID + " = ?1 AND " + Notificatie_.REFERENTIE_ID + " = ?2", dvId, referentieId) > 0;
+    public boolean bestaatMetReferentieId(UUID referentieId) {
+        return count(Notificatie_.REFERENTIE_ID + " = ?1", referentieId) > 0;
     }
 
     /** Wist de gewrapte sleutel en de KEK-versie, zonder de versie van de notificatie te verhogen. */

@@ -7,7 +7,6 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 
@@ -258,30 +257,23 @@ class FscToegangFilterTest {
         metToken(OIN_B).when().get(FEED).then().statusCode(200).body("events", hasSize(0));
     }
 
-    // Een referentieId is uniek per dienstverlener: dezelfde referentie van een ander wordt gewoon
-    // aangenomen, en de 409 verraadt dus niet welke referenties een ander gebruikt.
+    // Een referentieId is uniek over alle dienstverleners: dezelfde referentie van een ander krijgt een 409.
     @Test
-    void aanname_tweeDienstverlenersMetDezelfdeReferentieId_krijgenElkEenEigenNotificatie() {
+    void aanname_tweeDienstverlenersMetDezelfdeReferentieId_alleenDeEersteWordtAangenomen() {
         UUID referentieId = UUID.randomUUID();
 
         UUID vanA = neemAan(OIN_A, referentieId);
-        UUID vanB = neemAan(OIN_B, referentieId);
 
-        assertNotEquals(vanA, vanB);
+        metToken(OIN_B)
+                .contentType(ContentType.JSON)
+                .body(aanvraag(referentieId))
+                .when()
+                .post(DECENTRAAL)
+                .then()
+                .statusCode(409);
+
         assertEquals(DV_A, LeesHelper.notificatie(vanA).getDvId());
-        assertEquals(DV_B, LeesHelper.notificatie(vanB).getDvId());
-
-        for (String oin : List.of(OIN_A, OIN_B)) {
-            metToken(oin)
-                    .contentType(ContentType.JSON)
-                    .body(aanvraag(referentieId))
-                    .when()
-                    .post(DECENTRAAL)
-                    .then()
-                    .statusCode(409);
-        }
-
-        assertEquals(2, LeesHelper.aantalNotificaties());
+        assertEquals(1, LeesHelper.aantalNotificaties());
     }
 
     // Elke dienstverlener ziet in zijn events zijn eigen referentieId als subject, niet het interne id.

@@ -66,7 +66,7 @@ class V17MigratieTest extends MigratieTestBasis {
     }
 
     @Test
-    void v17_zelfdeReferentie_botstAlleenBinnenEenDienstverlener() throws SQLException {
+    void v17_zelfdeReferentie_botstOokBijEenAndereDienstverlener() throws SQLException {
         String jdbcUrl = nieuweDatabase();
         migreerTot(jdbcUrl, "latest");
         UUID referentieId = UUID.randomUUID();
@@ -75,9 +75,10 @@ class V17MigratieTest extends MigratieTestBasis {
 
         try (Connection verbinding = verbind(jdbcUrl)) {
             voegToe(verbinding, sql, UUID.randomUUID(), DV_ID, referentieId);
-            voegToe(verbinding, sql, UUID.randomUUID(), andereDv, referentieId);
 
             assertGeweigerd(UNIQUE_VIOLATION, () -> voegToe(verbinding, sql, UUID.randomUUID(), DV_ID, referentieId));
+            assertGeweigerd(
+                    UNIQUE_VIOLATION, () -> voegToe(verbinding, sql, UUID.randomUUID(), andereDv, referentieId));
         }
     }
 

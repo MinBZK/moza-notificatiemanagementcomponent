@@ -165,10 +165,12 @@ de versleuteling aan hangen, en gaat niet naar buiten. De referentie staat op
 bestaan dan zijn notificatie. De REST-laag leest een UUID alleen uit de vorm van 36 tekens
 (`StrikteUuid`) en geeft hem in kleine letters terug.
 
-**Herhaalde aanvraag.** Een `referentieId` is uniek per dienstverlener: de unieke index
-`notificatie_referentie_idx` op `(dv_id, referentie_id)`. Een aanvraag met een referentie die
-de dienstverlener al gebruikte krijgt een 409, ongeacht de inhoud, maakt niets aan en telt
-niet voor het quotum. `AannameService` controleert dat eerst vooraf, vóór het quotum; twee
+**Herhaalde aanvraag.** Een `referentieId` is uniek over alle dienstverleners: de unieke
+index `notificatie_referentie_idx` op `referentie_id`. Zo wijst het `subject` van een
+CloudEvent in het hele NMC één notificatie aan. Dat een 409 laat zien dat een referentie bij
+een andere dienstverlener bestaat, is aanvaard: een willekeurige UUID is niet te raden. Een
+aanvraag met een referentie die al gebruikt is krijgt een 409, ongeacht de inhoud, maakt
+niets aan en telt niet voor het quotum. `AannameService` controleert dat eerst vooraf, vóór het quotum; twee
 gelijktijdige aanvragen komen daar allebei langs, waarna de insert van de tweede op de index
 botst en dezelfde 409 geeft. De insert staat in de transactie van de notificatie en de
 verzendtaak, dus de verliezer laat niets achter. Een referentie is bezet zolang de rij

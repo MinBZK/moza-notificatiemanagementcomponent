@@ -27,9 +27,9 @@ import org.hibernate.exception.ConstraintViolationException;
 
 /**
  * Neemt een notificatie aan: notificatie op {@code aangenomen} met event 0, de versleutelde payload en
- * de verzendtaak, in één transactie. Een referentieId die de dienstverlener al gebruikte, wordt geweigerd:
- * eerst met een controle vooraf, en bij twee gelijktijdige aanvragen door de unieke index op
- * dienstverlener en referentieId. De referentie blijft bezet zolang de notificatie bestaat. Het antwoord
+ * de verzendtaak, in één transactie. Een referentieId die al gebruikt is, door deze of een andere
+ * dienstverlener, wordt geweigerd: eerst met een controle vooraf, en bij twee gelijktijdige aanvragen door
+ * de unieke index op de referentieId. De referentie blijft bezet zolang de notificatie bestaat. Het antwoord
  * aan de aanroeper volgt op de commit; de verzending doet de worker. De aanname roept de Profielservice
  * en NotifyNL niet aan.
  * <p>
@@ -89,7 +89,7 @@ public class AannameService {
 
         // Vóór het quotum, zodat een herhaling ook bij een bereikt quotum als herhaling herkend wordt. De
         // unieke index beslist; deze controle bespaart alleen het werk tot aan de insert.
-        if (notificatieRepository.bestaatMetReferentieId(dvId, opdracht.referentieId())) {
+        if (notificatieRepository.bestaatMetReferentieId(opdracht.referentieId())) {
             throw new ReferentieIdBestaatAlException(opdracht.referentieId());
         }
 
