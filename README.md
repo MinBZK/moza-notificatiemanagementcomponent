@@ -463,6 +463,9 @@ Bovenstaande draait de app in **dev-mode** (`%dev`-profiel: Postgres uit
 **container-image** lokaal bouwen en draaien (prod-profiel, zoals op ZAD), zie
 [`docs/lokaal-testen.md`](docs/lokaal-testen.md).
 
+De Helm-chart en de instellingen voor Kubernetes (**Fundament**) staan in een eigen repo:
+[`moza-nmc-fundament`](https://code.digitaledienst.overheid.nl/moza/moza-nmc-fundament).
+
 ## Status & vervolgstappen
 
 De NMC implementeert de centraal- en decentraal-profiel happy-flows inclusief de
