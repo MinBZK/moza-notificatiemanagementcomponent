@@ -199,7 +199,8 @@ class CentraleNotificatieControllerTest {
                 .extract()
                 .path("notificatieId");
 
-        assertEquals("x".repeat(255), LeesHelper.notificatie(UUID.fromString(id)).getDienst());
+        assertEquals(
+                "x".repeat(255), LeesHelper.notificatie(UUID.fromString(id)).getDienst());
     }
 
     // Boven de grens van quarkus.http.limits.max-body-size leest de server de body niet in. Met
