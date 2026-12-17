@@ -165,7 +165,10 @@ header, een foutantwoord of het CloudEvent, toets haar dan hieraan:
   UTC over de lijn.
 - **Het OpenAPI-document** blijft in JSON op te halen, zonder token en met
   `Access-Control-Allow-Origin: *`; de API krijgt geen CORS-header.
-- **Het CloudEvent** houdt de attributen zoals `docs/standaarden.md` ze beschrijft.
+- **Het CloudEvent** houdt `specversion` `1.0`, een `id` dat in de feed en op de webhook gelijk
+  is, `source` als `urn:nld:oin:<OIN>:systeem:<naam>`, `type` in reverse domain name notation,
+  `subject` als het kale id en `time` als het moment van vastleggen. Geen gevoelig gegeven in een
+  contextattribuut.
 - **Een nieuwe afwijking** komt met de regel en de reden in `docs/standaarden.md` en in de PR. Los
   je een open punt op, haal het daar weg.
 
