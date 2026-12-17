@@ -153,7 +153,8 @@ podman compose up -d                    # PostgreSQL voor dev-mode (docker compo
 ## Commentaar en documentatie
 
 - **Compact**: één of twee zinnen die zeggen wát er niet vanzelf spreekt en waaróm. De afweging
-  en de alternatieven horen in de commitmessage of het issue.
+  en de alternatieven horen in de commitmessage of het issue. De javadoc van een klasse die een
+  mechanisme uitvoert, mag langer: zie `.claude/rules/java.md`.
 - **Schrijf alleen op wat je hebt gecontroleerd.** Een verkeerde verklaring van een mechanisme
   is schadelijker dan geen commentaar. Weet je het niet zeker, laat het weg of noteer het als
   aanname.
