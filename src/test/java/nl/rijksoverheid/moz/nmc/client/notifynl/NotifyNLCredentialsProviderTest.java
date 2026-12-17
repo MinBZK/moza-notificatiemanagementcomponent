@@ -41,7 +41,7 @@ class NotifyNLCredentialsProviderTest {
     }
 
     @Test
-    void overigeCredentialMethoden_retourenAltijdLeeg() {
+    void overigeCredentialMethoden_zonderConfiguratie_retournerenLeeg() {
         NotifyNLCredentialsProvider provider = new NotifyNLCredentialsProvider(new NotifyNLAuthorizationHolder());
         CredentialsContext context = dummyContext();
 
@@ -49,6 +49,22 @@ class NotifyNLCredentialsProviderTest {
         assertTrue(provider.getBasicUsername(context).isEmpty());
         assertTrue(provider.getBasicPassword(context).isEmpty());
         assertTrue(provider.getOauth2BearerToken(context).isEmpty());
+    }
+
+    // De CHS-client heeft een vast token uit de configuratie, geen JWT per aanroep.
+    @Test
+    void getBearerToken_andereClient_leestHetTokenUitDeConfiguratie() {
+        NotifyNLAuthorizationHolder holder = new NotifyNLAuthorizationHolder();
+        holder.setBearerToken("notifynl-jwt");
+        NotifyNLCredentialsProvider provider = new NotifyNLCredentialsProvider(holder);
+        CredentialsContext chs = CredentialsContext.builder()
+                .openApiSpecId("chs_api_yaml")
+                .authName("bearer")
+                .build();
+
+        assertEquals(
+                "test-chs-token-niet-voor-productie",
+                provider.getBearerToken(chs).orElse(null));
     }
 
     private CredentialsContext dummyContext() {

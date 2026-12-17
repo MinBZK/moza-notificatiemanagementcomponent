@@ -25,7 +25,8 @@ public class ConfigValidatie {
             WissenConfig wissen,
             AfleverbewijsConfig afleverbewijs,
             FscConfig fsc,
-            NotifyClientConfig notifyClient) {
+            NotifyClientConfig notifyClient,
+            ChsConfig chs) {
         // Een aanroep die langer duurt dan de lease, laat een tweede worker dezelfde bundel nog eens afleveren.
         if (webhook.timeout().compareTo(taak.lease()) >= 0) {
             throw new IllegalStateException("nmc.webhook.timeout moet korter dan nmc.taak.lease (" + taak.lease()
@@ -72,6 +73,19 @@ public class ConfigValidatie {
             if (!"https".equals(jwksUrl.getScheme()) && !LOKAAL.contains(String.valueOf(jwksUrl.getHost()))) {
                 throw new IllegalStateException("nmc.fsc.jwks-url moet https zijn, is " + jwksUrl);
             }
+        }
+
+        // Zonder token weigert de CHS elke start, zonder link wijst zij het verzoek af.
+        if (chs.url().isPresent()) {
+            eisChsWaarde("bearer-token", chs.bearerToken());
+            eisChsWaarde("link", chs.link());
+        }
+    }
+
+    private static void eisChsWaarde(String naam, Optional<?> waarde) {
+        if (waarde.isEmpty()) {
+            throw new IllegalStateException(
+                    "nmc.chs." + naam + " ontbreekt; verplicht zolang nmc.chs.url is ingesteld");
         }
     }
 

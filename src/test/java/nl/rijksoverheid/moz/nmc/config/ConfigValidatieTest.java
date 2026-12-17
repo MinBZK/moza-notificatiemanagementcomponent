@@ -21,6 +21,8 @@ class ConfigValidatieTest {
     private static final Duration WEEK = Duration.ofDays(7);
     private static final long NOTIFY_CONNECT_MS = 2_000;
     private static final long NOTIFY_READ_MS = 10_000;
+    private static final URI CHS_URL = URI.create("https://chs.example.nl");
+    private static final URI CHS_LINK = URI.create("https://mijnoverheidzakelijk.example.nl/contactgegevens");
 
     @Test
     void geldigeConfiguratie_start() {
@@ -123,6 +125,32 @@ class ConfigValidatieTest {
         assertTrue(fout.getMessage().contains("nmc.fsc.jwks-url"), fout.getMessage());
     }
 
+    @Test
+    void chsZonderUrl_startZonderTokenEnLink() {
+        assertDoesNotThrow(() -> validatie(TestConfig.chs(null, null, null)));
+    }
+
+    @Test
+    void chsMetUrlTokenEnLink_start() {
+        assertDoesNotThrow(() -> validatie(TestConfig.chs(CHS_URL, "token", CHS_LINK)));
+    }
+
+    @Test
+    void chsMetUrlZonderToken_weigertOpTeStarten() {
+        IllegalStateException fout =
+                assertThrows(IllegalStateException.class, () -> validatie(TestConfig.chs(CHS_URL, null, CHS_LINK)));
+
+        assertTrue(fout.getMessage().contains("nmc.chs.bearer-token"), fout.getMessage());
+    }
+
+    @Test
+    void chsMetUrlZonderLink_weigertOpTeStarten() {
+        IllegalStateException fout =
+                assertThrows(IllegalStateException.class, () -> validatie(TestConfig.chs(CHS_URL, "token", null)));
+
+        assertTrue(fout.getMessage().contains("nmc.chs.link"), fout.getMessage());
+    }
+
     private static ConfigValidatie validatie(
             Duration timeout, VerzendbudgetConfig verzendbudget, Duration wistermijn, Duration bewaartermijn) {
         return new ConfigValidatie(
@@ -132,7 +160,8 @@ class ConfigValidatieTest {
                 TestConfig.wissen(wistermijn),
                 TestConfig.afleverbewijs(bewaartermijn),
                 TestConfig.fscUit(),
-                TestConfig.notifyClient(NOTIFY_CONNECT_MS, NOTIFY_READ_MS));
+                TestConfig.notifyClient(NOTIFY_CONNECT_MS, NOTIFY_READ_MS),
+                TestConfig.chsUit());
     }
 
     private static ConfigValidatie validatie(long notifyConnectMs, long notifyReadMs) {
@@ -143,7 +172,8 @@ class ConfigValidatieTest {
                 TestConfig.wissen(WEEK),
                 TestConfig.afleverbewijs(WEEK),
                 TestConfig.fscUit(),
-                TestConfig.notifyClient(notifyConnectMs, notifyReadMs));
+                TestConfig.notifyClient(notifyConnectMs, notifyReadMs),
+                TestConfig.chsUit());
     }
 
     private static ConfigValidatie validatie(FscConfig fsc) {
@@ -154,6 +184,19 @@ class ConfigValidatieTest {
                 TestConfig.wissen(WEEK),
                 TestConfig.afleverbewijs(WEEK),
                 fsc,
-                TestConfig.notifyClient(NOTIFY_CONNECT_MS, NOTIFY_READ_MS));
+                TestConfig.notifyClient(NOTIFY_CONNECT_MS, NOTIFY_READ_MS),
+                TestConfig.chsUit());
+    }
+
+    private static ConfigValidatie validatie(ChsConfig chs) {
+        return new ConfigValidatie(
+                TestConfig.taak(),
+                TestConfig.webhook(TIMEOUT),
+                TestConfig.verzendbudget(10, 5, 5),
+                TestConfig.wissen(WEEK),
+                TestConfig.afleverbewijs(WEEK),
+                TestConfig.fscUit(),
+                TestConfig.notifyClient(NOTIFY_CONNECT_MS, NOTIFY_READ_MS),
+                chs);
     }
 }

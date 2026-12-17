@@ -53,6 +53,9 @@ class FscToegangFilterTest {
     private static final String FEED = "/api/nmc/v1/notificaties/events";
     private static final String JWKS = "/api/nmc/v1/.well-known/jwks.json";
     private static final String CONTACTHERSTEL = "/api/nmc/v1/contactherstellen/" + UUID.randomUUID();
+    private static final String CHS_CALLBACK = "/api/nmc/v1/chs-callback";
+    private static final String CHS_TERUGMELDING =
+            "{\"contactherstelId\": \"" + UUID.randomUUID() + "\", \"status\": \"afgerond\"}";
 
     private static final UUID DV_A = UUID.fromString("00000000-0000-4000-8000-00000000000a");
     private static final UUID DV_B = UUID.fromString("00000000-0000-4000-8000-00000000000b");
@@ -319,6 +322,29 @@ class FscToegangFilterTest {
     @Test
     void contactherstel_metToken_bereiktDeController() {
         metToken(OIN_A).when().get(CONTACTHERSTEL).then().statusCode(501);
+    }
+
+    // De CHS is geen dienstverlener, maar de callback valt zoals elke controller onder de controle.
+    @Test
+    void chsCallback_zonderToken_geeft401() {
+        given().contentType(ContentType.JSON)
+                .body(CHS_TERUGMELDING)
+                .when()
+                .post(CHS_CALLBACK)
+                .then()
+                .statusCode(401)
+                .header("WWW-Authenticate", "Bearer");
+    }
+
+    @Test
+    void chsCallback_metToken_bereiktDeController() {
+        metToken(OIN_A)
+                .contentType(ContentType.JSON)
+                .body(CHS_TERUGMELDING)
+                .when()
+                .post(CHS_CALLBACK)
+                .then()
+                .statusCode(501);
     }
 
     @Test

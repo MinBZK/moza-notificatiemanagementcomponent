@@ -136,11 +136,17 @@ ook alleen een identificatie doorgeven en de NMC de regie laten.
   eventfeed, zie hieronder.
 - `GET /api/nmc/v1/.well-known/jwks.json`: de publieke sleutel van de webhook-JWT, en tijdens
   een sleutelwissel een tweede.
-- `POST /api/nmc/v1/contactherstellen` en `GET` en `PATCH .../contactherstellen/{contactherstelId}`:
-  alleen het contract en `ContactherstelController`. Elke operatie antwoordt 501
-  (`Problems.notImplemented`), na de bodyvalidatie uit het contract. Alle drie hebben `@Logboek`:
-  het starten met de gehashte ontvanger als betrokkene, de andere twee voorlopig met de
-  dienstverlener.
+- `POST /api/nmc/v1/contactherstellen`: `ContactherstelService` zet de aanvraag ongewijzigd door
+  naar de Contactherstelservice (CHS), met het OIN en de naam van de dienstverlener als
+  organisatie, en de controller antwoordt 202 met het antwoord van de CHS. De NMC toetst en bewaart
+  niets. Een 404 van de CHS (geen profiel) wordt 400, elke andere fout 500; zonder `nmc.chs.url`
+  antwoordt het 501. `GET` en `PATCH .../contactherstellen/{contactherstelId}` antwoorden 501
+  (`Problems.notImplemented`), na de bodyvalidatie uit het contract. Alle drie hebben
+  `@Logboek`: het starten met de gehashte ontvanger als betrokkene, de andere twee voorlopig met
+  de dienstverlener.
+- `POST /api/nmc/v1/chs-callback`: het endpoint voor de terugmelding van de CHS
+  (`ChsCallbackController`). Het antwoordt 501, na de bodyvalidatie uit het contract, en valt
+  zoals elke controller onder de controle van het FSC-toegangstoken.
 
 **Security headers.** Elk antwoord op de app-poort, ook een foutantwoord dat Quarkus zelf maakt
 (zoals de 413), draagt de headers uit de API Design Rules (transport security): `Strict-Transport-Security`, `X-Content-Type-Options`,
@@ -402,8 +408,8 @@ Wissen is een wistaak, verwijderen een onderhoudstaak.
 ### Nog niet gebouwd
 
 - een endpoint om de status van één notificatie op te vragen;
-- contactherstel (alleen het contract staat er), en dus ook de keuze tussen herverzending en
-  contactherstel. Laat daar
+- contactherstel zelf: alleen het doorzetten van een start naar de CHS staat er, niet de status,
+  de verwerking van de terugmelding of de keuze tussen herverzending en contactherstel. Laat daar
   een uitbreidingspunt voor open en bouw het niet zonder afstemming;
 - de handler voor `ONGELDIG_MELDEN` (wacht op een operatie in het Profielservice-contract);
 - de Templating Service-koppeling: templates staan als vaste NotifyNL-template-IDs in
@@ -415,9 +421,10 @@ Wissen is een wistaak, verwijderen een onderhoudstaak.
 ## Technische stack
 
 - **Runtime:** Quarkus 3.40.1, Java 25; één Maven-module met wrapper `./mvnw`
-- **API:** contract-first uit `META-INF/openapi.yaml`, `META-INF/contactherstel-openapi.json`
-  en `openapi-callback/notifynl-callback-openapi.yaml`, Quarkus REST + Jackson
-- **Uitgaande clients:** quarkus-openapi-generator voor Profielservice en NotifyNL; één
+- **API:** contract-first uit `META-INF/openapi.yaml`, `META-INF/contactherstel-openapi.json`,
+  `openapi-callback/notifynl-callback-openapi.yaml` en `openapi-callback/chs-callback-openapi.yaml`,
+  Quarkus REST + Jackson
+- **Uitgaande clients:** quarkus-openapi-generator voor Profielservice, NotifyNL en CHS; één
   REST-client voor de webhooks van de dienstverleners, met de URL per aanroep (`@Url`)
 - **Persistentie:** PostgreSQL 18 + Hibernate ORM Panache + Flyway; in tests een embedded
   PostgreSQL (Zonky)
@@ -462,6 +469,12 @@ dummywaarden.
 
 Ook `quarkus.rest-client.profielservice.url` en `quarkus.rest-client.notify.url` hebben buiten
 `%test` geen default. Prod-config loopt via env-vars: zie [`zad-deploy.md`](zad-deploy.md).
+
+`nmc.chs.url` is optioneel: zonder url start de NMC geen contactherstel. Met een url zijn
+`nmc.chs.bearer-token` (het token naar de CHS) en `nmc.chs.link` (de `organisatie.link` bij elke
+start) verplicht, anders start de applicatie niet (`ConfigValidatie`). Url en token gaan via
+`quarkus.rest-client.chs.url` en `quarkus.openapi-generator.chs_api_yaml.auth.bearer.bearer-token`
+naar de gegenereerde client.
 
 ## Configuratie met een default
 

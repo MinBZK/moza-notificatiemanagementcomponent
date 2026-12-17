@@ -12,10 +12,10 @@ hieronder kan hij niet afdwingen.
 
 - **Packages zijn technisch ingedeeld**: `controller/`, `service/`, `domain/`, `repository/`,
   `client/<systeem>/`, `job/`, `helper/`, `validation/`, `config/` (`@ConfigMapping`-interfaces).
-  Uitzondering: `notifynlcallback/` heeft een eigen `controller/` en `filter/`, omdat het uit een
-  eigen contract komt.
-- **`service/` is per domein onderverdeeld**: `aanname/`, `feed/`, `onderhoud/`, `receipt/`,
-  `sleutel/`, `taak/`, `toegang/`, `verzending/` en `webhook/`, elk met de eigen exceptions. Direct in
+  Uitzondering: `notifynlcallback/` en `chscallback/` hebben een eigen `controller/` (en
+  `notifynlcallback/` een `filter/`), omdat ze uit een eigen contract komen.
+- **`service/` is per domein onderverdeeld**: `aanname/`, `contactherstel/`, `feed/`, `onderhoud/`,
+  `receipt/`, `sleutel/`, `taak/`, `toegang/`, `verzending/` en `webhook/`, elk met de eigen exceptions. Direct in
   `service/` staat wat meerdere domeinen delen en zelf van geen domein afhangt:
   `Overgangsfunctie`, `Opruimtermijnen`, `Verzendbeleid`, `DvProvider`, `BerichtType` en `Regie`. `taak/`,
   `sleutel/` en `feed/` hangen van geen ander domein af; de handlers staan bij hun domein en
