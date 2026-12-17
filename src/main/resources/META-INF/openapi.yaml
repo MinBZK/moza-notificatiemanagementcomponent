@@ -490,7 +490,9 @@ components:
         dienst:
           type: string
           minLength: 1
-          pattern: '^.*\S.*$'
+          # De kolom is varchar(255), en een NUL-teken kan PostgreSQL niet opslaan.
+          maxLength: 255
+          pattern: '^(?!.*\x00).*\S.*$'
           description: Naam van de dienst waarvoor de notificatie wordt verstuurd (optioneel)
         berichtType:
           type: string

@@ -14,6 +14,7 @@ import jakarta.inject.Inject;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.api.SendAMessageApi;
 import nl.rijksoverheid.moz.nmc.client.profielservice.generated.api.ProfielApi;
 import nl.rijksoverheid.moz.nmc.domain.Notificatie;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** De intake is een aanname: 202 na de commit, zonder aanroep van de Profielservice of NotifyNL. */
@@ -164,6 +166,40 @@ class CentraleNotificatieControllerTest {
                 .statusCode(400);
 
         assertEquals(0, LeesHelper.aantalNotificaties());
+    }
+
+    // ZAP-bevinding uit MinBZK/MijnOverheidZakelijk#1171: de kolom is varchar(255) en PostgreSQL slaat geen
+    // NUL-teken op. Zo'n dienst kwam door de validatie, liep vast op de insert en gaf 500 in plaats van 400.
+    @ParameterizedTest
+    @MethodSource("dienstDieDeKolomNietOpslaat")
+    void notificatieAannemen_dienstTeLangOfMetNulTeken_retourneert400(String dienst) {
+        given().contentType(ContentType.JSON)
+                .body(aanvraag("Stuurgroep Agenda", "\"dienst\": \"" + dienst + "\","))
+                .when()
+                .post(PAD)
+                .then()
+                .statusCode(400);
+
+        assertEquals(0, LeesHelper.aantalNotificaties());
+    }
+
+    // Het NUL-teken gaat als JSON-escape (U+0000) mee; een kaal NUL-teken is geen geldige JSON.
+    static Stream<String> dienstDieDeKolomNietOpslaat() {
+        return Stream.of("x".repeat(256), "x".repeat(2100), "Parkeer\\u0000vergunning");
+    }
+
+    @Test
+    void notificatieAannemen_dienstVan255Tekens_retourneert202EnBewaartHemHeel() {
+        String id = given().contentType(ContentType.JSON)
+                .body(aanvraag("Stuurgroep Agenda", "\"dienst\": \"" + "x".repeat(255) + "\","))
+                .when()
+                .post(PAD)
+                .then()
+                .statusCode(202)
+                .extract()
+                .path("notificatieId");
+
+        assertEquals("x".repeat(255), LeesHelper.notificatie(UUID.fromString(id)).getDienst());
     }
 
     // Boven de grens van quarkus.http.limits.max-body-size leest de server de body niet in. Met
