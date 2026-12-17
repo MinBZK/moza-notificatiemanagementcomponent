@@ -56,7 +56,8 @@ class OvergangsfunctieTest {
     @Test
     void neemAan_nieuweNotificatie_staatOpAangenomenMetEventNul() {
         UUID id = QuarkusTransaction.requiringNew().call(() -> {
-            Notificatie notificatie = new Notificatie(NotificatieFixtures.DV_ID, OffsetDateTime.now());
+            Notificatie notificatie =
+                    new Notificatie(NotificatieFixtures.DV_ID, UUID.randomUUID(), OffsetDateTime.now());
             overgangsfunctie.neemAan(notificatie);
 
             return notificatie.getId();
@@ -260,7 +261,8 @@ class OvergangsfunctieTest {
     // vertrekpunt te testen is zonder de hele keten te doorlopen. De versie blijft 0.
     private UUID aangenomenNotificatieMetStatus(NotificatieStatus status) {
         UUID id = QuarkusTransaction.requiringNew().call(() -> {
-            Notificatie notificatie = new Notificatie(NotificatieFixtures.DV_ID, OffsetDateTime.now());
+            Notificatie notificatie =
+                    new Notificatie(NotificatieFixtures.DV_ID, UUID.randomUUID(), OffsetDateTime.now());
             overgangsfunctie.neemAan(notificatie);
 
             return notificatie.getId();

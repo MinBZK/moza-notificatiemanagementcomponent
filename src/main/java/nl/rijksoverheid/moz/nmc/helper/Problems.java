@@ -19,6 +19,10 @@ public final class Problems {
     public static final URI TYPE_QUOTUM_OVERSCHREDEN =
             URI.create("https://mijnoverheidzakelijk.nl/nmc/problemen/quotum-overschreden");
 
+    /** Probleemtype van een al gebruikte referentieId bij de aanname (409); staat ook in openapi.yaml. */
+    public static final URI TYPE_REFERENTIE_ID_BESTAAT_AL =
+            URI.create("https://mijnoverheidzakelijk.nl/nmc/problemen/referentie-id-bestaat-al");
+
     private Problems() {}
 
     public static HttpProblem unauthorized(String title, String detail) {
@@ -71,6 +75,16 @@ public final class Problems {
                 .withType(TYPE_QUOTUM_OVERSCHREDEN)
                 .withStatus(Response.Status.TOO_MANY_REQUESTS)
                 .withTitle("Quotum overschreden")
+                .withDetail(detail)
+                .build();
+    }
+
+    /** 409 met een eigen probleemtype, zodat een Dienstverlener een herhaalde referentieId herkent. */
+    public static HttpProblem referentieIdBestaatAl(String detail) {
+        return HttpProblem.builder()
+                .withType(TYPE_REFERENTIE_ID_BESTAAT_AL)
+                .withStatus(Response.Status.CONFLICT)
+                .withTitle("ReferentieId bestaat al")
                 .withDetail(detail)
                 .build();
     }

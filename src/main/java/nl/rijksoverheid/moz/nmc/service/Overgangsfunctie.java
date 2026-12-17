@@ -130,6 +130,7 @@ public class Overgangsfunctie {
         Event event = new Event(
                 notificatie.getDvId(),
                 notificatie.getId(),
+                notificatie.getReferentieId(),
                 notificatie.getVersie(),
                 van,
                 notificatie.getStatus(),

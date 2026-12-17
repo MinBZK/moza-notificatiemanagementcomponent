@@ -9,7 +9,7 @@ paths:
 - **Migraties zijn onveranderlijk na toepassing.** Wijzig een bestaande `V*.sql` nooit; voeg
   een nieuwe toe in `src/main/resources/db/migration/`. Flyway bewaart een checksum per script:
   een gewijzigd script laat de migratie falen op elke database waar het al gedraaid heeft, ook
-  op een previewcluster. De volgende is **V17**.
+  op een previewcluster. De volgende is **V18**.
 - **`R__pentest_dienstverleners.sql` is een repeatable migratie** (zie `docs/zad-deploy.md`):
   aanpassen mag, Flyway draait hem dan opnieuw. Verwijder hem niet zolang de huidige databases
   bestaan: Flyway start dan niet meer op een database waar hij gedraaid heeft.
@@ -24,6 +24,8 @@ paths:
   dezelfde migratie uit de oude, en laat de `DROP COLUMN` pas volgen als niets hem meer leest.
   De contract-migratie gaat in een latere uitrol dan de expand, als geen pod met de oude code
   meer draait. V4 (expand), V5 (overstap en backfill) en V6 (contract) zijn het voorbeeld.
+  Een migratie die de oude code toch laat falen, zoals V17 met een kolom die meteen `NOT NULL`
+  is, vraagt een uitrol zonder overlap van pods (`docs/zad-deploy.md`). Noem dat in de PR.
 - **Gepartitioneerde tabellen (`event`, `taak`) hebben de partitiesleutel in de primary key.**
   Een query op `taak` noemt daarom de `soort`, anders zoekt PostgreSQL in elke partitie. Een
   nieuwe `TaakSoort` vraagt een migratie met een nieuwe partitie.
@@ -36,7 +38,7 @@ paths:
   het script zelf negeert Flyway. Flyway moet zijn vergrendeling dan op de sessie nemen
   (`flyway.postgresql.transactional.lock=false`), anders wacht de bouw eindeloos op Flyways eigen
   transactie. Faalt de bouw halverwege, dan blijft er een `INVALID` index achter die handmatig
-  gedropt moet worden. V3, V9 en V16 doen het bewust zonder, omdat die
+  gedropt moet worden. V3, V9, V16 en V17 doen het bewust zonder, omdat die
   indexen er vóór de eerste productiedata waren; V15 omdat de retentiejob het register tot dan
   op zeven dagen hield.
 - **De databaserol heeft timeouts** (V15): `statement_timeout` 30s, `transaction_timeout` 1min,

@@ -7,11 +7,11 @@ asynchrone bezorgstatus:
 
 1. Een Dienstverlener (rechtstreeks, of via een OMC) roept
    `POST /api/nmc/v1/centraal/notificaties` aan met een identificatie (BSN/KVK/RSIN),
-   dienst, berichttype en optionele berichtgegevens. De dienstverlener volgt uit
-   het FSC-toegangstoken.
+   dienst, berichttype, optionele berichtgegevens en een eigen `referentieId` (UUID). De
+   dienstverlener volgt uit het FSC-toegangstoken.
 2. De NMC slaat de notificatie (status `aangenomen`, versleutelde ontvanger en
    berichtgegevens) en een verzendtaak op in één transactie en antwoordt `202` met
-   het `notificatieId`.
+   de `referentieId`. Het interne id van de notificatie gaat niet naar buiten.
 3. Een worker claimt de verzendtaak, haalt de contactgegevens op bij de
    **Profielservice** en verstuurt de e-mail via **NotifyNL**
    (`POST /v2/notifications/email`) met het id van de verzendpoging als
@@ -41,7 +41,7 @@ Naast het centraal profiel ondersteunt de NMC het **decentraal profiel**: de
 aanroeper (doorgaans een OMC) heeft de contactgegevens zelf al bepaald en levert
 het e-mailadres rechtstreeks aan via `POST /api/nmc/v1/decentraal/notificaties`
 (e-mailadres, berichttype en optionele berichtgegevens). De NMC slaat de
-Profielservice-lookup over; de rest (opslaan, `notificatieId` retourneren, asynchrone
+Profielservice-lookup over; de rest (opslaan, `referentieId` retourneren, asynchrone
 bezorgstatus via de NotifyNL-callback, feed en webhook) is identiek aan het centraal
 profiel.
 
@@ -262,14 +262,18 @@ een OIN dat niet is aangesloten `403`. Lokaal en in de tests staat die controle 
 
 - **`POST /centraal/notificaties`**: neemt de notificatie aan op een identificerend
   nummer; de verzendtaak haalt later het adres op bij de Profielservice.
-  Retourneert `202` met `notificatieId`, `400` bij een onbekend
-  berichttype, en `429` als het quotum van de Dienstverlener voor vandaag bereikt is.
+  Retourneert `202` met de `referentieId`, `400` bij een onbekend
+  berichttype, `409` bij een `referentieId` die de Dienstverlener al gebruikte, en `429` als
+  het quotum van de Dienstverlener voor vandaag bereikt is.
 - **`POST /decentraal/notificaties`**: idem voor een meegegeven e-mailadres (geen
   Profielservice-lookup). Retourneert `202`, `400` bij een onbekend berichttype of
   een ongeldig e-mailadres, en `429` bij het quotum.
-  Beide aannames accepteren een optionele `dvRef`, de eigen referentie van de
-  Dienstverlener: een herhaalde aanvraag met dezelfde referentie en inhoud geeft `202`
-  met het bestaande `notificatieId` en maakt geen tweede notificatie.
+  Beide aannames eisen een `referentieId`: een UUID die de Dienstverlener per notificatie
+  aanmaakt en waaraan hij de notificatie volgt (het `subject` van elk event). Een aanvraag
+  met een `referentieId` die de Dienstverlener al gebruikte geeft `409`, ongeacht de
+  inhoud, en maakt geen tweede notificatie. Na een antwoord dat niet aankwam stuurt de
+  Dienstverlener dus dezelfde `referentieId` opnieuw: `409` betekent dat de eerste
+  aanvraag is aangenomen.
 - **`GET /notificaties/events?cursor=&limiet=`**: de events van de eigen
   notificaties als CloudEvents, in commitvolgorde, met de cursor voor de volgende
   pagina. Zonder cursor vanaf het oudste beschikbare event. `400` bij een ongeldige
