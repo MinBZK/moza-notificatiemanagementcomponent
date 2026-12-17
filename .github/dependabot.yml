@@ -13,10 +13,17 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "io.quarkiverse.openapi.generator:quarkus-openapi-generator"
         update-types: ["version-update:semver-major"]
+      # De tests draaien op dezelfde PostgreSQL-major als docker-compose; we blijven voorlopig op 18.
+      - dependency-name: "io.zonky.test.postgres:*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "docker-compose"
     directory: "/"
     schedule:
       interval: "weekly"
+    ignore:
+      # We blijven voorlopig op PostgreSQL 18; een nieuwe major kiezen we zelf.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "docker"
     directory: "/.clusterfuzzlite"
     schedule:
