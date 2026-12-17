@@ -329,7 +329,7 @@ Wissen is een wistaak, verwijderen een onderhoudstaak.
   REST-client voor de webhooks van de dienstverleners, met de URL per aanroep (`@Url`)
 - **Persistentie:** PostgreSQL 18 + Hibernate ORM Panache + Flyway; in tests een embedded
   PostgreSQL (Zonky)
-- **Test:** JUnit 5, REST-assured, Mockito, Jazzer (fuzzing)
+- **Test:** JUnit 6, REST-assured, Mockito, Jazzer (fuzzing)
 - **Fouten:** RFC 9457 `application/problem+json` via quarkus-http-problem
 - **Audit:** LDV-wrapper (`logboekdataverwerking`), standaard uitgeschakeld
 - **Image:** jib, `eclipse-temurin:25-jre`, draait als uid 1001

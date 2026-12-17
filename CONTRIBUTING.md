@@ -18,7 +18,7 @@ Gebruik de [issue templates](.github/ISSUE_TEMPLATE/) voor het melden van bugs o
 
 ### Codestijl
 
-- Java 25, Quarkus 3.x
+- Java 25, Quarkus 4.x
 - Bestaande conventies in de codebase volgen
 - Opmaak via Spotless met palantir-java-format: `./mvnw spotless:apply` zet hem recht, `./mvnw verify`
   faalt bij afwijkende opmaak
