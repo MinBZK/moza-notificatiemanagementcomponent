@@ -149,7 +149,10 @@ en `Cache-Control: no-store` via `CacheControlFilter`, alleen als het antwoord g
 `Cache-Control` heeft. Zo houdt de JWKS zijn `max-age`. HSTS staat in de applicatie omdat via FSC
 de outway en de inway TLS afhandelen en hem niet zetten; op de directe route van ZAD zet het
 platform een eigen HSTS-header. De beheerpoort (`/q/metrics`) is niet publiek en krijgt deze
-headers niet.
+headers niet. Het OpenAPI-document op `/q/openapi` krijgt daarnaast
+`Access-Control-Allow-Origin: *`, zodat een browser op een ander domein het kan lezen; de API
+zelf niet. Hoe de NMC zich tot de API Design Rules en het CloudEvents-profiel verhoudt, staat in
+[`standaarden.md`](standaarden.md).
 
 ### Aanname
 

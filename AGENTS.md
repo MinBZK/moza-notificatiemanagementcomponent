@@ -150,6 +150,28 @@ podman compose up -d                    # PostgreSQL voor dev-mode (docker compo
 - Jackson, OpenTelemetry en Guava zijn in `pom.xml` bewust boven de Quarkus-BOM getild vanwege
   security-advisories. Haal zo'n override pas weg als de Quarkus-BOM zelf een veilige versie levert.
 
+## Standaarden
+
+De OpenAPI Specification, de API Design Rules en het NL GOV profile for CloudEvents zijn verplicht
+(pas toe of leg uit). Wat de NMC per regel doet en welke afwijking bewust is, staat in
+[`docs/standaarden.md`](docs/standaarden.md). Raakt een wijziging het contract, een pad, een
+header, een foutantwoord of het CloudEvent, toets haar dan hieraan:
+
+- **Paden** zijn zelfstandige naamwoorden, collecties in het meervoud, kebab-case, met `/v1` en
+  zonder slash aan het eind. Query-parameters zijn camelCase. Geen BSN, KVK-nummer, RSIN of
+  e-mailadres in een pad of query.
+- **Elk antwoord** draagt `API-Version` en de security headers; een fout is
+  `application/problem+json` met `status`, `title` en `detail`. Een tijd gaat als `date-time` in
+  UTC over de lijn.
+- **Het OpenAPI-document** blijft in JSON op te halen, zonder token en met
+  `Access-Control-Allow-Origin: *`; de API krijgt geen CORS-header.
+- **Het CloudEvent** houdt `specversion` `1.0`, een `id` dat in de feed en op de webhook gelijk
+  is, `source` als `urn:nld:oin:<OIN>:systeem:<naam>`, `type` in reverse domain name notation,
+  `subject` als het kale id en `time` als het moment van vastleggen. Geen gevoelig gegeven in een
+  contextattribuut.
+- **Een nieuwe afwijking** komt met de regel en de reden in `docs/standaarden.md` en in de PR. Los
+  je een open punt op, haal het daar weg.
+
 ## Commentaar en documentatie
 
 - **Compact**: één of twee zinnen die zeggen wát er niet vanzelf spreekt en waaróm. De afweging
