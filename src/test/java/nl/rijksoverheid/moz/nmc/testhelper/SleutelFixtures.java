@@ -1,12 +1,12 @@
 package nl.rijksoverheid.moz.nmc.testhelper;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.smallrye.config.PropertiesConfigSource;
 import io.smallrye.config.SmallRyeConfigBuilder;
 import java.util.HashMap;
 import java.util.Map;
 import nl.rijksoverheid.moz.nmc.service.sleutel.ConfigKekProvider;
 import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
+import tools.jackson.databind.ObjectMapper;
 
 /** KEK's en het sleutelbeheer dat ermee werkt, voor tests zonder Quarkus. */
 public final class SleutelFixtures {

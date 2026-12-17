@@ -1,8 +1,5 @@
 package nl.rijksoverheid.moz.nmc.client.notifynl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.logging.Log;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.validation.constraints.NotNull;
@@ -23,6 +20,9 @@ import nl.rijksoverheid.moz.nmc.client.notifynl.generated.model.SendEmailRequest
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.model.SendEmailResponse;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * De adapter naar NotifyNL: verstuurt een e-mail, zoekt een eerdere verzending op de eigen referentie
@@ -218,14 +218,14 @@ public class NotifyNLVerzendAdapter {
             JsonNode fouten = OBJECT_MAPPER.readTree(body).path("errors");
 
             for (JsonNode fout : fouten) {
-                if ("ValidationError".equals(fout.path("error").asText())
-                        && fout.path("message").asText().startsWith("email_address")) {
+                if ("ValidationError".equals(fout.path("error").asString(""))
+                        && fout.path("message").asString("").startsWith("email_address")) {
                     return true;
                 }
             }
 
             return false;
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return false;
         }
     }

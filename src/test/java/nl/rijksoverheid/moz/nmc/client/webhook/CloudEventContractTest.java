@@ -5,8 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.path.json.JsonPath;
 import jakarta.inject.Inject;
@@ -20,6 +18,8 @@ import nl.rijksoverheid.moz.nmc.domain.NotificatieStatus;
 import nl.rijksoverheid.moz.nmc.domain.Reden;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Serialiseert het CloudEvent met de ObjectMapper van Quarkus, die ook de rest-client gebruikt, en
@@ -49,35 +49,34 @@ class CloudEventContractTest {
         bevestigVelden(json.get("data"), spec.getMap("components.schemas.NotificatieStatusData"));
 
         assertTrue(json.get("time").isTextual(), "time hoort een ISO-8601-string te zijn, geen getal");
-        assertDoesNotThrow(() -> OffsetDateTime.parse(json.get("time").asText()));
-        assertDoesNotThrow(() -> UUID.fromString(json.get("id").asText()), "id hoort de UUID van het event te zijn");
-        assertDoesNotThrow(() -> UUID.fromString(json.get("subject").asText()));
-        assertEquals(SOURCE, json.get("source").asText());
+        assertDoesNotThrow(() -> OffsetDateTime.parse(json.get("time").asString()));
+        assertDoesNotThrow(() -> UUID.fromString(json.get("id").asString()), "id hoort de UUID van het event te zijn");
+        assertDoesNotThrow(() -> UUID.fromString(json.get("subject").asString()));
+        assertEquals(SOURCE, json.get("source").asString());
         assertTrue(
                 json.get("sequence").isTextual(), "sequence hoort volgens de CloudEvents-extensie een string te zijn");
         // Met voorloopnullen, zodat de tekstvergelijking uit de sequence-extensie de volgorde geeft.
-        assertEquals(19, json.get("sequence").asText().length());
+        assertEquals(19, json.get("sequence").asString().length());
         assertEquals(
                 json.get("data").get("versie").asLong(),
-                Long.parseLong(json.get("sequence").asText()));
+                Long.parseLong(json.get("sequence").asString()));
         List<String> statussen = spec.getList("components.schemas.NotificatieStatus.enum", String.class);
         assertTrue(
-                statussen.contains(json.get("data").get("nieuweStatus").asText()),
+                statussen.contains(json.get("data").get("nieuweStatus").asString()),
                 "data.nieuweStatus hoort een waarde uit de NotificatieStatus-enum te zijn");
         assertTrue(
-                statussen.contains(json.get("data").get("vorigeStatus").asText()),
+                statussen.contains(json.get("data").get("vorigeStatus").asString()),
                 "data.vorigeStatus hoort een waarde uit de NotificatieStatus-enum te zijn");
         List<String> redenen = spec.getList("components.schemas.Reden.enum", String.class);
         assertTrue(
-                redenen.contains(json.get("data").get("reden").asText()),
+                redenen.contains(json.get("data").get("reden").asString()),
                 "data.reden hoort een waarde uit de Reden-enum te zijn");
     }
 
     // Elk verplicht veld aanwezig en geen veld dat het schema niet kent.
     @SuppressWarnings("unchecked")
     private static void bevestigVelden(JsonNode json, Map<String, Object> schema) {
-        Set<String> velden = new HashSet<>();
-        json.fieldNames().forEachRemaining(velden::add);
+        Set<String> velden = new HashSet<>(json.propertyNames());
 
         assertTrue(
                 velden.containsAll((List<String>) schema.get("required")),

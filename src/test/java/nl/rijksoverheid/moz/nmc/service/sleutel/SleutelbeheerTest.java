@@ -11,7 +11,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
@@ -28,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import tools.jackson.databind.ObjectMapper;
 
 @Tag("unit")
 class SleutelbeheerTest {
@@ -60,6 +60,36 @@ class SleutelbeheerTest {
                 sleutelbeheer.versleutel(ID, Ontvanger.email("burger@example.nl"), personalisation);
 
         assertEquals(personalisation, sleutelbeheer.ontsleutelPersonalisation(ID, gegevens));
+    }
+
+    // Rijen van vóór de overstap op Jackson 3 bevatten JSON zoals Jackson 2 die schreef. De bytes staan
+    // hier letterlijk, zodat een andere serialisatie de test niet stil laat meebewegen.
+    @Test
+    void ontsleutel_jsonZoalsJackson2DieSchreef_levertOntvangerEnPersonalisationOp() {
+        Sleutelbeheer alsJackson2 = new Sleutelbeheer(kekProvider(), new ObjectMapper() {
+            @Override
+            public byte[] writeValueAsBytes(Object value) {
+                String json = value instanceof Ontvanger
+                        ? "{\"soort\":\"KVK\",\"waarde\":\"12345678\"}"
+                        : "{\"naam\":\"Voorbeeld BV\",\"bedrag\":\"€ 12,50\"}";
+
+                return json.getBytes(StandardCharsets.UTF_8);
+            }
+        });
+        VersleuteldeGegevens gegevens = alsJackson2.versleutel(ID, Ontvanger.email("genegeerd@example.nl"), Map.of());
+
+        assertEquals(new Ontvanger(Ontvanger.Soort.KVK, "12345678"), sleutelbeheer.ontsleutelOntvanger(ID, gegevens));
+        assertEquals(
+                Map.of("naam", "Voorbeeld BV", "bedrag", "€ 12,50"),
+                sleutelbeheer.ontsleutelPersonalisation(ID, gegevens));
+    }
+
+    // Een oudere pod leest tijdens een rolling deploy wat deze versie schrijft; de vorm moet dus gelijk blijven.
+    @Test
+    void versleutel_ontvanger_schrijftDezelfdeJsonAlsJackson2() {
+        assertEquals(
+                "{\"soort\":\"EMAIL\",\"waarde\":\"a@b.nl\"}",
+                new String(new ObjectMapper().writeValueAsBytes(Ontvanger.email("a@b.nl")), StandardCharsets.UTF_8));
     }
 
     @Test

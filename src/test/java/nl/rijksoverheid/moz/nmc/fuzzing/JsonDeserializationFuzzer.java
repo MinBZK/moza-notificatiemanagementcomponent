@@ -1,12 +1,12 @@
 package nl.rijksoverheid.moz.nmc.fuzzing;
 
 import com.code_intelligence.jazzer.api.FuzzedDataProvider;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import nl.rijksoverheid.moz.nmc.api.model.DecentraleNotificatieAanvraagRequest;
 import nl.rijksoverheid.moz.nmc.api.model.NotificatieAanvraagRequest;
 import nl.rijksoverheid.moz.nmc.api.model.NotificatieResponse;
 import nl.rijksoverheid.moz.nmc.notifynlcallback.api.model.AfleverstatusRequest;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Standalone fuzz target for ClusterFuzzLite.
@@ -16,8 +16,8 @@ import nl.rijksoverheid.moz.nmc.notifynlcallback.api.model.AfleverstatusRequest;
  */
 public class JsonDeserializationFuzzer {
 
-    // Registers the modules on the classpath, among them JSR-310 for AfleverstatusRequest.created_at.
-    private static final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+    // Jackson 3 supports java.time itself, so AfleverstatusRequest.created_at needs no module.
+    private static final ObjectMapper mapper = new ObjectMapper();
 
     private static final Class<?>[] MESSAGE_TYPES = {
         NotificatieAanvraagRequest.class,
@@ -31,7 +31,7 @@ public class JsonDeserializationFuzzer {
         String json = data.consumeRemainingAsString();
         try {
             mapper.readValue(json, targetType);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             // Expected for malformed or mismatched JSON; anything else propagates as a finding.
         }
     }

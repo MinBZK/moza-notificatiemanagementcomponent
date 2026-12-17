@@ -138,6 +138,23 @@ class NotifyNLVerzendAdapterTest {
         assertFalse(NotifyNLVerzendAdapter.isAdresAfwijzing(fout(403, NotifyNLFixtures.ADRES_AFGEWEZEN)));
     }
 
+    // Een fout met een object of array waar tekst hoort, telt als lege tekst; de fouten erna tellen nog mee.
+    @Test
+    void isAdresAfwijzing_foutMetObjectVoorDeAdresfout_isAdresafwijzing() {
+        String body = "{\"errors\":[{\"error\":{\"x\":1},\"message\":[1]},"
+                + "{\"error\":\"ValidationError\",\"message\":\"email_address Not a valid email address\"}]}";
+
+        assertTrue(NotifyNLVerzendAdapter.isAdresAfwijzing(fout(400, body)));
+    }
+
+    @Test
+    void beschrijf_foutMetObjectInPlaatsVanTekst_noemtDeFoutenMetLegeTekst() {
+        String body =
+                "{\"errors\":[{\"error\":{\"x\":1},\"message\":\"m1\"},{\"error\":\"BadRequestError\",\"message\":[2]}]}";
+
+        assertEquals(": m1; BadRequestError: ", NotifyNLFoutmelding.beschrijf(fout(400, body), body));
+    }
+
     private static Response fout(int status, String body) {
         return Response.status(status).entity(body).build();
     }

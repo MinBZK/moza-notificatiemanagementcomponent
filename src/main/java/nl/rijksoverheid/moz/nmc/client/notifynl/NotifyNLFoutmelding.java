@@ -1,12 +1,12 @@
 package nl.rijksoverheid.moz.nmc.client.notifynl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 import java.util.ArrayList;
 import java.util.List;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Vat een foutrespons van NotifyNL samen voor de log. Uit het foutformaat van NotifyNL
@@ -59,10 +59,10 @@ final class NotifyNLFoutmelding {
                     break;
                 }
 
-                fouten.add(schoon(fout.path("error").asText()) + ": "
-                        + schoon(fout.path("message").asText()));
+                fouten.add(schoon(fout.path("error").asString("")) + ": "
+                        + schoon(fout.path("message").asString("")));
             }
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             fouten.clear();
         }
 

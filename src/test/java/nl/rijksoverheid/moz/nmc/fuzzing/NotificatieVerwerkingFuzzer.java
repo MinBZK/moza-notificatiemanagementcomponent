@@ -1,10 +1,6 @@
 package nl.rijksoverheid.moz.nmc.fuzzing;
 
 import com.code_intelligence.jazzer.api.FuzzedDataProvider;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.quarkiverse.httpproblem.HttpProblem;
 import jakarta.validation.Validation;
@@ -58,6 +54,11 @@ import nl.rijksoverheid.moz.nmc.testhelper.NotificatieFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.TestConfig;
 import org.eclipse.microprofile.config.ConfigProvider;
 import org.hibernate.validator.messageinterpolation.ParameterMessageInterpolator;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Fuzz target for ClusterFuzzLite. Runs caller-supplied JSON through Jackson, bean validation,
@@ -84,8 +85,9 @@ public class NotificatieVerwerkingFuzzer {
     };
 
     // Same as the Quarkus mapper: unknown properties are ignored.
-    private static final ObjectMapper mapper =
-            new ObjectMapper().findAndRegisterModules().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+    private static final ObjectMapper mapper = JsonMapper.builder()
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .build();
 
     private static final Validator validator = Validation.byDefaultProvider()
             .configure()
@@ -224,7 +226,7 @@ public class NotificatieVerwerkingFuzzer {
         T request;
         try {
             request = mapper.readValue(json, type);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return null;
         }
 

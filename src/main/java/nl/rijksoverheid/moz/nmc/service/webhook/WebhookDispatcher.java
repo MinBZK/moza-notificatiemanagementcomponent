@@ -1,7 +1,5 @@
 package nl.rijksoverheid.moz.nmc.service.webhook;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -12,6 +10,8 @@ import nl.rijksoverheid.moz.nmc.client.webhook.NotificatieStatusEvent;
 import nl.rijksoverheid.moz.nmc.client.webhook.WebhookAdapter;
 import nl.rijksoverheid.moz.nmc.client.webhook.WebhookLeveringException;
 import nl.rijksoverheid.moz.nmc.domain.Cursor;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Levert een bundel events in één aanroep aan de webhook van een Dienstverlener, met een vers
@@ -51,7 +51,7 @@ public class WebhookDispatcher {
     private String serialiseer(List<NotificatieStatusEvent> events) {
         try {
             return objectMapper.writeValueAsString(events);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("De CloudEvents-bundel is niet te serialiseren", e);
         }
     }

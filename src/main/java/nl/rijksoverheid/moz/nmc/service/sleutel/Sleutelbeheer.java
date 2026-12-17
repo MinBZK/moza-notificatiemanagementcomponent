@@ -1,10 +1,6 @@
 package nl.rijksoverheid.moz.nmc.service.sleutel;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
@@ -20,6 +16,9 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import nl.rijksoverheid.moz.nmc.domain.Ontvanger;
 import nl.rijksoverheid.moz.nmc.domain.VersleuteldeGegevens;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Versleutelt ontvanger en personalisation van een notificatie met een eigen AES-256-GCM-sleutel per
@@ -163,7 +162,7 @@ public class Sleutelbeheer {
     private <T> T leesJson(byte[] json, TypeReference<T> type, String veld) {
         try {
             return objectMapper.readValue(json, type);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new OntsleutelenMisluktException("Ontsleutelde " + veld + " is geen geldige JSON");
         }
     }
@@ -216,7 +215,7 @@ public class Sleutelbeheer {
     private byte[] serialiseer(Object waarde) {
         try {
             return objectMapper.writeValueAsBytes(waarde);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Te versleutelen waarde kon niet naar JSON");
         }
     }

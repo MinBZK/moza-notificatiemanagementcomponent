@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.JsonMappingException;
 import io.smallrye.mutiny.Uni;
 import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
@@ -24,6 +23,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DatabindException;
 
 @Tag("unit")
 class WebhookAdapterTest {
@@ -97,10 +98,10 @@ class WebhookAdapterTest {
         assertThrows(WebhookLeveringException.class, () -> adapter.lever(URL, "Bearer jwt", "cursor", body()));
     }
 
-    // Een serialisatiefout ligt aan het NMC, ook al is Jacksons fout een IOException.
+    // Een serialisatiefout ligt aan het NMC, ook al wikkelt de client hem in een ProcessingException.
     @Test
     void lever_serialisatiefout_gaatOngewijzigdDoor() {
-        ProcessingException fout = new ProcessingException(new JsonMappingException(null, "kapot"));
+        ProcessingException fout = new ProcessingException(DatabindException.from((JsonParser) null, "kapot"));
         geeftFout(fout);
 
         assertSame(

@@ -1,6 +1,5 @@
 package nl.rijksoverheid.moz.nmc.client.webhook;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import io.quarkus.logging.Log;
 import io.vertx.core.http.HttpClosedException;
 import io.vertx.core.http.StreamResetException;
@@ -14,6 +13,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeoutException;
 import nl.rijksoverheid.moz.nmc.config.WebhookConfig;
+import tools.jackson.core.JacksonException;
 
 /**
  * Levert een bundel CloudEvents in één POST aan de webhook van een Dienstverlener. Eén poging: de
@@ -81,9 +81,9 @@ public class WebhookAdapter {
         }
     }
 
-    // Alleen een transportfout ligt aan de Dienstverlener. Een serialisatiefout is ook een IOException,
-    // maar ligt aan het NMC. Een fout zonder ProcessingException eromheen verpakt await in een
-    // CompletionException.
+    // Alleen een transportfout ligt aan de Dienstverlener. Een Jackson-fout ligt aan het NMC en gaat
+    // ongewijzigd door, ook als er een IOException omheen zit. Een fout zonder ProcessingException
+    // eromheen verpakt await in een CompletionException.
     private static RuntimeException vertaal(RuntimeException e) {
         if (heeftOorzaak(e, InterruptedException.class)) {
             Thread.currentThread().interrupt();
@@ -91,7 +91,7 @@ public class WebhookAdapter {
             return new WebhookLeveringException("Webhook-levering onderbroken", e);
         }
 
-        if (heeftOorzaak(e, JsonProcessingException.class)
+        if (heeftOorzaak(e, JacksonException.class)
                 || !heeftOorzaak(
                         e,
                         IOException.class,

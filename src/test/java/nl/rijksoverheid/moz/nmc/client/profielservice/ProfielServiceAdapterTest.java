@@ -10,8 +10,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import nl.rijksoverheid.moz.nmc.client.profielservice.generated.api.ProfielApi;
-import nl.rijksoverheid.moz.nmc.client.profielservice.generated.model.ApiProfielserviceV1VoorkeurPost201ResponseScopesInner;
 import nl.rijksoverheid.moz.nmc.client.profielservice.generated.model.ContactgegevenResponse;
+import nl.rijksoverheid.moz.nmc.client.profielservice.generated.model.ContactgegevenResponseScopesInner;
 import nl.rijksoverheid.moz.nmc.client.profielservice.generated.model.PartijResponse;
 import nl.rijksoverheid.moz.nmc.controller.IdentificatieType;
 import org.junit.jupiter.api.BeforeEach;
@@ -143,10 +143,9 @@ class ProfielServiceAdapterTest {
     }
 
     private ContactgegevenResponse gescopedeEmail(String email, String dienstverlenerNaam, String dienstNaam) {
-        ApiProfielserviceV1VoorkeurPost201ResponseScopesInner scope =
-                new ApiProfielserviceV1VoorkeurPost201ResponseScopesInner()
-                        .dienstverlenerNaam(dienstverlenerNaam)
-                        .dienstNaam(dienstNaam);
+        ContactgegevenResponseScopesInner scope = new ContactgegevenResponseScopesInner()
+                .dienstverlenerNaam(dienstverlenerNaam)
+                .dienstNaam(dienstNaam);
 
         return new ContactgegevenResponse()
                 .type(ContactgegevenResponse.TypeEnum.EMAIL)

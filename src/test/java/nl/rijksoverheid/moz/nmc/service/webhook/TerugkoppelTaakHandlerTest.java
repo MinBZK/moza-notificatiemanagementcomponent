@@ -9,9 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.common.http.TestHTTPResource;
@@ -62,6 +59,9 @@ import org.jose4j.keys.resolvers.JwksVerificationKeyResolver;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 
 // %test: nmc.webhook.bundel=3, nmc.webhook.max-mislukkingen=2, herpoging 30s, pauze 15m, feed max-pagina 10.
 @QuarkusTest
@@ -149,9 +149,9 @@ class TerugkoppelTaakHandlerTest {
                 given().when().get(FEED).then().statusCode(200).extract().asString());
         assertEquals(feed.get("events"), geleverdeEvents(WebhookOntvanger.AANROEPEN));
         assertEquals(
-                feed.get("cursor").asText(),
+                feed.get("cursor").asString(),
                 WebhookOntvanger.AANROEPEN.getLast().cursor());
-        assertEquals(Cursor.decodeer(feed.get("cursor").asText()), positie().getPositie());
+        assertEquals(Cursor.decodeer(feed.get("cursor").asString()), positie().getPositie());
 
         Taak taak = terugkoppeltaak();
         assertEquals(TaakStatus.OPEN, taak.getStatus());

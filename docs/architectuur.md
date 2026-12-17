@@ -322,7 +322,7 @@ Wissen is een wistaak, verwijderen een onderhoudstaak.
 
 ## Technische stack
 
-- **Runtime:** Quarkus 3.40.1, Java 25; één Maven-module met wrapper `./mvnw`
+- **Runtime:** Quarkus 4.0.1 met Jackson 3, Java 25; één Maven-module met wrapper `./mvnw`
 - **API:** contract-first uit `META-INF/openapi.yaml`, `META-INF/contactherstel-openapi.json`
   en `openapi-callback/notifynl-callback-openapi.yaml`, Quarkus REST + Jackson
 - **Uitgaande clients:** quarkus-openapi-generator voor Profielservice en NotifyNL; één

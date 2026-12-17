@@ -6,9 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -26,6 +23,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * De echte rest-client tegen een echt HTTP-endpoint: welke antwoorden als mislukt tellen, en wat de
@@ -100,7 +100,7 @@ class WebhookClientIntegratieTest {
                 .path("content");
         assertEquals(1, content.size(), "precies één mediatype verwacht voor de webhook");
         String verzonden = WebhookOntvanger.AANROEPEN.getFirst().contentType();
-        assertEquals(content.fieldNames().next(), verzonden.split(";")[0].trim());
+        assertEquals(content.propertyNames().iterator().next(), verzonden.split(";")[0].trim());
     }
 
     // De body zoals de dispatcher hem serialiseert, met de ObjectMapper van de applicatie.
@@ -116,16 +116,16 @@ class WebhookClientIntegratieTest {
         assertTrue(body.isArray());
         assertEquals(2, body.size());
         JsonNode eerste = body.get(0);
-        assertEquals("1.0", eerste.path("specversion").asText());
+        assertEquals("1.0", eerste.path("specversion").asString());
         assertTrue(eerste.path("time").isTextual(), "time hoort een ISO-8601-string te zijn, geen getal");
-        assertDoesNotThrow(() -> OffsetDateTime.parse(eerste.path("time").asText()));
-        assertEquals(notificatieId.toString(), eerste.path("subject").asText());
+        assertDoesNotThrow(() -> OffsetDateTime.parse(eerste.path("time").asString()));
+        assertEquals(notificatieId.toString(), eerste.path("subject").asString());
         assertTrue(eerste.path("sequence").isTextual(), "sequence hoort een string te zijn");
-        assertEquals("0000000000000000003", eerste.path("sequence").asText());
-        assertEquals("verzonden", eerste.path("data").path("vorigeStatus").asText());
+        assertEquals("0000000000000000003", eerste.path("sequence").asString());
+        assertEquals("verzonden", eerste.path("data").path("vorigeStatus").asString());
         assertEquals(
-                "technisch-mislukt", eerste.path("data").path("nieuweStatus").asText());
-        assertEquals("technisch", eerste.path("data").path("reden").asText());
+                "technisch-mislukt", eerste.path("data").path("nieuweStatus").asString());
+        assertEquals("technisch", eerste.path("data").path("reden").asString());
     }
 
     // Een geweigerde verbinding is een transportfout: de levering is mislukt, niet het NMC.
@@ -169,7 +169,7 @@ class WebhookClientIntegratieTest {
     private String json(NotificatieStatusEvent... events) {
         try {
             return objectMapper.writeValueAsString(List.of(events));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }
