@@ -9,19 +9,19 @@ import nl.rijksoverheid.moz.nmc.api.contactherstel.ContactherstelApi;
 import nl.rijksoverheid.moz.nmc.api.contactherstel.model.ContactherstelStartRequest;
 import nl.rijksoverheid.moz.nmc.api.contactherstel.model.ContactherstelStartResponse;
 import nl.rijksoverheid.moz.nmc.api.contactherstel.model.ContactherstelWijzigingRequest;
-import nl.rijksoverheid.moz.nmc.client.chs.ChsException;
-import nl.rijksoverheid.moz.nmc.client.chs.ChsProfielNietGevondenException;
-import nl.rijksoverheid.moz.nmc.client.chs.generated.model.StartContactherstelResponse;
 import nl.rijksoverheid.moz.nmc.helper.HashHelper;
 import nl.rijksoverheid.moz.nmc.helper.Problems;
 import nl.rijksoverheid.moz.nmc.service.DvProvider;
+import nl.rijksoverheid.moz.nmc.service.NotificatieNietGevondenException;
+import nl.rijksoverheid.moz.nmc.service.contactherstel.ChsStoringException;
 import nl.rijksoverheid.moz.nmc.service.contactherstel.ContactherstelNietBeschikbaarException;
 import nl.rijksoverheid.moz.nmc.service.contactherstel.ContactherstelService;
+import nl.rijksoverheid.moz.nmc.service.contactherstel.ProfielNietGevondenException;
 
 /**
- * Contactherstel starten, opvragen en afronden of intrekken. Starten zet de aanvraag door naar de
- * Contactherstelservice (CHS) en antwoordt met het antwoord van de CHS; is er geen CHS ingesteld, dan
- * antwoordt het 501. Opvragen en bijwerken zijn er nog niet en antwoorden altijd 501. Elke operatie zet
+ * Contactherstel starten, opvragen en afronden of intrekken. Starten zet de aanvraag voor een eigen
+ * notificatie door naar de Contactherstelservice (CHS) en antwoordt met het antwoord van de CHS; is er
+ * geen CHS ingesteld, dan antwoordt het 501. Opvragen en bijwerken zijn er nog niet en antwoorden altijd 501. Elke operatie zet
  * eerst de betrokkene voor het logboek.
  */
 public class ContactherstelController implements ContactherstelApi {
@@ -55,18 +55,20 @@ public class ContactherstelController implements ContactherstelApi {
         logboekContext.setDataSubjectType(String.valueOf(contactherstelStartRequest.getIdentificatieType()));
 
         try {
-            StartContactherstelResponse antwoord = contactherstelService.start(contactherstelStartRequest);
+            ContactherstelService.Uitkomst uitkomst = contactherstelService.start(contactherstelStartRequest);
 
             return Response.accepted(new ContactherstelStartResponse()
-                            .contactherstelId(antwoord.getContactherstelId())
-                            .alLopend(antwoord.getAlLopend()))
+                            .contactherstelId(uitkomst.contactherstelId())
+                            .alLopend(uitkomst.alLopend()))
                     .build();
         } catch (ContactherstelNietBeschikbaarException e) {
             throw nietGeimplementeerd("Contactherstel starten");
-        } catch (ChsProfielNietGevondenException e) {
+        } catch (NotificatieNietGevondenException e) {
+            throw Problems.badRequest("Contactherstel niet gestart", "Het notificatieId is onbekend");
+        } catch (ProfielNietGevondenException e) {
             throw Problems.badRequest(
                     "Contactherstel niet gestart", "Voor de opgegeven identificatie is geen profiel gevonden");
-        } catch (ChsException e) {
+        } catch (ChsStoringException e) {
             throw Problems.serverError("Contactherstel niet gestart", "Contactherstel kan nu niet worden gestart");
         }
     }

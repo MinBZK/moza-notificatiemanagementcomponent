@@ -27,4 +27,12 @@ public interface ChsConfig {
      * Het adres dat de CHS bij elke start als {@code organisatie.link} meekrijgt.
      */
     Optional<URI> link();
+
+    /**
+     * Het token dat de CHS als bearer meestuurt op de terugmelding. Leeg betekent: elke terugmelding
+     * wordt geweigerd. {@code ChsCallbackAuthFilter} leest het zelf, omdat een provider ontstaat
+     * voordat deze mapping er is; het staat hier omdat de mapping elke property onder
+     * {@code nmc.chs} moet kennen.
+     */
+    Optional<String> callbackBearerToken();
 }

@@ -15,11 +15,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ChsCallbackControllerTest {
 
     private static final String PAD = "/api/nmc/v1/chs-callback";
+    private static final String TOKEN = "Bearer test-chs-callback-token-niet-voor-productie";
 
     @ParameterizedTest
     @ValueSource(strings = {"gestart", "afgeleverd", "afgerond", "ingetrokken", "gefaald"})
     void verwerkTerugmelding_geldigeTerugmelding_geeft501(String status) {
         given().contentType(ContentType.JSON)
+                .header("Authorization", TOKEN)
                 .body(Map.of("contactherstelId", UUID.randomUUID().toString(), "status", status))
                 .when()
                 .post(PAD)
@@ -30,9 +32,23 @@ class ChsCallbackControllerTest {
                 .body("detail", equalTo("Het verwerken van een terugmelding van de CHS is nog niet geïmplementeerd"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "Bearer test-callback-token-niet-voor-productie"})
+    void verwerkTerugmelding_zonderHetTokenVanDeChs_geeft401(String authorization) {
+        given().contentType(ContentType.JSON)
+                .header("Authorization", authorization)
+                .body(Map.of("contactherstelId", UUID.randomUUID().toString(), "status", "afgerond"))
+                .when()
+                .post(PAD)
+                .then()
+                .statusCode(401)
+                .body("detail", equalTo("Geldig bearer token vereist"));
+    }
+
     @Test
     void verwerkTerugmelding_statusBuitenDeEnum_geeft400() {
         given().contentType(ContentType.JSON)
+                .header("Authorization", TOKEN)
                 .body(Map.of("contactherstelId", UUID.randomUUID().toString(), "status", "bezorgd"))
                 .when()
                 .post(PAD)
@@ -43,6 +59,7 @@ class ChsCallbackControllerTest {
     @Test
     void verwerkTerugmelding_zonderContactherstelId_geeft400() {
         given().contentType(ContentType.JSON)
+                .header("Authorization", TOKEN)
                 .body(Map.of("status", "afgerond"))
                 .when()
                 .post(PAD)

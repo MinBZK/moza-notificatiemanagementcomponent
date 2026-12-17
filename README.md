@@ -353,7 +353,8 @@ specificaties:
   plaats van een Dienstverlener.
 - `src/main/resources/openapi-callback/chs-callback-openapi.yaml`: `POST /chs-callback`, waarop
   de Contactherstelservice (CHS) een statuswijziging terugmeldt; om dezelfde reden een eigen
-  bestand. Het endpoint antwoordt nog 501.
+  bestand. Het endpoint is net als dat van NotifyNL met een eigen bearer token beveiligd en
+  antwoordt nog 501.
 - `src/main/resources/META-INF/contactherstel-openapi.json`: `POST /contactherstellen` en
   `GET` en `PATCH /contactherstellen/{contactherstelId}`. Een conceptcontract; starten zet de
   aanvraag door naar de CHS, opvragen en bijwerken antwoorden nog 501.
@@ -433,8 +434,11 @@ clients (zie "OpenAPI-specificatie & codegen" hierboven), geconfigureerd in
 - `nmc.chs.url`, `nmc.chs.bearer-token` en `nmc.chs.link`: adres van en token voor de
   Contactherstelservice, en de `organisatie.link` die bij elke start meegaat. Zonder url start
   de NMC geen contactherstel; met een url zijn token en link verplicht. Lokaal kan de url naar de
-  CHS-mock in `../moza-mock` wijzen (`mappings/chs.json`), die een token eist maar de inhoud niet
-  controleert.
+  CHS-mock in `../moza-mock` wijzen (`mappings/chs.json`), die een token eist maar niet
+  controleert welk.
+- `nmc.chs.callback-bearer-token`: het bearer token waarmee de CHS zich
+  authenticeert op het `/chs-callback`-endpoint. Zonder waarde wordt elke
+  terugmelding geweigerd.
 - `notify.callback.bearer-token`: het bearer token waarmee NotifyNL zich
   authenticeert op het `/notifynl-callback`-endpoint. Staat leeg in de
   repository; zonder waarde start de applicatie niet op. Lokaal in te vullen
@@ -465,9 +469,9 @@ Start de applicatie in dev mode:
 ./mvnw quarkus:dev
 ```
 
-Voor `./mvnw test` worden de Profielservice-, NotifyNL- en CHS-clients gemockt en levert
-de webhook aan een testendpoint in de applicatie zelf; hiervoor is geen draaiende
-externe service nodig.
+Voor `./mvnw test` worden de Profielservice-, NotifyNL- en CHS-clients gemockt, praat
+`ChsClientIntegratieTest` met een nep-CHS die de test zelf start, en levert de webhook aan
+een testendpoint in de applicatie zelf; hiervoor is geen draaiende externe service nodig.
 
 Bovenstaande draait de app in **dev-mode** (`%dev`-profiel: Postgres uit
 `podman compose`, Flyway migreert automatisch). Wil je in plaats daarvan de

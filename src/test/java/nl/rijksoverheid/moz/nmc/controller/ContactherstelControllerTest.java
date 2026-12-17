@@ -11,11 +11,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.mockito.InjectSpy;
 import io.restassured.http.ContentType;
 import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
 import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
 import java.net.URI;
@@ -26,9 +28,12 @@ import nl.mijnoverheidzakelijk.ldv.logboekdataverwerking.LogboekContext;
 import nl.rijksoverheid.moz.nmc.client.chs.generated.api.ContactherstellenApi;
 import nl.rijksoverheid.moz.nmc.client.chs.generated.model.StartContactherstelRequest;
 import nl.rijksoverheid.moz.nmc.client.chs.generated.model.StartContactherstelResponse;
+import nl.rijksoverheid.moz.nmc.domain.NotificatieStatus;
 import nl.rijksoverheid.moz.nmc.helper.HashHelper;
 import nl.rijksoverheid.moz.nmc.service.DvProvider;
+import nl.rijksoverheid.moz.nmc.testhelper.NotificatieFixtures;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -56,12 +61,27 @@ class ContactherstelControllerTest {
     @Inject
     DvProvider dvProvider;
 
+    @Inject
+    EntityManager entityManager;
+
+    // Een notificatie van de dienstverlener uit de migratie, die bij uitgeschakelde FSC elke aanroep doet.
+    private final UUID notificatieId = UUID.randomUUID();
+
     @BeforeEach
     void setUp() {
+        QuarkusTransaction.requiringNew()
+                .run(() -> NotificatieFixtures.voegNotificatieToe(
+                        entityManager, notificatieId, NotificatieStatus.VERZONDEN, null));
         when(chsApi.contactherstelStarten(any()))
                 .thenReturn(new StartContactherstelResponse()
                         .contactherstelId(CONTACTHERSTEL_ID)
                         .alLopend(false));
+    }
+
+    @AfterEach
+    void ruimOp() {
+        QuarkusTransaction.requiringNew()
+                .run(() -> NotificatieFixtures.verwijderNotificatie(entityManager, notificatieId));
     }
 
     @ParameterizedTest
@@ -139,6 +159,26 @@ class ContactherstelControllerTest {
         verify(logboekContext).setDataSubjectId(hashHelper.hashIdentifier("12345678"));
         verify(logboekContext, never()).setDataSubjectId("12345678");
         verify(logboekContext).setDataSubjectType("KVK");
+    }
+
+    // Een notificatie van een andere dienstverlener geeft hetzelfde antwoord; dat toetsen
+    // ContactherstelServiceTest en NotificatieRepositoryTest.
+    @Test
+    void contactherstelStarten_onbekendeNotificatie_geeft400ZonderDeChsAanTeRoepen() {
+        Map<String, Object> aanvraag = geldigeStartAanvraag();
+        aanvraag.put("notificatieId", UUID.randomUUID().toString());
+
+        given().contentType(ContentType.JSON)
+                .body(aanvraag)
+                .when()
+                .post(PAD)
+                .then()
+                .statusCode(400)
+                .contentType("application/problem+json")
+                .body("title", equalTo("Contactherstel niet gestart"))
+                .body("detail", equalTo("Het notificatieId is onbekend"));
+
+        verifyNoInteractions(chsApi);
     }
 
     @Test
@@ -302,12 +342,12 @@ class ContactherstelControllerTest {
         return verzoek.getValue();
     }
 
-    private static Map<String, Object> geldigeStartAanvraag() {
+    private Map<String, Object> geldigeStartAanvraag() {
         Map<String, Object> aanvraag = new HashMap<>();
         aanvraag.put("identificatieType", "KVK");
         aanvraag.put("identificatieNummer", "12345678");
         aanvraag.put("emailAdres", "ontvanger@example.nl");
-        aanvraag.put("notificatieId", UUID.randomUUID().toString());
+        aanvraag.put("notificatieId", notificatieId.toString());
         aanvraag.put("berichtsoort", "kennisgeving");
         aanvraag.put("notificatieStatus", "niet-bezorgbaar");
 

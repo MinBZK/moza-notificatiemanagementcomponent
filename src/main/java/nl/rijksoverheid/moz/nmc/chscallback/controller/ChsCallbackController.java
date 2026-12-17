@@ -2,15 +2,17 @@ package nl.rijksoverheid.moz.nmc.chscallback.controller;
 
 import nl.rijksoverheid.moz.nmc.chscallback.api.ChsCallbackApi;
 import nl.rijksoverheid.moz.nmc.chscallback.api.model.ContactherstelTerugmelding;
+import nl.rijksoverheid.moz.nmc.chscallback.filter.ChsCallbackBeveiligd;
 import nl.rijksoverheid.moz.nmc.controller.BuitenFsc;
 import nl.rijksoverheid.moz.nmc.helper.Problems;
 
 /**
  * Het endpoint waarop de Contactherstelservice (CHS) een statuswijziging van een contactherstel
- * terugmeldt. De verwerking is er nog niet: een geldige terugmelding krijgt 501. Zonder
- * {@link BuitenFsc} is het, zoals elke controller, alleen te bereiken met het FSC-toegangstoken van een
- * dienstverlener uit het register.
+ * terugmeldt. De verwerking is er nog niet: een geldige terugmelding krijgt 501. De CHS is geen
+ * dienstverlener en komt niet over FSC; zoals bij NotifyNL toetst een eigen bearer token de toegang.
  */
+@BuitenFsc
+@ChsCallbackBeveiligd
 public class ChsCallbackController implements ChsCallbackApi {
 
     @Override

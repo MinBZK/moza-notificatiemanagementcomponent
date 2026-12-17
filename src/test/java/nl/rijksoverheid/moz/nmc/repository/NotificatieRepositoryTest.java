@@ -51,6 +51,21 @@ class NotificatieRepositoryTest {
     }
 
     @Test
+    void isVanDienstverlener_notificatieVanDezeDienstverlener_isWaar() {
+        assertTrue(repository.isVanDienstverlener(id, NotificatieFixtures.DV_ID));
+    }
+
+    @Test
+    void isVanDienstverlener_notificatieVanEenAndereDienstverlener_isOnwaar() {
+        assertFalse(repository.isVanDienstverlener(id, UUID.randomUUID()));
+    }
+
+    @Test
+    void isVanDienstverlener_onbekendeNotificatie_isOnwaar() {
+        assertFalse(repository.isVanDienstverlener(UUID.randomUUID(), NotificatieFixtures.DV_ID));
+    }
+
+    @Test
     void isZonderTaak_openStatusZonderTaak_isWaar() {
         assertTrue(isZonderTaak(OPEN));
     }

@@ -324,27 +324,35 @@ class FscToegangFilterTest {
         metToken(OIN_A).when().get(CONTACTHERSTEL).then().statusCode(501);
     }
 
-    // De CHS is geen dienstverlener, maar de callback valt zoals elke controller onder de controle.
+    // De CHS komt net als NotifyNL niet over FSC; de callback toetst alleen het eigen bearer-token.
     @Test
-    void chsCallback_zonderToken_geeft401() {
+    void chsCallback_zonderFscToken_wordtAlleenOpHetEigenTokenGetoetst() {
+        given().contentType(ContentType.JSON)
+                .body(CHS_TERUGMELDING)
+                .header("Authorization", "Bearer test-chs-callback-token-niet-voor-productie")
+                .when()
+                .post(CHS_CALLBACK)
+                .then()
+                .statusCode(501);
         given().contentType(ContentType.JSON)
                 .body(CHS_TERUGMELDING)
                 .when()
                 .post(CHS_CALLBACK)
                 .then()
                 .statusCode(401)
-                .header("WWW-Authenticate", "Bearer");
+                .body("detail", equalTo("Geldig bearer token vereist"));
     }
 
+    // Een geldig FSC-token van een dienstverlener vervangt het token van de CHS niet.
     @Test
-    void chsCallback_metToken_bereiktDeController() {
+    void chsCallback_fscTokenVanEenDienstverlener_geeft401() {
         metToken(OIN_A)
                 .contentType(ContentType.JSON)
                 .body(CHS_TERUGMELDING)
                 .when()
                 .post(CHS_CALLBACK)
                 .then()
-                .statusCode(501);
+                .statusCode(401);
     }
 
     @Test
