@@ -1,6 +1,7 @@
 # DAST: actieve OWASP ZAP API-scan tegen een deployment op ZAD, aangestuurd door de
-# gepubliceerde OpenAPI-spec. Tegen 'latest' in nd-j7s na elke geslaagde deploy vanuit main en
-# 's nachts; op een PR die de scan zelf wijzigt tegen de preview van die PR.
+# OpenAPI-contracten in deze repo: de spec staat publiek op GitHub, niet op de deployment
+# (MinBZK/MijnOverheidZakelijk#1207). Tegen 'latest' in nd-j7s na elke geslaagde deploy vanuit
+# main en 's nachts; op een PR die de scan zelf wijzigt tegen de preview van die PR.
 #
 # De scan stuurt per endpoint honderden aanvalsachtige verzoeken, ook naar de endpoints die
 # een notificatie versturen. Richt deze scan niet op een omgeving die naar het echte NotifyNL
@@ -47,6 +48,13 @@ jobs:
     permissions:
       contents: read
       checks: read # de status van de preview-deploy lezen
+    # Elk contract een eigen scan en rapport. Na elkaar, om dezelfde reden als de concurrency
+    # hierboven; een bevinding in het ene contract stopt de scan van het andere niet.
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        contract: [openapi.yaml, contactherstel-openapi.json]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,11 +81,13 @@ jobs:
       - name: ZAP API-scan
         uses: zaproxy/action-api-scan@5158fe4d9d8fcc75ea204db81317cce7f9e5453d # v0.10.0
         with:
-          target: ${{ env.DOEL_URL }}/q/openapi?format=json
+          target: src/main/resources/META-INF/${{ matrix.contract }}
           format: openapi
+          # Het contract noemt geen servers; -O zet de deployment als doel.
+          cmd_options: -O ${{ env.DOEL_URL }}
           rules_file_name: .zap/rules.tsv
           # Het rapport (HTML/JSON/Markdown) komt als artifact bij de run; bevindingen
           # worden opgevolgd in MinBZK/MijnOverheidZakelijk, niet als issue in deze repo.
-          artifact_name: zap-rapport
+          artifact_name: zap-rapport-${{ matrix.contract }}
           allow_issue_writing: false
           fail_action: true

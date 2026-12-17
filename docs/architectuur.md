@@ -510,11 +510,14 @@ Details en debugroutes: [`zad-deploy.md`](zad-deploy.md).
 ### DAST
 
 `.github/workflows/zap.yml` draait een actieve OWASP ZAP API-scan tegen de
-`latest`-deployment in `nd-j7s`, aangestuurd door `/q/openapi`: na elke geslaagde
-deploy vanuit `main`, elke nacht en handmatig via `workflow_dispatch`. Een PR die
-`zap.yml` of `.zap/` wijzigt, draait de scan tegen de eigen preview. Het rapport
-staat als artifact `zap-rapport` bij de run, en de run wordt rood zodra ZAP een
-melding geeft.
+`latest`-deployment in `nd-j7s`: na elke geslaagde deploy vanuit `main`, elke nacht
+en handmatig via `workflow_dispatch`. Een PR die `zap.yml` of `.zap/` wijzigt, draait
+de scan tegen de eigen preview. De scan leest de contracten `META-INF/openapi.yaml`
+en `META-INF/contactherstel-openapi.json` uit de repo, niet `/q/openapi` van de
+deployment: de spec staat publiek op GitHub
+([#1207](https://github.com/MinBZK/MijnOverheidZakelijk/issues/1207)). Elk contract
+krijgt een eigen scan en een eigen rapport, als artifact `zap-rapport-<contract>` bij
+de run. De run wordt rood zodra ZAP een melding geeft.
 
 - **De scan verstuurt notificaties.** Hij stuurt honderden aanvalsachtige verzoeken,
   ook naar de endpoints die een notificatie versturen. Laat
