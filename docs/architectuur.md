@@ -157,20 +157,26 @@ Beide intakes gaan via `AannameService`: notificatie op `aangenomen` met event 0
 versleutelde payload en een verzendtaak in één transactie, met een quotum per dienstverlener
 per dag. De aanname roept de Profielservice en NotifyNL niet aan.
 
-**Herhaalde aanvraag.** Met een `dvRef` in de aanvraag is de aanname idempotent op
-dienstverlener, referentie en inhoud: een herhaling geeft 202 met het bestaande id, maakt niets
-aan en telt niet voor het quotum. De referentie staat niet leesbaar op de rij:
-`notificatie.dv_ref_hmac` is een HMAC over dienstverlener en referentie en `payload_hash` een
-HMAC over de inhoud, elk met een eigen sleutel uit `hash.pepper` (`HashHelper.hmac`), met de
-pepperversie erbij. Twee gelijktijdige aanvragen met dezelfde referentie gaan na elkaar door
-een `pg_advisory_xact_lock`; de unieke index `notificatie_dv_ref_idx` is het vangnet. De
-herkenning geldt zolang de rij bestaat. Dezelfde referentie met een andere inhoud is een nieuwe
-notificatie. Een andere `hash.pepper` geeft andere HMAC's: een herhaling van een aanvraag van
-vóór die wijziging wordt dan niet herkend. Hetzelfde geldt voor een aanvraag van vóór versie
-0.3.0, waarin `dienstverlener` nog in de inhoud meetelde, en voor een aanvraag van vóór het
-aanzetten van de FSC-controle, die op de rij uit de migratie staat: een herhaling daarna is een
-nieuwe notificatie. `pepper_versie` staat op de rij voor een latere
-rotatie; er is nu één versie.
+**ReferentieId.** Elke aanvraag draagt een `referentieId`, een UUID van de Dienstverlener. Dat
+is het id van de notificatie naar buiten: het staat in de 202 en als `subject` in elk
+CloudEvent. Het interne id (`notificatie.id`) blijft de primary key waar poging, taak, event en
+de versleuteling aan hangen, en gaat niet naar buiten. De referentie staat op
+`notificatie.referentie_id` en als kopie op `event.referentie_id`, omdat een event langer kan
+bestaan dan zijn notificatie. De REST-laag leest een UUID alleen uit de vorm van 36 tekens
+(`StrikteUuid`) en geeft hem in kleine letters terug.
+
+**Herhaalde aanvraag.** Een `referentieId` is uniek over alle dienstverleners: de unieke
+index `notificatie_referentie_idx` op `referentie_id`. Zo wijst het `subject` van een
+CloudEvent in het hele NMC één notificatie aan. Dat een 409 laat zien dat een referentie bij
+een andere dienstverlener bestaat, is aanvaard: een willekeurige UUID is niet te raden. Een
+aanvraag met een referentie die al gebruikt is krijgt een 409, ongeacht de inhoud, maakt
+niets aan en telt niet voor het quotum. `AannameService` controleert dat eerst vooraf, vóór het quotum; twee
+gelijktijdige aanvragen komen daar allebei langs, waarna de insert van de tweede op de index
+botst en dezelfde 409 geeft. De insert staat in de transactie van de notificatie en de
+verzendtaak, dus de verliezer laat niets achter. Een referentie is bezet zolang de rij
+bestaat: ruimt de retentie de notificatie op, dan mag dezelfde referentie opnieuw. De kolommen
+`dv_ref_hmac`, `payload_hash` en `pepper_versie` van de eerdere, optionele `dvRef` worden niet
+meer gelezen of geschreven en staan er nog tot een latere migratie ze verwijdert.
 
 **Grenzen op de aanvraag.** Het identificerend nummer is 8 of 9 cijfers; `dienst` bestaat niet
 alleen uit witruimte en bevat geen regeleinde. De berichtgegevens zijn ten hoogste 50
@@ -452,7 +458,7 @@ dummywaarden.
 |----------|---------------|
 | `notify.api-key` | `NotifyNLVerzendAdapter`: JWT voor NotifyNL |
 | `notify.callback.bearer-token` | `NotifyNLCallbackAuthFilter`: controle op de NotifyNL-callback |
-| `hash.pepper` | `HashHelper`: HMAC-SHA-256 om BSN/KVK/RSIN en e-mailadressen te pseudonimiseren voor het logboek, en voor de HMAC's van `dvRef` en de inhoud waaraan de aanname een herhaalde aanvraag herkent |
+| `hash.pepper` | `HashHelper`: HMAC-SHA-256 om BSN/KVK/RSIN en e-mailadressen te pseudonimiseren voor het logboek |
 | `nmc.kek.huidige-versie` | `ConfigKekProvider`: KEK-versie waarmee `Sleutelbeheer` nieuwe sleutels wrapt |
 | `nmc.kek.versie.<n>` | `ConfigKekProvider`: KEK per versie, base64 van 32 bytes; oudere versies zolang er rijen mee bestaan. `KekOpstartcontrole` laat de applicatie niet starten als een versie ontbreekt of de bestaande sleutels niet opent (tot drie geprobeerd, van notificaties zonder eindstatus). Heeft een versie maar één zo'n sleutel, dan houdt die alleen bij de huidige versie het opstarten tegen |
 | `nmc.webhook.jwt.private-key` | `WebhookSleutel`: RSA-sleutel (PKCS#8-PEM, minstens 2048 bits) voor de webhook-JWT |

@@ -260,7 +260,8 @@ class KekOpstartcontroleTest {
 
     private UUID opgeslagen(Sleutelbeheer beheer) {
         return QuarkusTransaction.requiringNew().call(() -> {
-            Notificatie notificatie = new Notificatie(NotificatieFixtures.DV_ID, OffsetDateTime.now());
+            Notificatie notificatie =
+                    new Notificatie(NotificatieFixtures.DV_ID, UUID.randomUUID(), OffsetDateTime.now());
             notificatie.bewaarVersleuteldeGegevens(
                     beheer.versleutel(notificatie.getId(), ONTVANGER, Map.of("naam", "Voorbeeld BV")));
             overgangsfunctie.neemAan(notificatie);

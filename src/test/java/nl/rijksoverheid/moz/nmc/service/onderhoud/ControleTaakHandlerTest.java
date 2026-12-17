@@ -416,7 +416,7 @@ class ControleTaakHandlerTest {
     // Een notificatie in de gegeven status, zonder taak; bij een NotifyNL-id met een verzonden poging.
     private UUID notificatie(NotificatieStatus status, UUID notifyId) {
         return QuarkusTransaction.requiringNew().call(() -> {
-            Notificatie notificatie = new Notificatie(NotificatieFixtures.DV_ID, clock.nu());
+            Notificatie notificatie = new Notificatie(NotificatieFixtures.DV_ID, UUID.randomUUID(), clock.nu());
             overgangsfunctie.neemAan(notificatie);
             UUID id = notificatie.getId();
 

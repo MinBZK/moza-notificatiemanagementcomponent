@@ -300,7 +300,8 @@ class BezorgingVaststellenTest {
     private Bezorgd bezorgd(OffsetDateTime bezorgdOp) {
         UUID notifyId = UUID.randomUUID();
         Bezorgd bezorgd = QuarkusTransaction.requiringNew().call(() -> {
-            Notificatie notificatie = new Notificatie(NotificatieFixtures.DV_ID, OffsetDateTime.now());
+            Notificatie notificatie =
+                    new Notificatie(NotificatieFixtures.DV_ID, UUID.randomUUID(), OffsetDateTime.now());
             overgangsfunctie.neemAan(notificatie);
             overgangsfunctie.voerUit(notificatie.getId(), NotificatieStatus.IN_VERZENDING, null);
             Poging poging = new Poging(notificatie.getId(), 1);
