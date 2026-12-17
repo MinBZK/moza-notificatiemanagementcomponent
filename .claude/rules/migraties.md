@@ -9,7 +9,7 @@ paths:
 - **Migraties zijn onveranderlijk na toepassing.** Wijzig een bestaande `V*.sql` nooit; voeg
   een nieuwe toe in `src/main/resources/db/migration/`. Flyway bewaart een checksum per script:
   een gewijzigd script laat de migratie falen op elke database waar het al gedraaid heeft, ook
-  op een previewcluster. De volgende is **V17**.
+  op een previewcluster. De volgende is **V19**.
 - **`R__pentest_dienstverleners.sql` is een repeatable migratie** (zie `docs/zad-deploy.md`):
   aanpassen mag, Flyway draait hem dan opnieuw. Verwijder hem niet zolang de huidige databases
   bestaan: Flyway start dan niet meer op een database waar hij gedraaid heeft.

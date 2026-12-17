@@ -237,7 +237,8 @@ eigen sleutel per notificatie, gewrapt met de KEK): bij decentrale regie het
 e-mailadres van de aanroeper, bij centrale regie het identificerend nummer, nooit het
 adres uit de Profielservice. Bij het opstarten toetst `KekOpstartcontrole` de geconfigureerde
 KEK's aan de sleutels die al in de database staan; een notificatie waarvan de sleutel daarna toch
-niet opengaat, eindigt bij het verzenden in `technisch-mislukt`.
+niet opengaat, eindigt bij het verzenden in `technisch-mislukt`, of in `bezorgstatus-onbekend` als
+er al een poging gepland is.
 
 ### Statusmodel en eventlog
 
@@ -305,11 +306,26 @@ Een time-out bij NotifyNL geldt als storing: de verzendtaak en de navraagtaak st
 `VerzendTaakHandler` zet een notificatie in een eerste transactie op `in-verzending` met een
 geplande poging, roept daarbuiten de Profielservice (bij centrale regie) en NotifyNL aan met het
 poging-id als `reference`, en zet haar in een tweede transactie op `verzonden` met een
-navraagtaak. Een fout over het adres of de partij geeft een eindstatus; een fout in het verzoek
-aan NotifyNL kost de taak een poging; een storing en elke andere fout van de Profielservice
-stellen uit zonder dat het een taakpoging kost. Welke fout waar valt, staat in
+navraagtaak. Een fout over het adres, de partij of de gegevens van de notificatie geeft een
+eindstatus. Een storing, elke andere fout van de Profielservice en elke andere 4xx van NotifyNL op
+het versturen stellen uit zonder dat het een taakpoging kost; die laatste kan aan de configuratie
+van de NMC liggen (API-key, service of template) en wacht `nmc.notify.afwijzing-uitstel`. Een
+antwoord zonder bruikbaar id kost een poging.
+Een uitgeputte taak met een geplande poging geeft `bezorgstatus-onbekend`, omdat de e-mail al bij
+NotifyNL kan liggen. Welke fout waar valt, staat in
 de javadoc van `VerzendTaakHandler`; welk adres uit de Profielservice gekozen wordt in die van
 `ProfielServiceAdapter`.
+
+**Pauze bij een storing van NotifyNL.** Een systeemfout (geen antwoord, 401, 403, 429, 5xx, een
+4xx van een gateway vóór NotifyNL of een onbruikbare API-key) gaat over de aansluiting, niet over
+de notificatie. Na `nmc.notify.max-systeemfouten` op rij zet `Verzendpauze` een pauze op de rij in
+`verzendpauze`, en claimt geen pod nog `VERZENDEN` of `RECONCILIEREN`; de andere taaksoorten, de
+aanname en de feed lopen door. Na de pauze gaat één taak door als proef: slaagt de verzending, dan
+is de pauze voorbij, en een systeemfout verdubbelt haar, tot ten hoogste een dag. Alleen
+verzendtaken bepalen de pauze; een navraag wacht erop, maar verlengt haar niet en heft haar niet
+op. Een wachtende verzending gaat daarom voor als proef. `TaakClaimer` leest en vergrendelt de
+rij in dezelfde transactie als het verzendbudget, zodat twee pods niet allebei een proef starten.
+Fouten van de Profielservice tellen niet mee.
 
 De verzendtaak schrijft nog geen LDV-registratie: de `@Logboek`-interceptor werkt alleen
 binnen een REST-aanroep.
@@ -451,6 +467,7 @@ omgeving overschreven als dat nodig is. De verplichte waarden en secrets staan i
 | `nmc.dienstverlener.id` | de rij uit V8; alleen in gebruik als `nmc.fsc.ingeschakeld` uit staat |
 | `nmc.fsc.klokmarge`, `nmc.fsc.jwks-timeout`, `nmc.fsc.jwks-bewaartijd`, `nmc.fsc.jwks-storingstolerantie` | klokverschil bij `exp` en `nbf`, time-out voor het verbinden met en elke leesactie op de JWKS, hoe lang een opgehaalde JWKS wordt bewaard, en hoe lang bewaarde sleutels na de eerste mislukte ophaling een storing bij de Manager overbruggen |
 | `nmc.taak.*` | interval, batch, lease en max-pogingen van de worker-lus, en het uitstel na een storing |
+| `nmc.notify.*` | max-systeemfouten op rij voordat de aanroepen van NotifyNL pauzeren, de wachttijd van de eerste pauze, en het uitstel na een weigering die niet aan de notificatie hoeft te liggen |
 | `quarkus.rest-client.notify.connect-timeout`, `quarkus.rest-client.notify.read-timeout` | time-out voor het verbinden met en het lezen van NotifyNL, in milliseconden (2000 en 10000); samen de grens op een hele aanroep; zie "Time-outs en de lease" |
 | `nmc.navraag.*` | momenten en bewaartermijn van NotifyNL |
 | `nmc.vaststelling.*` | termijn en callback-venster |

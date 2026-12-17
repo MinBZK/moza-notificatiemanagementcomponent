@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  * van de volgorde waarin de klassen draaien.
  * <p>
  * De begintoestand: geen notificaties, pogingen, events, taken, budgetrijen, bevestigingen of
- * leverposities, alleen de eventpartities uit de migraties, en in het register alleen de dienstverlener
+ * leverposities, geen verzendpauze, alleen de eventpartities uit de migraties, en in het register alleen de dienstverlener
  * uit de migratie, zonder webhook, quotum of eigen cursorleeftijd. Ook de taken die de migraties
  * plaatsen (controle en onderhoud) zijn weg; een test die er een nodig heeft, maakt hem zelf.
  */
@@ -37,6 +37,10 @@ public final class TestDatabase {
 
         QuarkusTransaction.requiringNew().run(() -> {
             entityManager.createNativeQuery("TRUNCATE " + MUTEERBARE_TABELLEN).executeUpdate();
+            // De rij zelf komt uit de migratie en blijft staan.
+            entityManager
+                    .createNativeQuery("UPDATE verzendpauze SET systeemfouten = 0, gepauzeerd_tot = NULL")
+                    .executeUpdate();
             verwijderPartitiesVanTests(entityManager);
             entityManager
                     .createNativeQuery("DELETE FROM dienstverlener WHERE id <> ?1")
