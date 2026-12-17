@@ -58,8 +58,8 @@ Elk van deze regels voorkomt een fout die de build niet altijd vangt.
    `getEntityManager()` verlaat de repository niet.
 6. **Afleverstatussen komen at-least-once en ongeordend binnen.** Elke verwerking moet een
    herhaling en een oudere status verdragen zonder iets te veranderen.
-7. **Migraties zijn onveranderlijk.** Voeg een nieuwe toe, met het eerstvolgende vrije
-   nummer in `src/main/resources/db/migration/`.
+7. **Migraties zijn onveranderlijk.** Voeg een nieuwe toe, met het eerstvolgende vrije nummer
+   op `main`. De regels voor migraties staan in `.claude/rules/migraties.md`.
 8. **Schrijf geen DTO met de hand en bewerk niets onder `target/generated-sources`.** Pas het
    contract aan en bouw opnieuw.
 9. **Zet geen JAX-RS-annotatie op een controllermethode.** Dan vervallen alle annotaties van
@@ -153,7 +153,8 @@ podman compose up -d                    # PostgreSQL voor dev-mode (docker compo
 ## Commentaar en documentatie
 
 - **Compact**: één of twee zinnen die zeggen wát er niet vanzelf spreekt en waaróm. De afweging
-  en de alternatieven horen in de commitmessage of het issue.
+  en de alternatieven horen in de commitmessage of het issue. De javadoc van een klasse die een
+  mechanisme uitvoert, mag langer: zie `.claude/rules/java.md`.
 - **Schrijf alleen op wat je hebt gecontroleerd.** Een verkeerde verklaring van een mechanisme
   is schadelijker dan geen commentaar. Weet je het niet zeker, laat het weg of noteer het als
   aanname.
