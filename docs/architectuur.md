@@ -444,11 +444,34 @@ Wissen is een wistaak, verwijderen een onderhoudstaak.
   `src/main/resources/openapi/profielservice_api.json` is een kopie; wijzigt het
   contract in `../moza-profiel-service`, werk de kopie dan bij.
 
+## Verplichte configuratie
+
+Deze waarden staan leeg in `application.properties` en zijn **verplicht**. Zonder `nmc.kek.*`,
+`nmc.webhook.jwt.*`, `notify.callback.bearer-token` of (buiten dev en test) `nmc.fsc.*` start de
+applicatie niet; `notify.api-key` en `hash.pepper` falen pas bij het eerste gebruik. Lokaal horen
+ze in een niet-ingecheckte `src/main/resources/application-dev.properties`; onder `%test` staan
+dummywaarden.
+
+| Property | Gebruikt door |
+|----------|---------------|
+| `notify.api-key` | `NotifyNLVerzendAdapter`: JWT voor NotifyNL |
+| `notify.callback.bearer-token` | `NotifyNLCallbackAuthFilter`: controle op de NotifyNL-callback |
+| `hash.pepper` | `HashHelper`: HMAC-SHA-256 om BSN/KVK/RSIN en e-mailadressen te pseudonimiseren voor het logboek |
+| `nmc.kek.huidige-versie` | `ConfigKekProvider`: KEK-versie waarmee `Sleutelbeheer` nieuwe sleutels wrapt |
+| `nmc.kek.versie.<n>` | `ConfigKekProvider`: KEK per versie, base64 van 32 bytes; oudere versies zolang er rijen mee bestaan. `KekOpstartcontrole` laat de applicatie niet starten als een versie ontbreekt of de bestaande sleutels niet opent (tot drie geprobeerd, van notificaties zonder eindstatus). Heeft een versie maar één zo'n sleutel, dan houdt die alleen bij de huidige versie het opstarten tegen |
+| `nmc.webhook.jwt.private-key` | `WebhookSleutel`: RSA-sleutel (PKCS#8-PEM, minstens 2048 bits) voor de webhook-JWT |
+| `nmc.webhook.jwt.key-id` | `WebhookSleutel`: `kid` in de JWT-header en de JWKS |
+| `nmc.fsc.jwks-url` | `FscTokenValidator`: de JWKS van de Manager die de FSC-toegangstokens uitgeeft |
+| `nmc.fsc.uitgever`, `nmc.fsc.inway-adres`, `nmc.fsc.groep`, `nmc.fsc.dienst` | `FscTokenValidator`: de verwachte `iss`, `aud`, `gid` en `svc` van het token |
+
+Ook `quarkus.rest-client.profielservice.url` en `quarkus.rest-client.notify.url` hebben buiten
+`%test` geen default. Prod-config loopt via env-vars: zie [`zad-deploy.md`](zad-deploy.md).
+
 ## Configuratie met een default
 
 Deze waarden hebben een default in `application.properties` en worden alleen per
-omgeving overschreven als dat nodig is. De verplichte waarden en secrets staan in
-`AGENTS.md`; de volledige lijst env-vars voor ZAD in [`zad-deploy.md`](zad-deploy.md).
+omgeving overschreven als dat nodig is. De verplichte waarden en secrets staan
+hierboven; de volledige lijst env-vars voor ZAD in [`zad-deploy.md`](zad-deploy.md).
 
 | Prefix | Waarvoor |
 |--------|----------|
