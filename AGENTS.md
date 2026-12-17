@@ -131,9 +131,10 @@ Ook `quarkus.rest-client.profielservice.url` en `quarkus.rest-client.notify.url`
 `%test` geen default. Prod-config loopt via env-vars: zie `docs/zad-deploy.md`. Waarden met een
 default staan in `docs/architectuur.md`.
 
-Jackson 2 is in `pom.xml` bewust boven de Quarkus-BOM getild vanwege security-advisories. Haal zo'n
-override pas weg als de Quarkus-BOM zelf een veilige versie levert. De eigen code gebruikt Jackson 3
-(`tools.jackson.*`); alleen de annotaties blijven `com.fasterxml.jackson.annotation`.
+Een versie boven de Quarkus-BOM (een security-override of een nieuwere extensie) krijgt in `pom.xml`
+een comment met de reden en wanneer hij weg kan; haal hem weg zodra de BOM zelf zo'n versie levert.
+De eigen code gebruikt Jackson 3 (`tools.jackson.*`); alleen de annotaties blijven
+`com.fasterxml.jackson.annotation`.
 
 ## Codestijl
 

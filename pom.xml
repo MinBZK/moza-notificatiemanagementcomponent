@@ -26,20 +26,6 @@
 
     <dependencyManagement>
         <dependencies>
-            <!-- Security-override op de Quarkus-BOM voor Jackson 2: GHSA-5gvw-p9qm-jgwh (@JsonView omzeild
-                 bij @JsonUnwrapped) en GHSA-5jmj-h7xm-6q6v (case-insensitive deserialisatie omzeilt
-                 @JsonIgnoreProperties) zijn opgelost in 2.22.1; de BOM levert 2.21.8. De applicatie
-                 gebruikt Jackson 3 (tools.jackson); Jackson 2 komt alleen nog binnen via de
-                 logboekdataverwerking-wrapper. De BOM-import staat hieronder, en bij Maven wint de eerste
-                 declaratie, dus deze import bepaalt de versie. Weghalen zodra de BOM zelf >= 2.22.1 levert
-                 of de wrapper geen Jackson 2 meer meebrengt. -->
-            <dependency>
-                <groupId>com.fasterxml.jackson</groupId>
-                <artifactId>jackson-bom</artifactId>
-                <version>2.23.0</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
             <dependency>
                 <groupId>${quarkus.platform.group-id}</groupId>
                 <artifactId>${quarkus.platform.artifact-id}</artifactId>
@@ -88,6 +74,7 @@
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-smallrye-jwt-build</artifactId>
         </dependency>
+        <!-- Boven de Quarkus-BOM, die nog 4.0.0.Beta2 levert. Versie weghalen zodra de BOM >= 4.0.0 levert. -->
         <dependency>
             <groupId>io.quarkiverse.httpproblem</groupId>
             <artifactId>quarkus-http-problem</artifactId>

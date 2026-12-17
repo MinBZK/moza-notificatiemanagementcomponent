@@ -48,13 +48,13 @@ class CloudEventContractTest {
         bevestigVelden(json, spec.getMap("components.schemas.NotificatieStatusEvent"));
         bevestigVelden(json.get("data"), spec.getMap("components.schemas.NotificatieStatusData"));
 
-        assertTrue(json.get("time").isTextual(), "time hoort een ISO-8601-string te zijn, geen getal");
+        assertTrue(json.get("time").isString(), "time hoort een ISO-8601-string te zijn, geen getal");
         assertDoesNotThrow(() -> OffsetDateTime.parse(json.get("time").asString()));
         assertDoesNotThrow(() -> UUID.fromString(json.get("id").asString()), "id hoort de UUID van het event te zijn");
         assertDoesNotThrow(() -> UUID.fromString(json.get("subject").asString()));
         assertEquals(SOURCE, json.get("source").asString());
         assertTrue(
-                json.get("sequence").isTextual(), "sequence hoort volgens de CloudEvents-extensie een string te zijn");
+                json.get("sequence").isString(), "sequence hoort volgens de CloudEvents-extensie een string te zijn");
         // Met voorloopnullen, zodat de tekstvergelijking uit de sequence-extensie de volgorde geeft.
         assertEquals(19, json.get("sequence").asString().length());
         assertEquals(

@@ -117,10 +117,10 @@ class WebhookClientIntegratieTest {
         assertEquals(2, body.size());
         JsonNode eerste = body.get(0);
         assertEquals("1.0", eerste.path("specversion").asString());
-        assertTrue(eerste.path("time").isTextual(), "time hoort een ISO-8601-string te zijn, geen getal");
+        assertTrue(eerste.path("time").isString(), "time hoort een ISO-8601-string te zijn, geen getal");
         assertDoesNotThrow(() -> OffsetDateTime.parse(eerste.path("time").asString()));
         assertEquals(notificatieId.toString(), eerste.path("subject").asString());
-        assertTrue(eerste.path("sequence").isTextual(), "sequence hoort een string te zijn");
+        assertTrue(eerste.path("sequence").isString(), "sequence hoort een string te zijn");
         assertEquals("0000000000000000003", eerste.path("sequence").asString());
         assertEquals("verzonden", eerste.path("data").path("vorigeStatus").asString());
         assertEquals(
