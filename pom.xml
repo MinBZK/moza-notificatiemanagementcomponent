@@ -225,6 +225,15 @@
             <artifactId>rest-assured</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Consumerkant van Pact. Deze repo is de consumer op de naad naar de Profielservice en
+             schrijft daar het pact voor; de Profielservice verifieert het met
+             au.com.dius.pact.provider:junit5 op dezelfde versie. Houd die twee gelijk. -->
+        <dependency>
+            <groupId>au.com.dius.pact.consumer</groupId>
+            <artifactId>junit5</artifactId>
+            <version>4.7.7</version>
+            <scope>test</scope>
+        </dependency>
         <!-- Testdekking. De Quarkus-jacoco-extensie regelt de agent (ook voor @QuarkusTest,
              die bytecode augmenteert) en dekt daarnaast de plain-unittests. Rapport in
              target/jacoco-report, execdata in target/jacoco-quarkus.exec. Config
@@ -462,6 +471,10 @@
                     <systemPropertyVariables>
                         <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
                         <maven.home>${maven.home}</maven.home>
+                        <!-- pact-jvm stuurt bij elke run anoniem gebruiksstatistieken naar buiten
+                             (JVM-versie, besturingssysteem). Van dit werk gaat niets naar externe
+                             diensten, dus staat dat hier uit in plaats van per machine. -->
+                        <pact_do_not_track>true</pact_do_not_track>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>
