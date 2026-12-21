@@ -93,7 +93,9 @@ public class VerzendTaakHandler implements TaakHandler {
     /**
      * Geeft de notificatie van een uitgeputte verzendtaak een eindstatus: {@code bezorgstatus-onbekend} met
      * een geplande poging, want de e-mail kan al bij NotifyNL liggen en een latere receipt corrigeert die
-     * status nog, en anders {@code technisch-mislukt}. Een notificatie die al verder is, houdt haar status.
+     * status nog, en anders {@code technisch-mislukt}. De taak houdt niet bij of NotifyNL bereikt is, dus dat
+     * geldt ook als elke poging vóór het versturen strandde. Een notificatie die al verder is, houdt haar
+     * status.
      */
     @Override
     public boolean handelUitputtingAf(Taak taak) {
