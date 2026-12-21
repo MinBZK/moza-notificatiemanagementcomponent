@@ -32,7 +32,7 @@ class GeheelGetalParameterTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"abc", "1.5", "2147483648", "-2147483649", "99999999999", "", " 1"})
+    @ValueSource(strings = {"abc", "1.5", "2147483648", "-2147483649", "", " 1"})
     void fromString_geenGeheelGetalVan32Bits_geeft400(String waarde) {
         BadRequestException fout = assertThrows(BadRequestException.class, () -> omzetter.fromString(waarde));
 

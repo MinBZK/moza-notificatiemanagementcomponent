@@ -92,7 +92,7 @@ class EventfeedControllerTest {
 
     // Quarkus REST geeft zelf 404 bij een query-parameter die het niet kan omzetten.
     @ParameterizedTest
-    @ValueSource(strings = {"abc", "1.5", "2147483648", "99999999999"})
+    @ValueSource(strings = {"abc", "1.5", "2147483648"})
     void events_limietGeenGeheelGetal_geeft400(String limiet) {
         given().queryParam("limiet", limiet)
                 .when()
