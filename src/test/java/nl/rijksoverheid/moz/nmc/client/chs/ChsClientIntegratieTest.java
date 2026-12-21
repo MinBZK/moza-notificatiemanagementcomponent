@@ -88,12 +88,21 @@ class ChsClientIntegratieTest {
         assertEquals("De CHS gaf status 404 terug", fout.getMessage());
     }
 
+    // De echte client gooit op een onleesbare Content-Type; de adapter mag die fout niet doorlaten.
+    @Test
+    void start_404MetOnleesbareContentType_gooitChsException() {
+        StartContactherstelRequest verzoek = verzoek("ontvanger+starten-onleesbaar-type@example.nl", UUID.randomUUID());
+
+        ChsException fout = assertThrows(ChsException.class, () -> adapter.start(verzoek));
+        assertEquals("De CHS gaf status 404 terug", fout.getMessage());
+    }
+
     @Test
     void start_antwoordZonderContactherstelId_gooitChsException() {
         StartContactherstelRequest verzoek = verzoek("ontvanger+starten-zonder-id@example.nl", UUID.randomUUID());
 
         ChsException fout = assertThrows(ChsException.class, () -> adapter.start(verzoek));
-        assertEquals("De CHS gaf een antwoord zonder contactherstelId terug", fout.getMessage());
+        assertEquals("De CHS gaf een antwoord zonder contactherstelId of alLopend terug", fout.getMessage());
     }
 
     @Test
@@ -101,7 +110,7 @@ class ChsClientIntegratieTest {
         StartContactherstelRequest verzoek = verzoek("ontvanger+starten-zonder-body@example.nl", UUID.randomUUID());
 
         ChsException fout = assertThrows(ChsException.class, () -> adapter.start(verzoek));
-        assertEquals("De CHS gaf een antwoord zonder contactherstelId terug", fout.getMessage());
+        assertEquals("De CHS gaf een antwoord zonder contactherstelId of alLopend terug", fout.getMessage());
     }
 
     @Test
@@ -172,6 +181,9 @@ class ChsClientIntegratieTest {
                         404,
                         "application/problem+json",
                         "{\"status\":404,\"title\":\"Profiel niet gevonden\"}");
+            } else if (body.contains("starten-onleesbaar-type")) {
+                exchange.getResponseHeaders().add("Content-Type", "garbage");
+                exchange.sendResponseHeaders(404, -1);
             } else if (body.contains("starten-onbekend-pad")) {
                 exchange.sendResponseHeaders(404, -1);
             } else if (body.contains("starten-zonder-id")) {

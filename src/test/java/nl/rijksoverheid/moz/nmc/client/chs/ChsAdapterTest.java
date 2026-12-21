@@ -45,7 +45,9 @@ class ChsAdapterTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"application/problem+json", "application/problem+json;charset=UTF-8"})
+    @ValueSource(
+            strings = {"application/problem+json", "application/problem+json;charset=UTF-8", "Application/Problem+JSON"
+            })
     void start_404MetProbleem_gooitProfielNietGevonden(String contentType) {
         when(chsApi.contactherstelStarten(verzoek)).thenThrow(fout(404, contentType));
 
@@ -55,7 +57,7 @@ class ChsAdapterTest {
     // Een 404 van een verkeerd adres of een proxy zegt niets over het profiel van de ontvanger.
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {"text/html", "application/json"})
+    @ValueSource(strings = {"text/html", "application/json", "application/*", "*/*", "garbage"})
     void start_404ZonderProbleem_gooitChsException(String contentType) {
         WebApplicationException fout = fout(404, contentType);
         when(chsApi.contactherstelStarten(verzoek)).thenThrow(fout);
@@ -72,7 +74,18 @@ class ChsAdapterTest {
 
         ChsException e = assertThrows(ChsException.class, () -> adapter.start(verzoek));
 
-        assertEquals("De CHS gaf een antwoord zonder contactherstelId terug", e.getMessage());
+        assertEquals("De CHS gaf een antwoord zonder contactherstelId of alLopend terug", e.getMessage());
+    }
+
+    // Zonder alLopend weet de dienstverlener niet of het contactherstel nieuw is.
+    @Test
+    void start_antwoordZonderAlLopend_gooitChsException() {
+        when(chsApi.contactherstelStarten(verzoek))
+                .thenReturn(new StartContactherstelResponse().contactherstelId(UUID.randomUUID()));
+
+        ChsException e = assertThrows(ChsException.class, () -> adapter.start(verzoek));
+
+        assertEquals("De CHS gaf een antwoord zonder contactherstelId of alLopend terug", e.getMessage());
     }
 
     @Test
@@ -81,7 +94,7 @@ class ChsAdapterTest {
 
         ChsException e = assertThrows(ChsException.class, () -> adapter.start(verzoek));
 
-        assertEquals("De CHS gaf een antwoord zonder contactherstelId terug", e.getMessage());
+        assertEquals("De CHS gaf een antwoord zonder contactherstelId of alLopend terug", e.getMessage());
     }
 
     // 400 en 401 liggen aan het verzoek of het token van het NMC, 409 kent het contract niet bij starten.

@@ -141,8 +141,9 @@ ook alleen een identificatie doorgeven en de NMC de regie laten.
   organisatie, en de controller antwoordt 202 met het antwoord van de CHS. Dat kan alleen voor een
   notificatie die de dienstverlener zelf aanbood: een onbekend `notificatieId` en dat van een
   andere dienstverlener geven dezelfde 400, zodat niet te zien is of het bestaat. Verder toetst en
-  bewaart de NMC niets. Een 404 van de CHS met een problem+json-body (geen profiel) wordt 400; elke
-  andere fout, ook een 404 zonder zo'n body en een antwoord zonder `contactherstelId`, wordt 500. Zonder
+  bewaart de NMC niets. Een 404 van de CHS met Content-Type `application/problem+json` (geen profiel)
+  wordt 400; elke andere fout, ook een 404 met een andere Content-Type en een antwoord zonder
+  `contactherstelId` of `alLopend`, wordt 500. Zonder
   `nmc.chs.url` antwoordt het 501. `GET` en `PATCH .../contactherstellen/{contactherstelId}` antwoorden 501
   (`Problems.notImplemented`), na de bodyvalidatie uit het contract. Alle drie hebben
   `@Logboek`: het starten met de gehashte ontvanger als betrokkene, de andere twee voorlopig met
