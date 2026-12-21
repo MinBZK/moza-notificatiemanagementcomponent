@@ -303,13 +303,13 @@ Een time-out bij NotifyNL geldt als storing: de verzendtaak en de navraagtaak st
 ### Verzenden en herverzenden
 
 `VerzendTaakHandler` zet een notificatie in een eerste transactie op `in-verzending` met een
-geplande poging, roept daarbuiten de Profielservice (bij centrale regie) en NotifyNL aan met het
-poging-id als `reference`, en zet haar in een tweede transactie op `verzonden` met een
-navraagtaak. Een fout over het adres of de partij geeft een eindstatus; een fout in het verzoek
-aan NotifyNL kost de taak een poging; een storing en elke andere fout van de Profielservice
-stellen uit zonder dat het een taakpoging kost. Welke fout waar valt, staat in
-de javadoc van `VerzendTaakHandler`; welk adres uit de Profielservice gekozen wordt in die van
-`ProfielServiceAdapter`.
+geplande poging, laat daarbuiten `Aflevering` de Profielservice (bij centrale regie, via
+`Adresbepaling`) en NotifyNL aanroepen met het poging-id als `reference`, en zet haar in een
+tweede transactie op `verzonden` met een navraagtaak. Een fout over het adres of de partij
+geeft een eindstatus; een fout in het verzoek aan NotifyNL kost de taak een poging; een storing
+en elke andere fout van de Profielservice stellen uit zonder dat het een taakpoging kost. Welke
+fout waar valt, staat in de javadoc van `Aflevering`; welk adres uit de Profielservice gekozen
+wordt in die van `ProfielServiceAdapter`.
 
 De verzendtaak schrijft nog geen LDV-registratie: de `@Logboek`-interceptor werkt alleen
 binnen een REST-aanroep.
