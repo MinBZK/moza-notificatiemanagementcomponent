@@ -272,7 +272,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventsResponse'
         '400':
-          description: De cursor is niet te ontleden of `limiet` is kleiner dan 1
+          description: De cursor is niet te ontleden, of `limiet` is geen geheel getal of kleiner dan 1
           content:
             application/problem+json:
               schema:

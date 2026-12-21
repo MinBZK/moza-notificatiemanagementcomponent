@@ -46,13 +46,10 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  * van de notificatie opnieuw gelezen, zodat een receipt die op de vergrendeling wachtte de uitkomst van
  * de eerste ziet.
  * <p>
- * Alleen op de poging vastgelegd, zonder overgang: een faalreceipt voor een poging die niet meer de
- * laatste is; op een bezorgde notificatie een technische fout, een faalreceipt na de
- * vaststellingstermijn of voor een poging die niet bezorgd is, en elke faalreceipt zolang een andere
- * poging bezorgd is; en een tijdelijke of technische fout op {@code bezorgstatus-onbekend}. Een
- * tussenstatus verandert niets; een onbekende status komt op de poging en wordt als ERROR gelogd. Is
- * de sleutel van de notificatie gewist, dan plant een faalreceipt geen herverzending en geeft hij de
- * eindstatus van een laatste poging.
+ * Een tussenstatus verandert niets; een onbekende status komt op de poging en wordt als ERROR gelogd. Een
+ * herhaalde of oudere uitkomst wordt genegeerd. Met een uitkomst voor de lopende poging is de navraag
+ * klaar. Wat de receipt daarna met de notificatie doet (alleen vastleggen, een overgang of een
+ * herverzending), beslist {@link ReceiptBeslissing}; deze klasse voert dat uit.
  */
 @ApplicationScoped
 public class ReceiptVerwerker {
@@ -162,70 +159,57 @@ public class ReceiptVerwerker {
             taakRepository.verwijderOpen(TaakSoort.RECONCILIEREN, notificatie.getId());
         }
 
-        // Op een bezorgde notificatie geeft alleen een tijdelijke of permanente fout een overgang, en alleen
-        // als hij gaat over de poging waarop bezorgd rust en binnen de vaststellingstermijn valt.
-        if (notificatie.getStatus() == NotificatieStatus.BEZORGD
-                && uitkomst.get() != PogingStatus.BEZORGD
-                && (uitkomst.get() == PogingStatus.TECHNISCH_MISLUKT
-                        || poging.getBezorgdOp() == null
-                        || !vaststellingstermijn.binnen(poging.getBezorgdOp(), tijdstip))) {
-            Log.infof(
-                    "Receipt %s voor bezorgde notificatie %s geeft geen overgang (technische fout, andere poging of "
-                            + "na de vaststellingstermijn); alleen op de poging vastgelegd",
-                    status, notificatie.getId());
-
-            return;
-        }
-
-        // Bezorgd blijft staan zolang een andere poging bezorgd is: na een herverzending kunnen beide
-        // pogingen zijn aangekomen, en een fout op de ene maakt de andere niet ongedaan.
-        if (notificatie.getStatus() == NotificatieStatus.BEZORGD
-                && uitkomst.get() != PogingStatus.BEZORGD
-                && pogingRepository.heeftAndereBezorgdePoging(notificatie.getId(), poging.getId())) {
-            Log.infof(
-                    "Receipt %s voor poging %d van bezorgde notificatie %s, waarvan een andere poging bezorgd is; alleen "
-                            + "op de poging vastgelegd",
-                    status, poging.getNummer(), notificatie.getId());
-
-            return;
-        }
-
-        if (uitkomst.get() != PogingStatus.BEZORGD && !isLaatstePoging(poging)) {
-            Log.infof(
-                    "Receipt %s voor poging %d van notificatie %s, die niet meer de laatste is; alleen op de poging "
-                            + "vastgelegd",
-                    status, poging.getNummer(), notificatie.getId());
-
-            return;
-        }
-
-        // Alleen een bezorging of een permanente fout mag bezorgstatus-onbekend nog corrigeren.
-        if (notificatie.getStatus() == NotificatieStatus.BEZORGSTATUS_ONBEKEND
-                && (uitkomst.get() == PogingStatus.TIJDELIJK_MISLUKT
-                        || uitkomst.get() == PogingStatus.TECHNISCH_MISLUKT)) {
-            Log.infof(
-                    "Receipt %s voor notificatie %s op bezorgstatus-onbekend; alleen op de poging vastgelegd",
-                    status, notificatie.getId());
-
-            return;
-        }
-
         OffsetDateTime nu = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
-        // Zonder sleutel is er niets meer te verzenden: de fout telt dan als die op de laatste poging.
-        boolean herverzendbaar =
-                verzendbeleid.magHerverzenden(poging, notificatie.getBerichtType()) && !notificatie.isSleutelGewist();
-        Overgang overgang = Overgang.bij(uitkomst.get(), herverzendbaar, notificatie.isVerlopen(nu));
-
-        if (overgang.herverzending()) {
-            // Een eerdere faalreceipt op deze poging heeft de herverzending al gepland.
-            if (vorige != PogingStatus.TIJDELIJK_MISLUKT && vorige != PogingStatus.TECHNISCH_MISLUKT) {
-                planHerverzending(notificatie, nu);
+        ReceiptBeslissing.Feiten feiten = new ReceiptBeslissing.Feiten() {
+            @Override
+            public boolean binnenVaststellingstermijn() {
+                return poging.getBezorgdOp() != null && vaststellingstermijn.binnen(poging.getBezorgdOp(), tijdstip);
             }
 
-            return;
-        }
+            @Override
+            public boolean heeftAndereBezorgdePoging() {
+                return pogingRepository.heeftAndereBezorgdePoging(notificatie.getId(), poging.getId());
+            }
 
-        OvergangUitkomst resultaat = overgangsfunctie.voerUit(notificatie.getId(), overgang.naar(), overgang.reden());
+            @Override
+            public boolean isLaatstePoging() {
+                return ReceiptVerwerker.this.isLaatstePoging(poging);
+            }
+
+            @Override
+            public boolean herverzendbaar() {
+                // Zonder sleutel is er niets meer te verzenden: de fout telt dan als die op de laatste poging.
+                return verzendbeleid.magHerverzenden(poging, notificatie.getBerichtType())
+                        && !notificatie.isSleutelGewist();
+            }
+
+            @Override
+            public boolean verlopen() {
+                return notificatie.isVerlopen(nu);
+            }
+        };
+
+        switch (ReceiptBeslissing.beslis(notificatie.getStatus(), uitkomst.get(), vorige, feiten)) {
+            case ReceiptBeslissing.AlleenVastleggen(ReceiptBeslissing.Waarom waarom) ->
+                logAlleenVastgelegd(waarom, status, notificatie, poging);
+            case ReceiptBeslissing.HerverzendingAlGepland() -> {
+                // De eerdere faalreceipt op deze poging heeft de herverzending al gepland.
+            }
+            case ReceiptBeslissing.Herverzending() -> planHerverzending(notificatie, nu);
+            case ReceiptBeslissing.Overgang(NotificatieStatus naar, Reden reden) ->
+                voerOvergangUit(notificatie, poging, naar, reden, tijdstip, status, notifyId);
+        }
+    }
+
+    private void voerOvergangUit(
+            Notificatie notificatie,
+            Poging poging,
+            NotificatieStatus naar,
+            Reden reden,
+            OffsetDateTime tijdstip,
+            String status,
+            UUID notifyId) {
+        OvergangUitkomst resultaat = overgangsfunctie.voerUit(notificatie.getId(), naar, reden);
 
         if (!resultaat.isUitgevoerd()) {
             Log.debugf(
@@ -238,7 +222,7 @@ public class ReceiptVerwerker {
         // Een overgang weg van bezorgd rondt de open vaststeltaak af; een nieuwe bezorging plant een nieuwe.
         taakRepository.verwijderOpen(TaakSoort.BEZORGING_VASTSTELLEN, notificatie.getId());
 
-        if (overgang.naar() == NotificatieStatus.BEZORGD) {
+        if (naar == NotificatieStatus.BEZORGD) {
             taakRepository.persist(new Taak(
                     TaakSoort.BEZORGING_VASTSTELLEN,
                     notificatie.getDvId(),
@@ -249,18 +233,38 @@ public class ReceiptVerwerker {
         }
     }
 
+    private static void logAlleenVastgelegd(
+            ReceiptBeslissing.Waarom waarom, String status, Notificatie notificatie, Poging poging) {
+        switch (waarom) {
+            case BEZORGD_ZONDER_OVERGANG ->
+                Log.infof(
+                        "Receipt %s voor bezorgde notificatie %s geeft geen overgang (technische fout, andere poging "
+                                + "of na de vaststellingstermijn); alleen op de poging vastgelegd",
+                        status, notificatie.getId());
+            case ANDERE_POGING_BEZORGD ->
+                Log.infof(
+                        "Receipt %s voor poging %d van bezorgde notificatie %s, waarvan een andere poging bezorgd "
+                                + "is; alleen op de poging vastgelegd",
+                        status, poging.getNummer(), notificatie.getId());
+            case NIET_LAATSTE_POGING ->
+                Log.infof(
+                        "Receipt %s voor poging %d van notificatie %s, die niet meer de laatste is; alleen op de "
+                                + "poging vastgelegd",
+                        status, poging.getNummer(), notificatie.getId());
+            case BEZORGSTATUS_ONBEKEND ->
+                Log.infof(
+                        "Receipt %s voor notificatie %s op bezorgstatus-onbekend; alleen op de poging vastgelegd",
+                        status, notificatie.getId());
+            case GEEN_HERVERZENDING ->
+                Log.infof(
+                        "Notificatie %s staat op %s; geen herverzending, de receipt is op de poging vastgelegd",
+                        notificatie.getId(), notificatie.getStatus());
+        }
+    }
+
     // De herverzendtaak maakt bij de claim de volgende poging aan. Vanuit bezorgd (een faalreceipt binnen de
     // vaststellingstermijn) gaat de notificatie terug naar verzonden en vervalt de vaststeltaak.
     private void planHerverzending(Notificatie notificatie, OffsetDateTime nu) {
-        if (notificatie.getStatus() != NotificatieStatus.VERZONDEN
-                && notificatie.getStatus() != NotificatieStatus.BEZORGD) {
-            Log.infof(
-                    "Notificatie %s staat op %s; geen herverzending, de receipt is op de poging vastgelegd",
-                    notificatie.getId(), notificatie.getStatus());
-
-            return;
-        }
-
         taakRepository.verwijderOpen(TaakSoort.BEZORGING_VASTSTELLEN, notificatie.getId());
 
         if (notificatie.getStatus() == NotificatieStatus.BEZORGD) {
@@ -325,34 +329,5 @@ public class ReceiptVerwerker {
     // Zoals de database het tijdstip bewaart, zodat een herlezen waarde gelijk vergelijkt.
     private static OffsetDateTime normaliseer(OffsetDateTime tijdstip) {
         return tijdstip.withOffsetSameInstant(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
-    }
-
-    // Een tijdelijke of technische fout plant een herverzending zolang het beleid er nog een toestaat, of
-    // geeft verlopen na geldig_tot. Op de laatste toegestane poging leidt elke fout tot een eindstatus.
-    private record Overgang(NotificatieStatus naar, Reden reden, boolean herverzending) {
-
-        static Overgang bij(PogingStatus uitkomst, boolean herverzendbaar, boolean verlopen) {
-            return switch (uitkomst) {
-                case BEZORGD -> new Overgang(NotificatieStatus.BEZORGD, null, false);
-                case PERMANENT_MISLUKT -> new Overgang(NotificatieStatus.NIET_BEZORGBAAR, Reden.ONBEREIKBAAR, false);
-                case TIJDELIJK_MISLUKT ->
-                    herverzendbaar
-                            ? herverzendingOfVerlopen(verlopen)
-                            : new Overgang(NotificatieStatus.NIET_BEZORGBAAR, Reden.ONBEREIKBAAR, false);
-                case TECHNISCH_MISLUKT ->
-                    herverzendbaar
-                            ? herverzendingOfVerlopen(verlopen)
-                            : new Overgang(NotificatieStatus.TECHNISCH_MISLUKT, Reden.TECHNISCH, false);
-                case GEPLAND, VERZONDEN, ONBEKEND ->
-                    // onbereikbaar: NotifyNLAfleverstatus.naarUitkomst levert alleen de vier uitkomsten hierboven
-                    throw new IllegalArgumentException("Geen receiptuitkomst: " + uitkomst);
-            };
-        }
-
-        private static Overgang herverzendingOfVerlopen(boolean verlopen) {
-            return verlopen
-                    ? new Overgang(NotificatieStatus.VERLOPEN, Reden.VERLOPEN, false)
-                    : new Overgang(NotificatieStatus.VERZONDEN, null, true);
-        }
     }
 }
