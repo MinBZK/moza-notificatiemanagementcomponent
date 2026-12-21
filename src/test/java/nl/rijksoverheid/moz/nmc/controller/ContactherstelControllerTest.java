@@ -20,6 +20,7 @@ import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.Response;
 import java.net.URI;
 import java.util.HashMap;
 import java.util.Map;
@@ -183,7 +184,10 @@ class ContactherstelControllerTest {
 
     @Test
     void contactherstelStarten_chsVindtGeenProfiel_geeft400() {
-        when(chsApi.contactherstelStarten(any())).thenThrow(new WebApplicationException(404));
+        when(chsApi.contactherstelStarten(any()))
+                .thenThrow(new WebApplicationException(Response.status(404)
+                        .header("Content-Type", "application/problem+json")
+                        .build()));
 
         given().contentType(ContentType.JSON)
                 .body(geldigeStartAanvraag())

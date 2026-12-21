@@ -433,7 +433,8 @@ clients (zie "OpenAPI-specificatie & codegen" hierboven), geconfigureerd in
   [`docs/architectuur.md`](docs/architectuur.md).
 - `nmc.chs.url`, `nmc.chs.bearer-token` en `nmc.chs.link`: adres van en token voor de
   Contactherstelservice, en de `organisatie.link` die bij elke start meegaat. Zonder url start
-  de NMC geen contactherstel; met een url zijn token en link verplicht. Lokaal kan de url naar de
+  de NMC geen contactherstel; met een url zijn token en link verplicht. De url moet https zijn,
+  behalve op `localhost` en `127.0.0.1`, en de link een volledig adres. Lokaal kan de url naar de
   CHS-mock in `../moza-mock` wijzen (`mappings/chs.json`), die een token eist maar niet
   controleert welk.
 - `nmc.chs.callback-bearer-token`: het bearer token waarmee de CHS zich

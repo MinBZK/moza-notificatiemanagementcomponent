@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.HttpHeaders;
 import java.util.Optional;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -21,9 +20,11 @@ class ChsCallbackAuthFilterTest {
 
     private final ChsCallbackAuthFilter filter = new ChsCallbackAuthFilter(Optional.of("geheim-token"));
 
-    @Test
-    void filter_juistBearerToken_laatDoor() {
-        assertDoesNotThrow(() -> filter.filter(verzoekMet("Bearer geheim-token")));
+    // Het schema is niet hoofdlettergevoelig, het token wel.
+    @ParameterizedTest
+    @ValueSource(strings = {"Bearer geheim-token", "bearer geheim-token", "BEARER geheim-token"})
+    void filter_juistBearerToken_laatDoor(String authorization) {
+        assertDoesNotThrow(() -> filter.filter(verzoekMet(authorization)));
     }
 
     @ParameterizedTest
@@ -33,7 +34,8 @@ class ChsCallbackAuthFilterTest {
                 "",
                 "geheim-token",
                 "Basic geheim-token",
-                "bearer geheim-token",
+                "Bearergeheim-token",
+                "bearer GEHEIM-TOKEN",
                 "Bearer ander-token",
                 "Bearer geheim-token-langer",
                 "Bearer "

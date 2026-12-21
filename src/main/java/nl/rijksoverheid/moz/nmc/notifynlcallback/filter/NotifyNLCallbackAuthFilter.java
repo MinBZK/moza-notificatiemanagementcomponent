@@ -31,7 +31,7 @@ public class NotifyNLCallbackAuthFilter implements ContainerRequestFilter {
     @Override
     public void filter(ContainerRequestContext requestContext) {
         String authorizationHeader = requestContext.getHeaderString(HttpHeaders.AUTHORIZATION);
-        if (authorizationHeader == null || !authorizationHeader.startsWith(BEARER_PREFIX)) {
+        if (authorizationHeader == null || !heeftBearerSchema(authorizationHeader)) {
             Log.warn("NotifyNL callback geweigerd: ontbrekend of ongeldig Authorization-header");
             throw Problems.unauthorized("Niet geautoriseerd", "Geldig bearer token vereist");
         }
@@ -41,6 +41,11 @@ public class NotifyNLCallbackAuthFilter implements ContainerRequestFilter {
             Log.warn("NotifyNL callback geweigerd: ongeldig bearer token");
             throw Problems.unauthorized("Niet geautoriseerd", "Geldig bearer token vereist");
         }
+    }
+
+    // Het schema is niet hoofdlettergevoelig (RFC 9110).
+    private static boolean heeftBearerSchema(String authorizationHeader) {
+        return authorizationHeader.regionMatches(true, 0, BEARER_PREFIX, 0, BEARER_PREFIX.length());
     }
 
     // Constant-time vergelijking om timing-aanvallen te voorkomen

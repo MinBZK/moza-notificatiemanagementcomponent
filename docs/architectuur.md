@@ -141,7 +141,8 @@ ook alleen een identificatie doorgeven en de NMC de regie laten.
   organisatie, en de controller antwoordt 202 met het antwoord van de CHS. Dat kan alleen voor een
   notificatie die de dienstverlener zelf aanbood: een onbekend `notificatieId` en dat van een
   andere dienstverlener geven dezelfde 400, zodat niet te zien is of het bestaat. Verder toetst en
-  bewaart de NMC niets. Een 404 van de CHS (geen profiel) wordt 400, elke andere fout 500; zonder
+  bewaart de NMC niets. Een 404 van de CHS met een problem+json-body (geen profiel) wordt 400; elke
+  andere fout, ook een 404 zonder zo'n body en een antwoord zonder `contactherstelId`, wordt 500. Zonder
   `nmc.chs.url` antwoordt het 501. `GET` en `PATCH .../contactherstellen/{contactherstelId}` antwoorden 501
   (`Problems.notImplemented`), na de bodyvalidatie uit het contract. Alle drie hebben
   `@Logboek`: het starten met de gehashte ontvanger als betrokkene, de andere twee voorlopig met
@@ -479,7 +480,8 @@ Ook `quarkus.rest-client.profielservice.url` en `quarkus.rest-client.notify.url`
 
 `nmc.chs.url` is optioneel: zonder url start de NMC geen contactherstel. Met een url zijn
 `nmc.chs.bearer-token` (het token naar de CHS) en `nmc.chs.link` (de `organisatie.link` bij elke
-start) verplicht, anders start de applicatie niet (`ConfigValidatie`). Url en token gaan via
+start) verplicht, anders start de applicatie niet (`ConfigValidatie`). De url moet https zijn,
+behalve op `localhost` en `127.0.0.1`, en de link een volledig adres. Url en token gaan via
 `quarkus.rest-client.chs.url` en `quarkus.openapi-generator.chs_api_yaml.auth.bearer.bearer-token`
 naar de gegenereerde client. `nmc.chs.callback-bearer-token`, het token van de CHS op de
 callback, is optioneel: zonder wordt elke terugmelding geweigerd.

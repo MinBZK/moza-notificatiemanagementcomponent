@@ -15,7 +15,7 @@ import java.util.Set;
 @ApplicationScoped
 public class ConfigValidatie {
 
-    // Een test of een ontwikkelaar haalt de JWKS zonder TLS van de eigen machine.
+    // Een test of een ontwikkelaar praat zonder TLS met de eigen machine.
     private static final Set<String> LOKAAL = Set.of("localhost", "127.0.0.1");
 
     public ConfigValidatie(
@@ -79,6 +79,20 @@ public class ConfigValidatie {
         if (chs.url().isPresent()) {
             eisChsWaarde("bearer-token", chs.bearerToken());
             eisChsWaarde("link", chs.link());
+
+            // Het token en de identificatie van de ontvanger gaan naar dit adres.
+            URI url = chs.url().get();
+
+            if (!"https".equals(url.getScheme()) && !LOKAAL.contains(String.valueOf(url.getHost()))) {
+                throw new IllegalStateException("nmc.chs.url moet https zijn, is " + url);
+            }
+
+            // De CHS wijst een start met een relatieve link af.
+            URI link = chs.link().get();
+
+            if (!link.isAbsolute()) {
+                throw new IllegalStateException("nmc.chs.link moet een volledig adres zijn, is " + link);
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 package nl.rijksoverheid.moz.nmc.config;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
@@ -149,6 +150,31 @@ class ConfigValidatieTest {
                 assertThrows(IllegalStateException.class, () -> validatie(TestConfig.chs(CHS_URL, "token", null)));
 
         assertTrue(fout.getMessage().contains("nmc.chs.link"), fout.getMessage());
+    }
+
+    // Het token en de identificatie van de ontvanger gaan naar dit adres.
+    @Test
+    void chsUrlZonderHttps_weigertOpTeStarten() {
+        IllegalStateException fout = assertThrows(
+                IllegalStateException.class,
+                () -> validatie(TestConfig.chs(URI.create("http://chs.example.nl"), "token", CHS_LINK)));
+
+        assertEquals("nmc.chs.url moet https zijn, is http://chs.example.nl", fout.getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"http://localhost:8089", "http://127.0.0.1:8089"})
+    void chsUrlZonderHttpsOpDeEigenMachine_start(String url) {
+        assertDoesNotThrow(() -> validatie(TestConfig.chs(URI.create(url), "token", CHS_LINK)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"contactgegevens", "/contactgegevens", "//mijnoverheidzakelijk.example.nl/contactgegevens"})
+    void chsLinkZonderSchema_weigertOpTeStarten(String link) {
+        IllegalStateException fout = assertThrows(
+                IllegalStateException.class, () -> validatie(TestConfig.chs(CHS_URL, "token", URI.create(link))));
+
+        assertEquals("nmc.chs.link moet een volledig adres zijn, is " + link, fout.getMessage());
     }
 
     private static ConfigValidatie validatie(

@@ -14,8 +14,8 @@ import nl.rijksoverheid.moz.nmc.helper.Problems;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
- * Laat een terugmelding van de CHS alleen door met het bearer token uit
- * {@code nmc.chs.callback-bearer-token}. Zonder ingesteld token weigert hij elke terugmelding.
+ * Het filter dat een terugmelding van de CHS alleen doorlaat met het bearer token uit
+ * {@code nmc.chs.callback-bearer-token}. Zonder ingesteld token weigert het elke terugmelding.
  */
 @Provider
 @Priority(Priorities.AUTHENTICATION)
@@ -40,11 +40,16 @@ public class ChsCallbackAuthFilter implements ContainerRequestFilter {
 
         if (verwachtToken == null
                 || authorizationHeader == null
-                || !authorizationHeader.startsWith(BEARER_PREFIX)
+                || !heeftBearerSchema(authorizationHeader)
                 || !tokenGeldig(authorizationHeader.substring(BEARER_PREFIX.length()))) {
             Log.warn("Terugmelding van de CHS geweigerd: geen of een ongeldig bearer token");
             throw Problems.unauthorized("Niet geautoriseerd", "Geldig bearer token vereist");
         }
+    }
+
+    // Het schema is niet hoofdlettergevoelig (RFC 9110).
+    private static boolean heeftBearerSchema(String authorizationHeader) {
+        return authorizationHeader.regionMatches(true, 0, BEARER_PREFIX, 0, BEARER_PREFIX.length());
     }
 
     // Constant-time vergelijking om timing-aanvallen te voorkomen

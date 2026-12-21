@@ -54,9 +54,9 @@ Benodigde env-vars op die deployment:
 | `NOTIFY_CALLBACK_BEARER_TOKEN` | Token dat NotifyNL meestuurt op de receipt-callback; gelijk aan het token in het dashboard van NotifyNL ("API integration" → "Callbacks"). Ontbreekt hij, dan start de app niet |
 | `QUARKUS_REST_CLIENT_NOTIFY_URL` | NotifyNL-endpoint; `application.properties` heeft geen default (leeg buiten `%test`), dus verplicht per deployomgeving |
 | `QUARKUS_REST_CLIENT_PROFIELSERVICE_URL` | Profielservice-endpoint; idem, geen default, verplicht per deployomgeving |
-| `NMC_CHS_URL` | Optioneel. Adres van de Contactherstelservice (CHS), zonder pad. Zonder url stuurt de NMC niets naar de CHS en antwoordt `POST /api/nmc/v1/contactherstellen` 501; met een url zijn de twee hieronder verplicht en start de app zonder niet |
+| `NMC_CHS_URL` | Optioneel. Adres van de Contactherstelservice (CHS), met https en zonder pad. Zonder url stuurt de NMC niets naar de CHS en antwoordt `POST /api/nmc/v1/contactherstellen` 501; met een url zijn de twee hieronder verplicht en start de app zonder niet |
 | `NMC_CHS_BEARER_TOKEN` | Token dat de NMC als bearer meestuurt op elke aanroep van de CHS |
-| `NMC_CHS_LINK` | Adres dat de CHS bij elke start als `organisatie.link` meekrijgt |
+| `NMC_CHS_LINK` | Volledig adres (met `https://`) dat de CHS bij elke start als `organisatie.link` meekrijgt |
 | `NMC_CHS_CALLBACK_BEARER_TOKEN` | Optioneel. Token dat de CHS als bearer meestuurt op `POST /api/nmc/v1/chs-callback`. Zonder token weigert de NMC elke terugmelding |
 | `HASH_PEPPER` | Keyed HMAC pepper (mag niet leeg in prod) |
 | `NMC_KEK_HUIDIGE_VERSIE` | Versie van de KEK waarmee `Sleutelbeheer` nieuwe sleutels per notificatie wrapt (geheel getal, 1 of hoger). Ontbreekt hij, dan start de app niet |

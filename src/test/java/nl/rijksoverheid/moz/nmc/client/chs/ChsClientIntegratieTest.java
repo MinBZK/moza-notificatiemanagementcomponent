@@ -81,6 +81,30 @@ class ChsClientIntegratieTest {
     }
 
     @Test
+    void start_404ZonderProbleem_gooitChsException() {
+        StartContactherstelRequest verzoek = verzoek("ontvanger+starten-onbekend-pad@example.nl", UUID.randomUUID());
+
+        ChsException fout = assertThrows(ChsException.class, () -> adapter.start(verzoek));
+        assertEquals("De CHS gaf status 404 terug", fout.getMessage());
+    }
+
+    @Test
+    void start_antwoordZonderContactherstelId_gooitChsException() {
+        StartContactherstelRequest verzoek = verzoek("ontvanger+starten-zonder-id@example.nl", UUID.randomUUID());
+
+        ChsException fout = assertThrows(ChsException.class, () -> adapter.start(verzoek));
+        assertEquals("De CHS gaf een antwoord zonder contactherstelId terug", fout.getMessage());
+    }
+
+    @Test
+    void start_antwoordZonderBody_gooitChsException() {
+        StartContactherstelRequest verzoek = verzoek("ontvanger+starten-zonder-body@example.nl", UUID.randomUUID());
+
+        ChsException fout = assertThrows(ChsException.class, () -> adapter.start(verzoek));
+        assertEquals("De CHS gaf een antwoord zonder contactherstelId terug", fout.getMessage());
+    }
+
+    @Test
     void start_chsStoring_gooitChsException() {
         StartContactherstelRequest verzoek = verzoek("ontvanger+starten-serverfout@example.nl", UUID.randomUUID());
 
@@ -143,7 +167,17 @@ class ChsClientIntegratieTest {
             body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
 
             if (body.contains("starten-niet-gevonden")) {
+                antwoord(
+                        exchange,
+                        404,
+                        "application/problem+json",
+                        "{\"status\":404,\"title\":\"Profiel niet gevonden\"}");
+            } else if (body.contains("starten-onbekend-pad")) {
                 exchange.sendResponseHeaders(404, -1);
+            } else if (body.contains("starten-zonder-id")) {
+                antwoord(exchange, 202, "{\"alLopend\":false}");
+            } else if (body.contains("starten-zonder-body")) {
+                exchange.sendResponseHeaders(202, -1);
             } else if (body.contains("starten-serverfout")) {
                 exchange.sendResponseHeaders(500, -1);
             } else {
@@ -161,8 +195,13 @@ class ChsClientIntegratieTest {
         }
 
         private static void antwoord(HttpExchange exchange, int status, String json) throws IOException {
+            antwoord(exchange, status, "application/json", json);
+        }
+
+        private static void antwoord(HttpExchange exchange, int status, String contentType, String json)
+                throws IOException {
             byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.getResponseHeaders().add("Content-Type", contentType);
             exchange.sendResponseHeaders(status, bytes.length);
             exchange.getResponseBody().write(bytes);
         }
