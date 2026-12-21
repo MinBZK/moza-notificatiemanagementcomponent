@@ -324,8 +324,9 @@ de notificatie. Na `nmc.notify.max-systeemfouten` op rij zet `Verzendpauze` een 
 `verzendpauze`, en claimt geen pod nog `VERZENDEN` of `RECONCILIEREN`; de andere taaksoorten, de
 aanname en de feed lopen door. Na de pauze gaat één taak door als proef: slaagt de verzending, dan
 is de pauze voorbij, en een systeemfout verdubbelt haar, tot ten hoogste een dag. Alleen
-verzendtaken bepalen de pauze; een navraag wacht erop, maar verlengt haar niet en heft haar niet
-op. Een wachtende verzending gaat daarom voor als proef. `TaakClaimer` leest en vergrendelt de
+verzendtaken beginnen en beëindigen de pauze; een navraag wacht erop en heft haar niet op. Een
+wachtende verzending gaat daarom voor als proef. Is een navraag de proef en eindigt die op een
+systeemfout, dan verdubbelt de pauze net zo. `TaakClaimer` leest en vergrendelt de
 rij in dezelfde transactie als het verzendbudget, zodat twee pods niet allebei een proef starten.
 Fouten van de Profielservice tellen niet mee.
 

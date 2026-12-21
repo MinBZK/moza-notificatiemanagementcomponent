@@ -118,9 +118,10 @@ class VerzendpauzeTest {
         assertEquals(geteld + 4, systeemfoutenMetriek());
     }
 
+    // Zonder langere pauze zou een achterstand aan navragen een NotifyNL dat plat ligt elke ronde aanroepen.
     @Test
-    void navraagAlsProefFaalt_verlengtDePauzeNietEnLaatDeVolgendeToe() {
-        plan(TaakSoort.RECONCILIEREN, 1);
+    void navraagAlsProefFaalt_verdubbeltDePauzeEnLaatGeenVolgendeProefToe() {
+        plan(TaakSoort.RECONCILIEREN, 2);
         faal(3);
         naDePauze();
         Taak proef = taakClaimer.claim(TaakSoort.RECONCILIEREN, 10).getFirst();
@@ -128,9 +129,41 @@ class VerzendpauzeTest {
         verzendpauze.registreerSysteemfout(proef);
         taakClaimer.sluitProefAf(proef);
 
-        assertEquals(3, VerzendpauzeFixtures.systeemfouten());
+        assertPauzeTot(clock.nu().plusMinutes(2));
+        assertEquals(4, VerzendpauzeFixtures.systeemfouten());
         plan(TaakSoort.VERZENDEN, 1);
-        assertEquals(1, taakClaimer.claim(TaakSoort.VERZENDEN, 10).size());
+        assertTrue(taakClaimer.claim(TaakSoort.RECONCILIEREN, 10).isEmpty());
+        assertTrue(taakClaimer.claim(TaakSoort.VERZENDEN, 10).isEmpty());
+    }
+
+    // Opvragen kan werken terwijl versturen faalt: de pauze blijft, en de volgende proef mag meteen.
+    @Test
+    void navraagAlsProefSlaagt_heftDePauzeNietOpEnLaatMeteenEenVolgendeProefToe() {
+        plan(TaakSoort.RECONCILIEREN, 3);
+        faal(3);
+        naDePauze();
+        Taak proef = taakClaimer.claim(TaakSoort.RECONCILIEREN, 10).getFirst();
+
+        taakClaimer.sluitProefAf(proef);
+
+        assertEquals(1, pauzeMetriek());
+        assertEquals(3, VerzendpauzeFixtures.systeemfouten());
+        assertEquals(1, taakClaimer.claim(TaakSoort.RECONCILIEREN, 10).size());
+    }
+
+    // Een verzending hief de pauze op terwijl de navraag-proef nog liep; haar late fout begint geen nieuwe.
+    @Test
+    void navraagAlsProefFaaltNaHetOpheffenVanDePauze_teltNiet() {
+        plan(TaakSoort.RECONCILIEREN, 1);
+        faal(3);
+        naDePauze();
+        Taak proef = taakClaimer.claim(TaakSoort.RECONCILIEREN, 10).getFirst();
+        verzendpauze.registreerVerstuurd();
+
+        verzendpauze.registreerSysteemfout(proef);
+
+        assertNull(VerzendpauzeFixtures.gepauzeerdTot());
+        assertEquals(0, VerzendpauzeFixtures.systeemfouten());
     }
 
     @Test

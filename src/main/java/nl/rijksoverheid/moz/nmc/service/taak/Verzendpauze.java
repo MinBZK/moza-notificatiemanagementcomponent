@@ -32,11 +32,13 @@ import nl.rijksoverheid.moz.nmc.repository.VerzendpauzeRepository;
  * verlopen is, dan start de volgende ronde een nieuwe. Wacht er een verzendtaak, dan is die de proef en
  * niet een navraag; zie {@link TaakClaimer}.
  * <p>
- * Alleen verzendtaken bepalen de pauze: hun systeemfouten tellen, en een verstuurverzoek dat NotifyNL
- * verwerkt zet de teller op nul en heft de pauze op. Een navraag wacht wel op de pauze, maar verandert haar
- * niet, want NotifyNL kan het versturen weigeren terwijl opvragen werkt. Een systeemfout van een taak die al
- * liep toen de pauze begon, verlengt die niet. Lukt het vastleggen van een uitkomst niet, dan wordt dat
- * alleen gelogd; de uitkomst van de taak blijft.
+ * Alleen verzendtaken beginnen en beëindigen de pauze: hun systeemfouten tellen, en een verstuurverzoek dat
+ * NotifyNL verwerkt zet de teller op nul en heft de pauze op. Een navraag wacht op de pauze en heft haar niet
+ * op, want NotifyNL kan het versturen weigeren terwijl opvragen werkt. Haar systeemfouten tellen alleen als
+ * zij de proef was: dan volgt de volgende, langere pauze, zodat een achterstand aan navragen een NotifyNL
+ * dat plat ligt niet elke ronde aanroept. Een systeemfout van een taak die al liep toen de pauze begon,
+ * verlengt die niet. Lukt het vastleggen van een uitkomst niet, dan wordt dat alleen gelogd; de uitkomst van
+ * de taak blijft.
  * <p>
  * Metrieken, met tag {@code notify_service}: {@code nmc.notify.pauze} is 1 zolang er een pauze is, en
  * {@code nmc.notify.systeemfouten} telt de systeemfouten (per pod), ook die van een navraag.
@@ -136,23 +138,28 @@ public class Verzendpauze {
         });
     }
 
-    /** De aanroep van NotifyNL voor deze taak eindigde op een systeemfout; telt voor de pauze bij een verzendtaak. */
+    /**
+     * De aanroep van NotifyNL voor deze taak eindigde op een systeemfout. Die telt voor de pauze bij een
+     * verzendtaak, en bij een navraag alleen als zij de proef was.
+     */
     public void registreerSysteemfout(Taak taak) {
         systeemfouten.increment();
+        boolean verzending = taak.getTaakSoort() == TaakSoort.VERZENDEN;
 
-        if (taak.getTaakSoort() != TaakSoort.VERZENDEN) {
+        if (!verzending && taak.getEindeProefPeriode() == null) {
             return;
         }
 
-        legVast(() -> telSysteemfout(taak.getEindeProefPeriode()));
+        legVast(() -> telSysteemfout(taak.getEindeProefPeriode(), verzending));
     }
 
-    private void telSysteemfout(OffsetDateTime eindeProefPeriode) {
+    private void telSysteemfout(OffsetDateTime eindeProefPeriode, boolean verzending) {
         VerzendpauzeStand stand = verzendpauzeRepository.vergrendel(NOTIFY_SERVICE);
         OffsetDateTime lopend = stand.getGepauzeerdTot();
+        boolean lopendeProef = lopend != null && eindeProefPeriode != null && lopend.isEqual(eindeProefPeriode);
 
-        // Tijdens een pauze telt alleen de lopende proef.
-        if (lopend != null && (eindeProefPeriode == null || !lopend.isEqual(eindeProefPeriode))) {
+        // Tijdens een pauze telt alleen de lopende proef, en zonder pauze alleen een verzending.
+        if (lopend == null ? !verzending : !lopendeProef) {
             return;
         }
 
