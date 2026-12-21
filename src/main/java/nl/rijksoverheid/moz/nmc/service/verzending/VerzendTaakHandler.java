@@ -32,9 +32,8 @@ import nl.rijksoverheid.moz.nmc.service.taak.TaakUitkomst;
  * Verstuurt een aangenomen notificatie. Drie stappen: in een eigen transactie de overgang naar
  * {@code in-verzending} met een geplande poging en het ontsleutelen, zodat een fout daarbij die overgang
  * terugdraait; daarbuiten bij centrale regie de Profielservice-lookup en NotifyNL met het poging-id als
- * {@code reference}; in een tweede
- * transactie de overgang naar {@code verzonden}, het NotifyNL-id op de poging, de navraagtaak en het
- * afronden van de verzendtaak. De HTTP-aanroep naar NotifyNL valt nooit binnen een transactie.
+ * {@code reference}; in een tweede transactie de overgang naar {@code verzonden}, het NotifyNL-id op de
+ * poging, de navraagtaak en het afronden van de verzendtaak. De HTTP-aanroep naar NotifyNL valt nooit binnen een transactie.
  * <p>
  * Dezelfde taak doet de herverzending: vanuit {@code verzonden} na een tijdelijke of technische fout, zolang
  * het {@link Verzendbeleid} nog een herverzending toestaat, maakt de claim de volgende poging aan
