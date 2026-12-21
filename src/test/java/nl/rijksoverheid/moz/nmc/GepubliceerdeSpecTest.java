@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.junit.QuarkusTest;
+import io.restassured.http.ContentType;
 import io.restassured.path.json.JsonPath;
+import io.restassured.response.Response;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -16,10 +18,14 @@ import nl.rijksoverheid.moz.nmc.domain.NotificatieStatus;
 import nl.rijksoverheid.moz.nmc.domain.Reden;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Bewaakt dat de statuswaarden en redenen die een Dienstverlener in de feed en op de webhook kan krijgen
  * als echte enum in het gepubliceerde document staan, en wat er van de intakecontracten verdwenen is.
+ * Bewaakt ook dat een afnemer het document zelf kan ophalen: als JSON, met CORS alleen op
+ * {@code /q/openapi*} en met {@code API-Version}.
  * <p>
  * Toetst tegen {@code /q/openapi} en niet tegen {@code META-INF/openapi.yaml}: wat in de bron staat
  * zegt niets over wat een afnemer krijgt.
@@ -73,6 +79,23 @@ class GepubliceerdeSpecTest {
                 List.of("gestart", "afgeleverd", "afgerond", "ingetrokken", "gefaald"),
                 spec.getList("components.schemas.ContactherstelStatus.enum"));
         assertEquals("NotificatieManagementComponent API", spec.getString("info.title"));
+    }
+
+    // Elke operatie van contactherstel antwoordt 501 zolang dat niet gebouwd is.
+    @Test
+    void contactherstel_inGepubliceerdeSpec_beschrijftDe501() {
+        String contactherstellen = "paths.'/api/nmc/v1/contactherstellen'";
+        String contactherstel = "paths.'/api/nmc/v1/contactherstellen/{contactherstelId}'";
+
+        for (String operatie :
+                List.of(contactherstellen + ".post", contactherstel + ".get", contactherstel + ".patch")) {
+            assertEquals(
+                    "#/components/responses/NietGebouwd",
+                    spec.getString(operatie + ".responses.'501'.'$ref'"),
+                    operatie + " beschrijft geen 501");
+        }
+
+        assertNotNull(spec.get("components.responses.NietGebouwd"), "het antwoord NietGebouwd ontbreekt");
     }
 
     // Elk contract in META-INF wordt samengevoegd; het callbackcontract staat daarom in een andere map.
@@ -168,6 +191,73 @@ class GepubliceerdeSpecTest {
                 "#/components/schemas/Problem",
                 spec.getString("paths.'/api/nmc/v1/centraal/notificaties'.post.responses.'400'.content."
                         + "'application/problem+json'.schema.$ref"));
+    }
+
+    // De API Design Rules vragen het document in JSON; een client vraagt het op drie manieren.
+    @ParameterizedTest
+    @ValueSource(strings = {"/q/openapi?format=json", "/q/openapi.json"})
+    void openapi_alsJsonGevraagd_isJson(String pad) {
+        given().when().get(pad).then().statusCode(200).contentType(ContentType.JSON);
+    }
+
+    @Test
+    void openapi_metAcceptJson_isJson() {
+        given().accept(ContentType.JSON)
+                .when()
+                .get("/q/openapi")
+                .then()
+                .statusCode(200)
+                .contentType(ContentType.JSON);
+    }
+
+    // Swagger UI of ReDoc op een ander domein leest het document vanuit de browser.
+    @ParameterizedTest
+    @ValueSource(strings = {"/q/openapi", "/q/openapi?format=json", "/q/openapi.json", "/q/openapi.yaml"})
+    void openapi_vanEenAnderDomein_staatElkeOriginToe(String pad) {
+        Response antwoord =
+                given().header("Origin", "https://voorbeeld.example").get(pad);
+
+        assertEquals(200, antwoord.getStatusCode());
+        assertEquals(List.of("*"), antwoord.getHeaders().getValues("Access-Control-Allow-Origin"));
+    }
+
+    // Het document hoort bij de API: het draagt dezelfde versie als de antwoorden van de API, precies één keer.
+    @ParameterizedTest
+    @ValueSource(strings = {"/q/openapi", "/q/openapi?format=json", "/q/openapi.json", "/q/openapi.yaml"})
+    void openapi_draagtDeVersieVanHetContract(String pad) {
+        Response antwoord = given().get(pad);
+
+        assertEquals(200, antwoord.getStatusCode());
+        assertEquals(
+                List.of(spec.getString("info.version")), antwoord.getHeaders().getValues("API-Version"));
+    }
+
+    // Een antwoord van de API krijgt de versie van ApiVersionFilter; de header van het document mag er niet
+    // als tweede bij komen.
+    @Test
+    void api_draagtDeVersieEenKeer() {
+        Response antwoord = given().get("/api/nmc/v1/notificaties/events");
+
+        assertEquals(200, antwoord.getStatusCode());
+        assertEquals(
+                List.of(spec.getString("info.version")), antwoord.getHeaders().getValues("API-Version"));
+    }
+
+    // De CORS-header hoort alleen bij het document: de API en Swagger UI blijven same-origin.
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "/api/nmc/v1/notificaties/events",
+                "/api/nmc/v1/.well-known/jwks.json",
+                "/q/swagger-ui",
+                "/q/health/ready"
+            })
+    void buitenHetOpenapiDocument_vanEenAnderDomein_geenCorsHeader(String pad) {
+        Response antwoord =
+                given().header("Origin", "https://voorbeeld.example").get(pad);
+
+        assertEquals(200, antwoord.getStatusCode());
+        assertEquals(List.of(), antwoord.getHeaders().getValues("Access-Control-Allow-Origin"));
     }
 
     private List<String> gepubliceerdeEnum(String schema) {

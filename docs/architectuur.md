@@ -149,7 +149,10 @@ en `Cache-Control: no-store` via `CacheControlFilter`, alleen als het antwoord g
 `Cache-Control` heeft. Zo houdt de JWKS zijn `max-age`. HSTS staat in de applicatie omdat via FSC
 de outway en de inway TLS afhandelen en hem niet zetten; op de directe route van ZAD zet het
 platform een eigen HSTS-header. De beheerpoort (`/q/metrics`) is niet publiek en krijgt deze
-headers niet.
+headers niet. Het OpenAPI-document op `/q/openapi` krijgt daarnaast
+`Access-Control-Allow-Origin: *`, zodat een browser op een ander domein het kan lezen; de API
+zelf niet. Hoe de NMC zich tot de API Design Rules en het CloudEvents-profiel verhoudt, staat in
+[`standaarden.md`](standaarden.md).
 
 ### Aanname
 
@@ -304,17 +307,16 @@ Een time-out bij NotifyNL geldt als storing: de verzendtaak en de navraagtaak st
 ### Verzenden en herverzenden
 
 `VerzendTaakHandler` zet een notificatie in een eerste transactie op `in-verzending` met een
-geplande poging, roept daarbuiten de Profielservice (bij centrale regie) en NotifyNL aan met het
-poging-id als `reference`, en zet haar in een tweede transactie op `verzonden` met een
-navraagtaak. Een fout over het adres, de partij of de gegevens van de notificatie geeft een
-eindstatus. Een storing, elke andere fout van de Profielservice en elke andere 4xx van NotifyNL op
-het versturen stellen uit zonder dat het een taakpoging kost; die laatste kan aan de configuratie
-van de NMC liggen (API-key, service of template) en wacht `nmc.notify.afwijzing-uitstel`. Een
-antwoord zonder bruikbaar id kost een poging.
-Een uitgeputte taak met een geplande poging geeft `bezorgstatus-onbekend`, omdat de e-mail al bij
-NotifyNL kan liggen. Welke fout waar valt, staat in
-de javadoc van `VerzendTaakHandler`; welk adres uit de Profielservice gekozen wordt in die van
-`ProfielServiceAdapter`.
+geplande poging, laat daarbuiten `Aflevering` de Profielservice (bij centrale regie, via
+`Adresbepaling`) en NotifyNL aanroepen met het poging-id als `reference`, en zet haar in een
+tweede transactie op `verzonden` met een navraagtaak. Een fout over het adres, de partij of de
+gegevens van de notificatie geeft een eindstatus. Een storing, elke andere fout van de
+Profielservice en elke andere 4xx van NotifyNL op het versturen stellen uit zonder dat het een
+taakpoging kost; die laatste kan aan de configuratie van de NMC liggen (API-key, service of
+template) en wacht `nmc.notify.afwijzing-uitstel`. Een antwoord zonder bruikbaar id kost een
+poging. Een uitgeputte taak met een geplande poging geeft `bezorgstatus-onbekend`, omdat de
+e-mail al bij NotifyNL kan liggen. Welke fout waar valt, staat in de javadoc van `Aflevering`;
+welk adres uit de Profielservice gekozen wordt in die van `ProfielServiceAdapter`.
 
 **Pauze bij een storing van NotifyNL.** Een systeemfout (geen antwoord, 401, 403, 429, 5xx, een
 4xx van een gateway vóór NotifyNL of een onbruikbare API-key) gaat over de aansluiting, niet over
@@ -456,11 +458,34 @@ Wissen is een wistaak, verwijderen een onderhoudstaak.
   `src/main/resources/openapi/profielservice_api.json` is een kopie; wijzigt het
   contract in `../moza-profiel-service`, werk de kopie dan bij.
 
+## Verplichte configuratie
+
+Deze waarden staan leeg in `application.properties` en zijn **verplicht**. Zonder `nmc.kek.*`,
+`nmc.webhook.jwt.*`, `notify.callback.bearer-token` of (buiten dev en test) `nmc.fsc.*` start de
+applicatie niet; `notify.api-key` en `hash.pepper` falen pas bij het eerste gebruik. Lokaal horen
+ze in een niet-ingecheckte `src/main/resources/application-dev.properties`; onder `%test` staan
+dummywaarden.
+
+| Property | Gebruikt door |
+|----------|---------------|
+| `notify.api-key` | `NotifyNLVerzendAdapter`: JWT voor NotifyNL |
+| `notify.callback.bearer-token` | `NotifyNLCallbackAuthFilter`: controle op de NotifyNL-callback |
+| `hash.pepper` | `HashHelper`: HMAC-SHA-256 om BSN/KVK/RSIN en e-mailadressen te pseudonimiseren voor het logboek, en voor de HMAC's van `dvRef` en de inhoud waaraan de aanname een herhaalde aanvraag herkent |
+| `nmc.kek.huidige-versie` | `ConfigKekProvider`: KEK-versie waarmee `Sleutelbeheer` nieuwe sleutels wrapt |
+| `nmc.kek.versie.<n>` | `ConfigKekProvider`: KEK per versie, base64 van 32 bytes; oudere versies zolang er rijen mee bestaan. `KekOpstartcontrole` laat de applicatie niet starten als een versie ontbreekt of de bestaande sleutels niet opent (tot drie geprobeerd, van notificaties zonder eindstatus). Heeft een versie maar één zo'n sleutel, dan houdt die alleen bij de huidige versie het opstarten tegen |
+| `nmc.webhook.jwt.private-key` | `WebhookSleutel`: RSA-sleutel (PKCS#8-PEM, minstens 2048 bits) voor de webhook-JWT |
+| `nmc.webhook.jwt.key-id` | `WebhookSleutel`: `kid` in de JWT-header en de JWKS |
+| `nmc.fsc.jwks-url` | `FscTokenValidator`: de JWKS van de Manager die de FSC-toegangstokens uitgeeft |
+| `nmc.fsc.uitgever`, `nmc.fsc.inway-adres`, `nmc.fsc.groep`, `nmc.fsc.dienst` | `FscTokenValidator`: de verwachte `iss`, `aud`, `gid` en `svc` van het token |
+
+Ook `quarkus.rest-client.profielservice.url` en `quarkus.rest-client.notify.url` hebben buiten
+`%test` geen default. Prod-config loopt via env-vars: zie [`zad-deploy.md`](zad-deploy.md).
+
 ## Configuratie met een default
 
 Deze waarden hebben een default in `application.properties` en worden alleen per
-omgeving overschreven als dat nodig is. De verplichte waarden en secrets staan in
-`AGENTS.md`; de volledige lijst env-vars voor ZAD in [`zad-deploy.md`](zad-deploy.md).
+omgeving overschreven als dat nodig is. De verplichte waarden en secrets staan
+hierboven; de volledige lijst env-vars voor ZAD in [`zad-deploy.md`](zad-deploy.md).
 
 | Prefix | Waarvoor |
 |--------|----------|

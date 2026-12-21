@@ -1,7 +1,5 @@
 package nl.rijksoverheid.moz.nmc.service.verzending;
 
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.quarkus.logging.Log;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -12,20 +10,10 @@ import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import nl.rijksoverheid.moz.nmc.client.notifynl.NotifyNLConfiguratieException;
-import nl.rijksoverheid.moz.nmc.client.notifynl.NotifyNLVerzendAdapter;
-import nl.rijksoverheid.moz.nmc.client.notifynl.NotifyNLVerzendException;
-import nl.rijksoverheid.moz.nmc.client.profielservice.GeenEmailadresGevondenException;
-import nl.rijksoverheid.moz.nmc.client.profielservice.PartijIdentificatie;
-import nl.rijksoverheid.moz.nmc.client.profielservice.PartijNietGevondenException;
-import nl.rijksoverheid.moz.nmc.client.profielservice.ProfielServiceAdapter;
-import nl.rijksoverheid.moz.nmc.client.profielservice.ProfielServiceException;
 import nl.rijksoverheid.moz.nmc.config.NotifyConfig;
 import nl.rijksoverheid.moz.nmc.config.TaakConfig;
-import nl.rijksoverheid.moz.nmc.controller.IdentificatieType;
 import nl.rijksoverheid.moz.nmc.domain.Notificatie;
 import nl.rijksoverheid.moz.nmc.domain.NotificatieStatus;
-import nl.rijksoverheid.moz.nmc.domain.Ontvanger;
 import nl.rijksoverheid.moz.nmc.domain.Poging;
 import nl.rijksoverheid.moz.nmc.domain.PogingStatus;
 import nl.rijksoverheid.moz.nmc.domain.Reden;
@@ -36,55 +24,26 @@ import nl.rijksoverheid.moz.nmc.repository.TaakRepository;
 import nl.rijksoverheid.moz.nmc.service.Overgangsfunctie;
 import nl.rijksoverheid.moz.nmc.service.Regie;
 import nl.rijksoverheid.moz.nmc.service.Verzendbeleid;
-import nl.rijksoverheid.moz.nmc.service.sleutel.KekOntbreektException;
 import nl.rijksoverheid.moz.nmc.service.sleutel.OntsleutelenMisluktException;
-import nl.rijksoverheid.moz.nmc.service.sleutel.SleutelGewistException;
-import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakClaimer;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakHandler;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakUitkomst;
-import nl.rijksoverheid.moz.nmc.service.taak.Verzendpauze;
 
 /**
  * Verstuurt een aangenomen notificatie. Drie stappen: in een eigen transactie de overgang naar
- * {@code in-verzending} met een geplande poging; daarbuiten ontsleutelen, bij centrale regie de
- * Profielservice-lookup, en NotifyNL met het poging-id als {@code reference}; in een tweede
- * transactie de overgang naar {@code verzonden}, het NotifyNL-id op de poging, de navraagtaak en het
- * afronden van de verzendtaak. De HTTP-aanroep naar NotifyNL valt nooit binnen een transactie.
+ * {@code in-verzending} met een geplande poging en het ontsleutelen, zodat een fout daarbij die overgang
+ * terugdraait; daarbuiten bij centrale regie de Profielservice-lookup en NotifyNL met het poging-id als
+ * {@code reference}; in een tweede transactie de overgang naar {@code verzonden}, het NotifyNL-id op de
+ * poging, de navraagtaak en het afronden van de verzendtaak. De HTTP-aanroep naar NotifyNL valt nooit binnen een transactie.
  * <p>
  * Dezelfde taak doet de herverzending: vanuit {@code verzonden} na een tijdelijke of technische fout, zolang
  * het {@link Verzendbeleid} nog een herverzending toestaat, maakt de claim de volgende poging aan
  * ({@code verzonden} naar {@code verzonden}). Na {@code geldig_tot} wordt geen poging meer gestart en
  * eindigt de notificatie in {@code verlopen}; een poging die al bij NotifyNL ligt loopt door.
  * <p>
- * Wat een fout met de taak doet:
- * <ul>
- *   <li><b>Adres of partij</b>: direct {@code niet-bezorgbaar}. De Profielservice kent de partij niet (404 of
- *       422) of heeft geen e-mailadres, of NotifyNL geeft een {@code ValidationError} op {@code email_address}.
- *   <li><b>Gegevens van de notificatie</b>: direct {@code technisch-mislukt}. Een 400 van NotifyNL die zeker
- *       over die gegevens gaat, zoals een ontbrekende personalisation.
- *   <li><b>Andere 4xx van NotifyNL op het versturen</b>: uitstel met {@code nmc.notify.afwijzing-uitstel}
- *       zonder poging, omdat de oorzaak in de configuratie van het NMC kan liggen (API-key, service,
- *       template). Telt in {@code nmc.notify.uitgestelde-afwijzingen}, niet voor de pauze: de fout kan ook
- *       maar één berichttype raken.
- *   <li><b>Systeemfout van NotifyNL</b>: uitstel zonder poging; telt voor {@link Verzendpauze}. Geen antwoord,
- *       een 401, 403, 429 of 5xx, een 4xx zonder het foutformaat van NotifyNL (van een gateway ervoor), of een
- *       API-key waar geen JWT uit te maken is.
- *   <li><b>Andere fout van de Profielservice, of een KEK-versie die deze pod niet kent</b>: uitstel zonder
- *       poging; telt niet voor de pauze. Een 401 of 403 telt in {@code nmc.profielservice.geweigerd}.
- *   <li><b>4xx van NotifyNL op het zoeken bij een herclaim, of een antwoord zonder bruikbaar
- *       notificatie-ID</b>: kost een poging. Na {@code nmc.taak.max-pogingen} volgt de eindstatus van
- *       {@link #handelUitputtingAf}.
- *   <li><b>Sleutel gewist, of sleutel of gegevens gaan met de geconfigureerde KEK niet open</b>: direct die
- *       eindstatus, zodat de Dienstverlener het hoort. Een verkeerde KEK onder een bestaande versie houdt
- *       {@link nl.rijksoverheid.moz.nmc.service.sleutel.KekOpstartcontrole} bij het opstarten tegen; zie daar
- *       wat die controle niet ziet.
- * </ul>
- * Is {@code geldig_tot} na een uitstel voorbij, dan eindigt de notificatie bij een volgende claim in
- * {@code verlopen}. Een herclaim na een verlopen lease hergebruikt de poging en zoekt eerst op
- * {@code reference}, zodat een al aangeboden e-mail niet nog eens gaat. De controle op {@code geldig_tot} komt
- * daar pas na het ontsleutelen en het zoeken, dus het uitstel loopt door zolang de KEK-versie ontbreekt of
- * NotifyNL faalt.
+ * De aanroepen van de Profielservice en NotifyNL, en welke fout uitstelt, een poging kost of een eindstatus
+ * geeft, liggen bij {@link Aflevering}; deze klasse voert die uitkomst uit. Een herclaim na een verlopen lease
+ * hergebruikt de poging, zodat {@link Aflevering} haar eerst op {@code reference} kan zoeken.
  */
 @ApplicationScoped
 public class VerzendTaakHandler implements TaakHandler {
@@ -93,15 +52,11 @@ public class VerzendTaakHandler implements TaakHandler {
     private final PogingRepository pogingRepository;
     private final TaakRepository taakRepository;
     private final TaakClaimer taakClaimer;
-    private final Sleutelbeheer sleutelbeheer;
-    private final ProfielServiceAdapter profielServiceAdapter;
-    private final NotifyNLVerzendAdapter verzendAdapter;
+    private final Adresbepaling adresbepaling;
+    private final Aflevering aflevering;
     private final Duration uitstel;
     private final NotifyNLNavraagmomenten notifyNLNavraagmomenten;
     private final Verzendbeleid verzendbeleid;
-    private final Verzendpauze verzendpauze;
-    private final Counter profielserviceGeweigerd;
-    private final Counter uitgesteldeAfwijzingen;
     private final Duration afwijzingUitstel;
     private final Clock clock;
 
@@ -110,13 +65,10 @@ public class VerzendTaakHandler implements TaakHandler {
             PogingRepository pogingRepository,
             TaakRepository taakRepository,
             TaakClaimer taakClaimer,
-            Sleutelbeheer sleutelbeheer,
-            ProfielServiceAdapter profielServiceAdapter,
-            NotifyNLVerzendAdapter verzendAdapter,
+            Adresbepaling adresbepaling,
+            Aflevering aflevering,
             NotifyNLNavraagmomenten notifyNLNavraagmomenten,
             Verzendbeleid verzendbeleid,
-            Verzendpauze verzendpauze,
-            MeterRegistry meterRegistry,
             Clock clock,
             TaakConfig config,
             NotifyConfig notifyConfig) {
@@ -124,20 +76,12 @@ public class VerzendTaakHandler implements TaakHandler {
         this.pogingRepository = pogingRepository;
         this.taakRepository = taakRepository;
         this.taakClaimer = taakClaimer;
-        this.sleutelbeheer = sleutelbeheer;
-        this.profielServiceAdapter = profielServiceAdapter;
-        this.verzendAdapter = verzendAdapter;
+        this.adresbepaling = adresbepaling;
+        this.aflevering = aflevering;
         this.uitstel = config.uitstel();
         this.notifyNLNavraagmomenten = notifyNLNavraagmomenten;
         this.verzendbeleid = verzendbeleid;
-        this.verzendpauze = verzendpauze;
-        this.profielserviceGeweigerd = Counter.builder("nmc.profielservice.geweigerd")
-                .description("Aanroepen die de Profielservice met een 401 of 403 weigerde")
-                .register(meterRegistry);
         this.afwijzingUitstel = notifyConfig.afwijzingUitstel();
-        this.uitgesteldeAfwijzingen = Counter.builder("nmc.notify.uitgestelde-afwijzingen")
-                .description("Verzendingen die NotifyNL weigerde en die wachten op herstel van de oorzaak")
-                .register(meterRegistry);
         this.clock = clock;
     }
 
@@ -194,22 +138,11 @@ public class VerzendTaakHandler implements TaakHandler {
 
         try {
             verzending = QuarkusTransaction.requiringNew().call(() -> bereidVoor(taak));
-        } catch (KekOntbreektException e) {
-            // Tijdens een uitrol kent een oude pod de nieuwe KEK-versie nog niet. Dat raakt elke notificatie
-            // onder die versie en ligt niet aan de notificatie, dus het kost geen poging.
-            Log.errorf("%s; verzendtaak voor notificatie %s uitgesteld", e.getMessage(), taak.getNotificatieId());
-
-            return uitgesteld();
-        } catch (SleutelGewistException e) {
-            Log.warnf("%s; notificatie %s is niet meer te verzenden", e.getMessage(), taak.getNotificatieId());
-
-            return nietMeerTeVerzenden(taak);
         } catch (OntsleutelenMisluktException e) {
-            // KekOpstartcontrole laat een pod alleen starten als zijn KEK's de sleutels in de database openen;
-            // wat hier niet opengaat, is een defect van deze rij en komt met herhalen niet terug.
-            Log.errorf("%s; notificatie %s is niet meer te verzenden", e.getMessage(), taak.getNotificatieId());
-
-            return nietMeerTeVerzenden(taak);
+            return switch (Aflevering.bijOntsleutelfout(e, taak.getNotificatieId())) {
+                case Aflevering.Uitstel u -> uitgesteld(u.kostPoging());
+                case Aflevering.NietMeerTeVerzenden() -> nietMeerTeVerzenden(taak);
+            };
         }
 
         if (verzending == null) {
@@ -218,117 +151,17 @@ public class VerzendTaakHandler implements TaakHandler {
 
         lease.verleng();
 
-        UUID notifyId;
-        boolean bijVersturen = false;
+        return switch (aflevering.lever(verzending, taak, lease)) {
+            case Aflevering.Aangeboden(UUID notifyId) -> {
+                QuarkusTransaction.requiringNew().run(() -> rondVerzendingAf(taak, verzending, notifyId));
 
-        try {
-            Optional<UUID> alAangeboden = verzending.herclaim()
-                    ? verzendAdapter.zoekOpReference(verzending.pogingId().toString())
-                    : Optional.empty();
-
-            if (alAangeboden.isPresent()) {
-                notifyId = alAangeboden.get();
-            } else if (verzending.verlopen()) {
-                // Het uitstel na een storing liep voorbij geldig_tot, en de poging ligt niet bij NotifyNL.
-                return rondAfAls(taak, verzending, NotificatieStatus.VERLOPEN, Reden.VERLOPEN);
-            } else {
-                String emailAdres = emailAdres(verzending);
-
-                if (emailAdres == null) {
-                    return rondAfAls(taak, verzending, NotificatieStatus.NIET_BEZORGBAAR, Reden.GEEN_CONTACTGEGEVENS);
-                }
-
-                lease.verleng();
-                bijVersturen = true;
-                notifyId = verzendAdapter.verstuurEmail(
-                        emailAdres,
-                        verzending.templateId(),
-                        verzending.personalisation(),
-                        verzending.pogingId().toString());
-                verzendpauze.registreerVerstuurd();
+                yield TaakUitkomst.alAfgerond();
             }
-        } catch (ProfielServiceException e) {
-            // Een 400, 401 of 403 ligt aan de aanroep van het NMC, niet aan de poging: elke notificatie
-            // zou anders in de tijd dat het verzoek of de toegang niet klopt op een eindstatus eindigen.
-            // Het wachten wordt alleen door geldig_tot begrensd.
-            if (e.status().filter(s -> s == 400 || s == 401 || s == 403).isPresent()) {
-                if (e.status().get() != 400) {
-                    profielserviceGeweigerd.increment();
-                }
-
-                Log.errorf(
-                        e,
-                        "Profielservice weigert de aanroep voor notificatie %s; verzendtaak uitgesteld",
-                        verzending.notificatieId());
-
-                return uitgesteld();
-            }
-
-            Log.warnf(
-                    e,
-                    "Profielservice niet beschikbaar voor notificatie %s; verzendtaak uitgesteld",
-                    verzending.notificatieId());
-
-            return uitgesteld();
-        } catch (NotifyNLConfiguratieException e) {
-            // Een configuratiefout raakt elke notificatie tegelijk en kost daarom geen poging.
-            Log.errorf(
-                    e,
-                    "NotifyNL-configuratie ongeldig; verzendtaak voor notificatie %s uitgesteld",
-                    verzending.notificatieId());
-            verzendpauze.registreerSysteemfout(taak);
-
-            return uitgesteld();
-        } catch (NotifyNLVerzendException e) {
-            if (e.isSysteemfout()) {
-                Log.warnf(
-                        e,
-                        "Systeemfout bij NotifyNL voor notificatie %s; verzendtaak uitgesteld",
-                        verzending.notificatieId());
-                verzendpauze.registreerSysteemfout(taak);
-
-                return uitgesteld();
-            }
-
-            if (e.isAdresAfgewezen()) {
-                verzendpauze.registreerVerstuurd();
-                Log.warnf(
-                        "NotifyNL weigert het adres van notificatie %s (%s)",
-                        verzending.notificatieId(), e.getMessage());
-
-                return rondAfAls(taak, verzending, NotificatieStatus.NIET_BEZORGBAAR, Reden.ONBEREIKBAAR);
-            }
-
-            if (e.isNotificatieAfgewezen()) {
-                verzendpauze.registreerVerstuurd();
-                Log.errorf(e, "NotifyNL wijst notificatie %s af; technisch-mislukt", verzending.notificatieId());
-
-                return rondAfAls(taak, verzending, NotificatieStatus.TECHNISCH_MISLUKT, Reden.TECHNISCH);
-            }
-
-            if (bijVersturen && e.isAfgewezen()) {
-                verzendpauze.registreerVerstuurd();
-                uitgesteldeAfwijzingen.increment();
-                // Zonder stacktrace: dezelfde fout kan de hele wachtrij raken.
-                Log.errorf(
-                        "NotifyNL weigert het versturen van notificatie %s; opnieuw over %s: %s",
-                        verzending.notificatieId(), afwijzingUitstel, e.getMessage());
-
-                return TaakUitkomst.uitgesteld(OffsetDateTime.now(clock).plus(afwijzingUitstel), false);
-            }
-
-            Log.errorf(
-                    e,
-                    "Onverwacht antwoord van NotifyNL voor notificatie %s; verzendtaak uitgesteld",
-                    verzending.notificatieId());
-
-            return uitgesteldAlsPoging();
-        }
-
-        UUID definitiefNotifyId = notifyId;
-        QuarkusTransaction.requiringNew().run(() -> rondVerzendingAf(taak, verzending, definitiefNotifyId));
-
-        return TaakUitkomst.alAfgerond();
+            case Aflevering.Eindstatus(NotificatieStatus naar, Reden reden) -> rondAfAls(taak, verzending, naar, reden);
+            case Aflevering.Uitstel u -> uitgesteld(u.kostPoging());
+            case Aflevering.UitstelNaAfwijzing() ->
+                TaakUitkomst.uitgesteld(OffsetDateTime.now(clock).plus(afwijzingUitstel), false);
+        };
     }
 
     /**
@@ -397,10 +230,7 @@ public class VerzendTaakHandler implements TaakHandler {
             return null;
         }
 
-        Ontvanger ontvanger =
-                sleutelbeheer.ontsleutelOntvanger(notificatie.getId(), notificatie.getVersleuteldeGegevens());
-        Map<String, String> personalisation =
-                sleutelbeheer.ontsleutelPersonalisation(notificatie.getId(), notificatie.getVersleuteldeGegevens());
+        Adresbepaling.Gegevens gegevens = adresbepaling.ontsleutel(notificatie);
 
         return new Verzending(
                 notificatie.getId(),
@@ -408,12 +238,12 @@ public class VerzendTaakHandler implements TaakHandler {
                 poging.getId(),
                 herclaim,
                 herclaim && notificatie.isVerlopen(nu),
-                ontvanger,
+                gegevens.ontvanger(),
                 Regie.valueOf(notificatie.getRegie()),
                 notificatie.getDienstverlenerNaam(),
                 notificatie.getDienst(),
                 notificatie.getTemplateId(),
-                personalisation,
+                gegevens.personalisation(),
                 taak.getTraceId());
     }
 
@@ -438,28 +268,6 @@ public class VerzendTaakHandler implements TaakHandler {
 
     private static int volgendPogingnummer(Optional<Poging> laatste) {
         return laatste.map(p -> p.getNummer() + 1).orElse(1);
-    }
-
-    /**
-     * @return het adres, of null als de partij of het adres er niet is (eindstatus)
-     * @throws ProfielServiceException bij een storing, die uitstel oplevert
-     */
-    private String emailAdres(Verzending verzending) {
-        if (verzending.regie() == Regie.DECENTRAAL) {
-            return verzending.ontvanger().waarde();
-        }
-
-        try {
-            // Het adres uit de Profielservice wordt alleen gebruikt en niet opgeslagen.
-            return profielServiceAdapter.zoekEmailAdres(new PartijIdentificatie(
-                    IdentificatieType.valueOf(verzending.ontvanger().soort().name()),
-                            verzending.ontvanger().waarde(),
-                    verzending.dienstverlener(), verzending.dienst()));
-        } catch (PartijNietGevondenException | GeenEmailadresGevondenException e) {
-            Log.infof("Geen contactgegevens voor notificatie %s: %s", verzending.notificatieId(), e.getMessage());
-
-            return null;
-        }
     }
 
     /**
@@ -530,8 +338,8 @@ public class VerzendTaakHandler implements TaakHandler {
                         || notificatie.getStatus() == NotificatieStatus.VERZONDEN);
     }
 
-    private TaakUitkomst uitgesteld() {
-        return TaakUitkomst.uitgesteld(OffsetDateTime.now(clock).plus(uitstel), false);
+    private TaakUitkomst uitgesteld(boolean teltAlsPoging) {
+        return TaakUitkomst.uitgesteld(OffsetDateTime.now(clock).plus(uitstel), teltAlsPoging);
     }
 
     /**
@@ -546,22 +354,4 @@ public class VerzendTaakHandler implements TaakHandler {
 
         return TaakUitkomst.alAfgerond();
     }
-
-    private TaakUitkomst uitgesteldAlsPoging() {
-        return TaakUitkomst.uitgesteld(OffsetDateTime.now(clock).plus(uitstel), true);
-    }
-
-    private record Verzending(
-            UUID notificatieId,
-            UUID dvId,
-            UUID pogingId,
-            boolean herclaim,
-            boolean verlopen,
-            Ontvanger ontvanger,
-            Regie regie,
-            String dienstverlener,
-            String dienst,
-            String templateId,
-            Map<String, String> personalisation,
-            String traceId) {}
 }

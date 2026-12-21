@@ -369,6 +369,9 @@ specificaties:
   Elk ander contract in `META-INF/` voegt SmallRye daarmee samen
   (`quarkus.smallrye-openapi.additional-docs-directory`), zodat ook contactherstel in
   swagger-ui staat; bij een botsing wint `openapi.yaml`. JSON staat op `/q/openapi?format=json`.
+  Het document is zonder token en vanaf elk domein te lezen (`Access-Control-Allow-Origin: *`);
+  hoe de NMC zich tot de API Design Rules en het CloudEvents-profiel verhoudt, staat in
+  [`docs/standaarden.md`](docs/standaarden.md).
   `notifynl-callback-openapi.yaml` staat bewust buiten `META-INF/` en wordt dus **niet**
   via swagger-ui getoond; die is alleen input voor de codegen hieronder.
 - Bij elke build genereert de `openapi-generator-maven-plugin` (drie losse
