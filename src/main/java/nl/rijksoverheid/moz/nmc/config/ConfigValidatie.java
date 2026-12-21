@@ -18,6 +18,9 @@ public class ConfigValidatie {
     // Een test of een ontwikkelaar praat zonder TLS met de eigen machine.
     private static final Set<String> LOKAAL = Set.of("localhost", "127.0.0.1");
 
+    private static final String FSC_AAN = "nmc.fsc.ingeschakeld aan staat";
+    private static final String CHS_MET_URL = "nmc.chs.url is ingesteld";
+
     public ConfigValidatie(
             TaakConfig taak,
             WebhookConfig webhook,
@@ -61,31 +64,23 @@ public class ConfigValidatie {
         }
 
         if (fsc.ingeschakeld()) {
-            eisFscWaarde("jwks-url", fsc.jwksUrl());
-            eisFscWaarde("uitgever", fsc.uitgever());
-            eisFscWaarde("inway-adres", fsc.inwayAdres());
-            eisFscWaarde("groep", fsc.groep());
-            eisFscWaarde("dienst", fsc.dienst());
+            eisWaarde("nmc.fsc.jwks-url", fsc.jwksUrl(), FSC_AAN);
+            eisWaarde("nmc.fsc.uitgever", fsc.uitgever(), FSC_AAN);
+            eisWaarde("nmc.fsc.inway-adres", fsc.inwayAdres(), FSC_AAN);
+            eisWaarde("nmc.fsc.groep", fsc.groep(), FSC_AAN);
+            eisWaarde("nmc.fsc.dienst", fsc.dienst(), FSC_AAN);
 
             // Wie de JWKS onderweg kan vervangen, kan zelf tokens ondertekenen.
-            URI jwksUrl = fsc.jwksUrl().get();
-
-            if (!"https".equals(jwksUrl.getScheme()) && !LOKAAL.contains(String.valueOf(jwksUrl.getHost()))) {
-                throw new IllegalStateException("nmc.fsc.jwks-url moet https zijn, is " + jwksUrl);
-            }
+            eisHttps("nmc.fsc.jwks-url", fsc.jwksUrl().get());
         }
 
         // Zonder token weigert de CHS elke start, zonder link wijst zij het verzoek af.
         if (chs.url().isPresent()) {
-            eisChsWaarde("bearer-token", chs.bearerToken());
-            eisChsWaarde("link", chs.link());
+            eisWaarde("nmc.chs.bearer-token", chs.bearerToken(), CHS_MET_URL);
+            eisWaarde("nmc.chs.link", chs.link(), CHS_MET_URL);
 
             // Het token en de identificatie van de ontvanger gaan naar dit adres.
-            URI url = chs.url().get();
-
-            if (!"https".equals(url.getScheme()) && !LOKAAL.contains(String.valueOf(url.getHost()))) {
-                throw new IllegalStateException("nmc.chs.url moet https zijn, is " + url);
-            }
+            eisHttps("nmc.chs.url", chs.url().get());
 
             // De CHS wijst een start met een relatieve link af.
             URI link = chs.link().get();
@@ -96,17 +91,16 @@ public class ConfigValidatie {
         }
     }
 
-    private static void eisChsWaarde(String naam, Optional<?> waarde) {
+    /** @param voorwaarde wanneer de waarde verplicht is, als vervolg op "verplicht zolang" */
+    private static void eisWaarde(String property, Optional<?> waarde, String voorwaarde) {
         if (waarde.isEmpty()) {
-            throw new IllegalStateException(
-                    "nmc.chs." + naam + " ontbreekt; verplicht zolang nmc.chs.url is ingesteld");
+            throw new IllegalStateException(property + " ontbreekt; verplicht zolang " + voorwaarde);
         }
     }
 
-    private static void eisFscWaarde(String naam, Optional<?> waarde) {
-        if (waarde.isEmpty()) {
-            throw new IllegalStateException(
-                    "nmc.fsc." + naam + " ontbreekt; verplicht zolang nmc.fsc.ingeschakeld aan staat");
+    private static void eisHttps(String property, URI url) {
+        if (!"https".equals(url.getScheme()) && !LOKAAL.contains(String.valueOf(url.getHost()))) {
+            throw new IllegalStateException(property + " moet https zijn, is " + url);
         }
     }
 }

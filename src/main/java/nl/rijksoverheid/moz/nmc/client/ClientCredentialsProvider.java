@@ -1,4 +1,4 @@
-package nl.rijksoverheid.moz.nmc.client.notifynl;
+package nl.rijksoverheid.moz.nmc.client;
 
 import io.quarkiverse.openapi.generator.providers.ConfigCredentialsProvider;
 import io.quarkiverse.openapi.generator.providers.CredentialsContext;
@@ -6,9 +6,10 @@ import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Alternative;
 import java.util.Optional;
+import nl.rijksoverheid.moz.nmc.client.notifynl.NotifyNLAuthorizationHolder;
 
 /**
- * Levert de credentials van de gegenereerde clients; de extensie kent er één voor alle clients. Voor
+ * De provider van de credentials voor alle gegenereerde clients; de extensie kent er maar één. Voor
  * NotifyNL is het bearer token een JWT die per aanroep wordt gebouwd. Elke andere client krijgt, zoals
  * van de standaard {@link ConfigCredentialsProvider}, de waarden uit
  * {@code quarkus.openapi-generator.<spec>.auth.<schema>.*}.
@@ -16,13 +17,13 @@ import java.util.Optional;
 @Alternative
 @Priority(200)
 @ApplicationScoped
-public class NotifyNLCredentialsProvider extends ConfigCredentialsProvider {
+public class ClientCredentialsProvider extends ConfigCredentialsProvider {
 
     private static final String NOTIFYNL_SPEC = "notifynl_api_yaml";
 
     private final NotifyNLAuthorizationHolder authorizationHolder;
 
-    public NotifyNLCredentialsProvider(NotifyNLAuthorizationHolder authorizationHolder) {
+    public ClientCredentialsProvider(NotifyNLAuthorizationHolder authorizationHolder) {
         this.authorizationHolder = authorizationHolder;
     }
 

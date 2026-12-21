@@ -79,7 +79,7 @@ public class ContactherstelService {
         }
     }
 
-    // De enums van beide contracten hebben dezelfde waarden; ze worden op hun tekst gekoppeld.
+    /** De enums van beide contracten hebben dezelfde waarden; ze worden op hun tekst gekoppeld. */
     private StartContactherstelRequest verzoek(ContactherstelStartRequest aanvraag, Dienstverlener dienstverlener) {
         return new StartContactherstelRequest()
                 .identificatieType(StartContactherstelRequest.IdentificatieTypeEnum.fromString(

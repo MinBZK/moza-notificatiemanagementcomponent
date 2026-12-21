@@ -60,6 +60,6 @@ Er zijn vier servercontracten, elk met een eigen execution van de
   `client/<systeem>/generated`. Het Profielservice-contract is een kopie en wordt niet
   automatisch gesynchroniseerd. Het CHS-contract is opgesteld uit de CHS-mock in
   `../moza-mock` (`mappings/chs.json`); wijzigt die, werk het dan met de hand bij.
-- **De extensie kent één `CredentialsProvider` voor alle clients.** `NotifyNLCredentialsProvider`
+- **De extensie kent één `CredentialsProvider` voor alle clients.** `ClientCredentialsProvider`
   levert de JWT per aanroep alleen aan NotifyNL; elke andere client krijgt zijn token uit
   `quarkus.openapi-generator.<spec>.auth.<schema>.bearer-token`.

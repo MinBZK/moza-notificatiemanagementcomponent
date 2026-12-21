@@ -13,7 +13,8 @@ hieronder kan hij niet afdwingen.
 - **Packages zijn technisch ingedeeld**: `controller/`, `service/`, `domain/`, `repository/`,
   `client/<systeem>/`, `job/`, `helper/`, `validation/`, `config/` (`@ConfigMapping`-interfaces).
   Uitzondering: `notifynlcallback/` en `chscallback/` hebben een eigen `controller/` en
-  `filter/`, omdat ze uit een eigen contract komen.
+  `filter/`, omdat ze uit een eigen contract komen. Hun filters erven van `BearerTokenFilter` in
+  `controller/`. Direct in `client/` staat wat alle clients delen: `ClientCredentialsProvider`.
 - **`service/` is per domein onderverdeeld**: `aanname/`, `contactherstel/`, `feed/`, `onderhoud/`,
   `receipt/`, `sleutel/`, `taak/`, `toegang/`, `verzending/` en `webhook/`, elk met de eigen exceptions. Direct in
   `service/` staat wat meerdere domeinen delen en zelf van geen domein afhangt:
