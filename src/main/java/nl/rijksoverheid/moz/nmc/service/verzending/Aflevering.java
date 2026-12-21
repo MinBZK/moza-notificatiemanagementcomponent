@@ -4,6 +4,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.quarkus.logging.Log;
 import jakarta.enterprise.context.ApplicationScoped;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 import nl.rijksoverheid.moz.nmc.client.notifynl.NotifyNLConfiguratieException;
@@ -12,9 +13,9 @@ import nl.rijksoverheid.moz.nmc.client.notifynl.NotifyNLVerzendException;
 import nl.rijksoverheid.moz.nmc.client.profielservice.GeenEmailadresGevondenException;
 import nl.rijksoverheid.moz.nmc.client.profielservice.PartijNietGevondenException;
 import nl.rijksoverheid.moz.nmc.client.profielservice.ProfielServiceException;
+import nl.rijksoverheid.moz.nmc.config.NotifyConfig;
 import nl.rijksoverheid.moz.nmc.domain.NotificatieStatus;
 import nl.rijksoverheid.moz.nmc.domain.Reden;
-import nl.rijksoverheid.moz.nmc.domain.Taak;
 import nl.rijksoverheid.moz.nmc.service.sleutel.KekOntbreektException;
 import nl.rijksoverheid.moz.nmc.service.sleutel.OntsleutelenMisluktException;
 import nl.rijksoverheid.moz.nmc.service.sleutel.SleutelGewistException;
@@ -24,7 +25,7 @@ import nl.rijksoverheid.moz.nmc.service.taak.Verzendpauze;
 /**
  * De aflevering van een verzending bij NotifyNL en de indeling van elke fout daarbij: welke fout uitstelt,
  * welke een poging kost en welke de notificatie een eindstatus geeft. {@link VerzendTaakHandler} roept haar
- * buiten een transactie aan en voert de uitkomst uit.
+ * buiten een transactie aan en voert de uitkomst uit, ook wat die over de aansluiting op NotifyNL zegt.
  * <p>
  * Bij een herclaim na een verlopen lease zoekt de aflevering eerst op {@code reference}, zodat een al
  * aangeboden e-mail niet nog eens gaat. Daarna: na {@code geldig_tot} geen verzending meer, anders het adres
@@ -62,18 +63,18 @@ class Aflevering {
 
     private final Adresbepaling adresbepaling;
     private final NotifyNLVerzendAdapter verzendAdapter;
-    private final Verzendpauze verzendpauze;
+    private final Duration afwijzingUitstel;
     private final Counter profielserviceGeweigerd;
     private final Counter uitgesteldeAfwijzingen;
 
     Aflevering(
             Adresbepaling adresbepaling,
             NotifyNLVerzendAdapter verzendAdapter,
-            Verzendpauze verzendpauze,
+            NotifyConfig notifyConfig,
             MeterRegistry meterRegistry) {
         this.adresbepaling = adresbepaling;
         this.verzendAdapter = verzendAdapter;
-        this.verzendpauze = verzendpauze;
+        this.afwijzingUitstel = notifyConfig.afwijzingUitstel();
         this.profielserviceGeweigerd = Counter.builder("nmc.profielservice.geweigerd")
                 .description("Aanroepen die de Profielservice met een 401 of 403 weigerde")
                 .register(meterRegistry);
@@ -82,38 +83,61 @@ class Aflevering {
                 .register(meterRegistry);
     }
 
+    /** Wat de aflevering over de aansluiting op NotifyNL leerde, voor {@link Verzendpauze}. */
+    enum Aansluiting {
+        /** NotifyNL verwerkte het verstuurverzoek, ook als het antwoord een afwijzing was. */
+        WERKT,
+        /** De aanroep eindigde op een systeemfout. */
+        FAALT,
+        /** Er is niets verstuurd, of het antwoord zegt niets over de aansluiting. */
+        ONBEKEND
+    }
+
     /** Wat de aflevering oplevert. */
-    sealed interface Uitkomst {}
+    sealed interface Uitkomst {
+
+        /** Wat deze uitkomst over de aansluiting op NotifyNL zegt. */
+        Aansluiting aansluiting();
+    }
 
     /** Wat een fout bij het ontsleutelen betekent. */
     sealed interface Ontsleutelgevolg {}
 
     /** NotifyNL heeft de e-mail aangenomen, nu of bij een eerdere claim. */
-    record Aangeboden(UUID notifyId) implements Uitkomst {}
+    record Aangeboden(UUID notifyId, Aansluiting aansluiting) implements Uitkomst {}
 
     /** De notificatie krijgt een eindstatus, als er intussen geen receipt voorging. */
-    record Eindstatus(NotificatieStatus naar, Reden reden) implements Uitkomst {}
+    record Eindstatus(NotificatieStatus naar, Reden reden, Aansluiting aansluiting) implements Uitkomst {
 
-    /** De taak wordt uitgesteld, en telt als poging als herhalen dezelfde fout kan geven. */
-    record Uitstel(boolean kostPoging) implements Uitkomst, Ontsleutelgevolg {}
+        Eindstatus(NotificatieStatus naar, Reden reden) {
+            this(naar, reden, Aansluiting.ONBEKEND);
+        }
+    }
 
-    /** NotifyNL weigert het versturen: de taak wacht {@code nmc.notify.afwijzing-uitstel}, zonder poging. */
-    record UitstelNaAfwijzing() implements Uitkomst {}
+    /**
+     * De taak wordt uitgesteld, en telt als poging als herhalen dezelfde fout kan geven. Zonder
+     * {@code wachttijd} geldt die van de taak.
+     */
+    record Uitstel(boolean kostPoging, Optional<Duration> wachttijd, Aansluiting aansluiting)
+            implements Uitkomst, Ontsleutelgevolg {
+
+        Uitstel(boolean kostPoging) {
+            this(kostPoging, Optional.empty(), Aansluiting.ONBEKEND);
+        }
+    }
 
     /** De fout komt met herhalen niet terug: de notificatie wordt afgehandeld als bij een uitgeputte taak. */
     record NietMeerTeVerzenden() implements Ontsleutelgevolg {}
 
     /**
-     * Levert de verzending af bij NotifyNL, of vindt een eerdere aflevering terug, en meldt aan
-     * {@link Verzendpauze} of NotifyNL de aanroep verwerkte.
+     * Levert de verzending af bij NotifyNL, of vindt een eerdere aflevering terug.
      *
      * @param verzending wat de eerste transactie klaarzette
-     * @param taak       de verzendtaak, voor de pauze bij een systeemfout
      * @param lease      de lease van de verzendtaak, verlengd vóór de aanroep van NotifyNL
      * @throws nl.rijksoverheid.moz.nmc.service.taak.TaakVerlorenException als de taak intussen bij een andere
      *     worker ligt
      */
-    Uitkomst lever(Verzending verzending, Taak taak, TaakHandler.Lease lease) {
+    Uitkomst lever(Verzending verzending, TaakHandler.Lease lease) {
         boolean bijVersturen = false;
 
         try {
@@ -122,7 +146,7 @@ class Aflevering {
                     : Optional.empty();
 
             if (alAangeboden.isPresent()) {
-                return new Aangeboden(alAangeboden.get());
+                return new Aangeboden(alAangeboden.get(), Aansluiting.ONBEKEND);
             }
 
             if (verzending.verlopen()) {
@@ -138,9 +162,8 @@ class Aflevering {
                     verzending.templateId(),
                     verzending.personalisation(),
                     verzending.pogingId().toString());
-            verzendpauze.registreerVerstuurd();
 
-            return new Aangeboden(notifyId);
+            return new Aangeboden(notifyId, Aansluiting.WERKT);
         } catch (PartijNietGevondenException | GeenEmailadresGevondenException e) {
             Log.infof("Geen contactgegevens voor notificatie %s: %s", verzending.notificatieId(), e.getMessage());
 
@@ -174,11 +197,10 @@ class Aflevering {
                     e,
                     "NotifyNL-configuratie ongeldig; verzendtaak voor notificatie %s uitgesteld",
                     verzending.notificatieId());
-            verzendpauze.registreerSysteemfout(taak);
 
-            return new Uitstel(false);
+            return new Uitstel(false, Optional.empty(), Aansluiting.FAALT);
         } catch (NotifyNLVerzendException e) {
-            return bijNotifyNLFout(e, verzending.notificatieId(), taak, bijVersturen);
+            return bijNotifyNLFout(e, verzending.notificatieId(), bijVersturen);
         }
     }
 
@@ -212,37 +234,33 @@ class Aflevering {
         };
     }
 
-    private Uitkomst bijNotifyNLFout(NotifyNLVerzendException e, UUID notificatieId, Taak taak, boolean bijVersturen) {
+    private Uitkomst bijNotifyNLFout(NotifyNLVerzendException e, UUID notificatieId, boolean bijVersturen) {
         if (e.isSysteemfout()) {
             Log.warnf(e, "Systeemfout bij NotifyNL voor notificatie %s; verzendtaak uitgesteld", notificatieId);
-            verzendpauze.registreerSysteemfout(taak);
 
-            return new Uitstel(false);
+            return new Uitstel(false, Optional.empty(), Aansluiting.FAALT);
         }
 
         if (e.isAdresAfgewezen()) {
-            verzendpauze.registreerVerstuurd();
             Log.warnf("NotifyNL weigert het adres van notificatie %s (%s)", notificatieId, e.getMessage());
 
-            return new Eindstatus(NotificatieStatus.NIET_BEZORGBAAR, Reden.ONBEREIKBAAR);
+            return new Eindstatus(NotificatieStatus.NIET_BEZORGBAAR, Reden.ONBEREIKBAAR, Aansluiting.WERKT);
         }
 
         if (e.isNotificatieAfgewezen()) {
-            verzendpauze.registreerVerstuurd();
             Log.errorf(e, "NotifyNL wijst notificatie %s af; technisch-mislukt", notificatieId);
 
-            return new Eindstatus(NotificatieStatus.TECHNISCH_MISLUKT, Reden.TECHNISCH);
+            return new Eindstatus(NotificatieStatus.TECHNISCH_MISLUKT, Reden.TECHNISCH, Aansluiting.WERKT);
         }
 
         if (bijVersturen && e.isAfgewezen()) {
-            verzendpauze.registreerVerstuurd();
             uitgesteldeAfwijzingen.increment();
             // Zonder stacktrace: dezelfde fout kan de hele wachtrij raken.
             Log.errorf(
-                    "NotifyNL weigert het versturen van notificatie %s; verzendtaak uitgesteld: %s",
-                    notificatieId, e.getMessage());
+                    "NotifyNL weigert het versturen van notificatie %s; opnieuw over %s: %s",
+                    notificatieId, afwijzingUitstel, e.getMessage());
 
-            return new UitstelNaAfwijzing();
+            return new Uitstel(false, Optional.of(afwijzingUitstel), Aansluiting.WERKT);
         }
 
         Log.errorf(e, "Onverwacht antwoord van NotifyNL voor notificatie %s; verzendtaak uitgesteld", notificatieId);

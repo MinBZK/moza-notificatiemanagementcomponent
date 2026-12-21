@@ -16,6 +16,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,6 +27,7 @@ import nl.rijksoverheid.moz.nmc.client.notifynl.NotifyNLVerzendException;
 import nl.rijksoverheid.moz.nmc.client.profielservice.GeenEmailadresGevondenException;
 import nl.rijksoverheid.moz.nmc.client.profielservice.PartijNietGevondenException;
 import nl.rijksoverheid.moz.nmc.client.profielservice.ProfielServiceException;
+import nl.rijksoverheid.moz.nmc.config.NotifyConfig;
 import nl.rijksoverheid.moz.nmc.domain.NotificatieStatus;
 import nl.rijksoverheid.moz.nmc.domain.Ontvanger;
 import nl.rijksoverheid.moz.nmc.domain.Reden;
@@ -36,7 +38,6 @@ import nl.rijksoverheid.moz.nmc.service.sleutel.OntsleutelenMisluktException;
 import nl.rijksoverheid.moz.nmc.service.sleutel.SleutelGewistException;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakHandler;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakVerlorenException;
-import nl.rijksoverheid.moz.nmc.service.taak.Verzendpauze;
 import nl.rijksoverheid.moz.nmc.testhelper.LogVanger;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -55,14 +56,13 @@ class AfleveringTest {
     private static final UUID NOTIFICATIE_ID = UUID.randomUUID();
     private static final UUID POGING_ID = UUID.randomUUID();
     private static final UUID NOTIFY_ID = UUID.randomUUID();
+    private static final Duration AFWIJZING_UITSTEL = Duration.ofHours(1);
 
     private final Adresbepaling adresbepaling = mock(Adresbepaling.class);
     private final NotifyNLVerzendAdapter verzendAdapter = mock(NotifyNLVerzendAdapter.class);
     private final TaakHandler.Lease lease = mock(TaakHandler.Lease.class);
-    private final Verzendpauze verzendpauze = mock(Verzendpauze.class);
     private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
-    private final Taak taak = mock(Taak.class);
-    private final Aflevering aflevering = new Aflevering(adresbepaling, verzendAdapter, verzendpauze, meterRegistry);
+    private final Aflevering aflevering = new Aflevering(adresbepaling, verzendAdapter, notifyConfig(), meterRegistry);
 
     @Test
     void lever_eersteClaim_verstuurtMetHetPogingIdAlsReferenceNaHetVerlengenVanDeLease() throws Exception {
@@ -71,25 +71,29 @@ class AfleveringTest {
         when(verzendAdapter.verstuurEmail(EMAIL, TEMPLATE_ID, PERSONALISATION, POGING_ID.toString()))
                 .thenReturn(NOTIFY_ID);
 
-        assertEquals(new Aflevering.Aangeboden(NOTIFY_ID), aflevering.lever(verzending, taak, lease));
+        assertEquals(
+                new Aflevering.Aangeboden(NOTIFY_ID, Aflevering.Aansluiting.WERKT),
+                aflevering.lever(verzending, lease));
 
         InOrder volgorde = inOrder(adresbepaling, lease, verzendAdapter);
         volgorde.verify(adresbepaling).emailAdres(verzending);
         volgorde.verify(lease).verleng();
         volgorde.verify(verzendAdapter).verstuurEmail(EMAIL, TEMPLATE_ID, PERSONALISATION, POGING_ID.toString());
         verify(verzendAdapter, never()).zoekOpReference(any());
-        verify(verzendpauze).registreerVerstuurd();
     }
 
-    // Ook na geldig_tot: een e-mail die al bij NotifyNL ligt, loopt door.
+    // Ook na geldig_tot: een e-mail die al bij NotifyNL ligt, loopt door. Er is nu niets verstuurd, dus de
+    // aansluiting blijft onbekend.
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void lever_herclaimDieAlBijNotifyNLLigt_geeftHetGevondenIdZonderTeVersturen(boolean verlopen) throws Exception {
         when(verzendAdapter.zoekOpReference(POGING_ID.toString())).thenReturn(Optional.of(NOTIFY_ID));
 
-        assertEquals(new Aflevering.Aangeboden(NOTIFY_ID), aflevering.lever(verzending(true, verlopen), taak, lease));
+        assertEquals(
+                new Aflevering.Aangeboden(NOTIFY_ID, Aflevering.Aansluiting.ONBEKEND),
+                aflevering.lever(verzending(true, verlopen), lease));
 
-        verifyNoInteractions(adresbepaling, lease, verzendpauze);
+        verifyNoInteractions(adresbepaling, lease);
         verify(verzendAdapter, never()).verstuurEmail(any(), any(), any(), any());
     }
 
@@ -101,7 +105,9 @@ class AfleveringTest {
         when(verzendAdapter.verstuurEmail(EMAIL, TEMPLATE_ID, PERSONALISATION, POGING_ID.toString()))
                 .thenReturn(NOTIFY_ID);
 
-        assertEquals(new Aflevering.Aangeboden(NOTIFY_ID), aflevering.lever(verzending, taak, lease));
+        assertEquals(
+                new Aflevering.Aangeboden(NOTIFY_ID, Aflevering.Aansluiting.WERKT),
+                aflevering.lever(verzending, lease));
         verify(lease).verleng();
     }
 
@@ -111,7 +117,7 @@ class AfleveringTest {
 
         assertEquals(
                 new Aflevering.Eindstatus(NotificatieStatus.VERLOPEN, Reden.VERLOPEN),
-                aflevering.lever(verzending(true, true), taak, lease));
+                aflevering.lever(verzending(true, true), lease));
 
         verifyNoInteractions(adresbepaling, lease);
         verify(verzendAdapter, never()).verstuurEmail(any(), any(), any(), any());
@@ -128,7 +134,7 @@ class AfleveringTest {
 
         assertEquals(
                 new Aflevering.Eindstatus(NotificatieStatus.NIET_BEZORGBAAR, Reden.GEEN_CONTACTGEGEVENS),
-                aflevering.lever(verzending, taak, lease));
+                aflevering.lever(verzending, lease));
 
         verifyNoInteractions(lease);
         verify(verzendAdapter, never()).verstuurEmail(any(), any(), any(), any());
@@ -143,10 +149,9 @@ class AfleveringTest {
         when(adresbepaling.emailAdres(verzending))
                 .thenThrow(new ProfielServiceException("fout", new WebApplicationException(status)));
 
-        assertEquals(new Aflevering.Uitstel(false), aflevering.lever(verzending, taak, lease));
+        assertEquals(new Aflevering.Uitstel(false), aflevering.lever(verzending, lease));
         verify(verzendAdapter, never()).verstuurEmail(any(), any(), any(), any());
         assertEquals(status == 401 || status == 403 ? 1 : 0, teller("nmc.profielservice.geweigerd"));
-        verifyNoInteractions(verzendpauze);
     }
 
     // Een geweigerde aanroep ligt aan het NMC en hoort als ERROR op te vallen; een storing elders is een WARN.
@@ -158,7 +163,7 @@ class AfleveringTest {
                 .thenThrow(new ProfielServiceException("fout", new WebApplicationException(status)));
 
         try (LogVanger vanger = LogVanger.van(Aflevering.class)) {
-            aflevering.lever(verzending, taak, lease);
+            aflevering.lever(verzending, lease);
 
             assertEquals(1, vanger.regelsOpNiveau(Level.parse(niveau)).size());
         }
@@ -176,7 +181,7 @@ class AfleveringTest {
                                 : NotifyNLVerzendException.afgewezen("fout", new WebApplicationException(400)));
 
         try (LogVanger vanger = LogVanger.van(Aflevering.class)) {
-            aflevering.lever(verzending, taak, lease);
+            aflevering.lever(verzending, lease);
 
             assertEquals(1, vanger.regelsOpNiveau(Level.parse(niveau)).size());
         }
@@ -188,7 +193,7 @@ class AfleveringTest {
         when(adresbepaling.emailAdres(verzending))
                 .thenThrow(new ProfielServiceException("fout", new ProcessingException("time-out")));
 
-        assertEquals(new Aflevering.Uitstel(false), aflevering.lever(verzending, taak, lease));
+        assertEquals(new Aflevering.Uitstel(false), aflevering.lever(verzending, lease));
         verify(verzendAdapter, never()).verstuurEmail(any(), any(), any(), any());
     }
 
@@ -199,8 +204,9 @@ class AfleveringTest {
         when(verzendAdapter.verstuurEmail(any(), any(), any(), any()))
                 .thenThrow(new NotifyNLConfiguratieException("geen key", null));
 
-        assertEquals(new Aflevering.Uitstel(false), aflevering.lever(verzending, taak, lease));
-        verify(verzendpauze).registreerSysteemfout(taak);
+        assertEquals(
+                new Aflevering.Uitstel(false, Optional.empty(), Aflevering.Aansluiting.FAALT),
+                aflevering.lever(verzending, lease));
     }
 
     @Test
@@ -208,10 +214,11 @@ class AfleveringTest {
         when(verzendAdapter.zoekOpReference(POGING_ID.toString()))
                 .thenThrow(new NotifyNLConfiguratieException("geen key", null));
 
-        assertEquals(new Aflevering.Uitstel(false), aflevering.lever(verzending(true, false), taak, lease));
+        assertEquals(
+                new Aflevering.Uitstel(false, Optional.empty(), Aflevering.Aansluiting.FAALT),
+                aflevering.lever(verzending(true, false), lease));
         verifyNoInteractions(adresbepaling);
         verify(verzendAdapter, never()).verstuurEmail(any(), any(), any(), any());
-        verify(verzendpauze).registreerSysteemfout(taak);
     }
 
     // NotifyNL verwerkte de aanroep, dus een afgewezen adres telt voor de pauze als een geslaagde verzending.
@@ -223,9 +230,9 @@ class AfleveringTest {
                 .thenThrow(NotifyNLVerzendException.adresAfgewezen("ongeldig adres", new WebApplicationException(400)));
 
         assertEquals(
-                new Aflevering.Eindstatus(NotificatieStatus.NIET_BEZORGBAAR, Reden.ONBEREIKBAAR),
-                aflevering.lever(verzending, taak, lease));
-        verify(verzendpauze).registreerVerstuurd();
+                new Aflevering.Eindstatus(
+                        NotificatieStatus.NIET_BEZORGBAAR, Reden.ONBEREIKBAAR, Aflevering.Aansluiting.WERKT),
+                aflevering.lever(verzending, lease));
     }
 
     // Hetzelfde verzoek geeft weer dezelfde fout, dus herhalen heeft geen zin.
@@ -238,9 +245,9 @@ class AfleveringTest {
                         "personalisation ontbreekt", new WebApplicationException(400)));
 
         assertEquals(
-                new Aflevering.Eindstatus(NotificatieStatus.TECHNISCH_MISLUKT, Reden.TECHNISCH),
-                aflevering.lever(verzending, taak, lease));
-        verify(verzendpauze).registreerVerstuurd();
+                new Aflevering.Eindstatus(
+                        NotificatieStatus.TECHNISCH_MISLUKT, Reden.TECHNISCH, Aflevering.Aansluiting.WERKT),
+                aflevering.lever(verzending, lease));
     }
 
     @Test
@@ -250,8 +257,7 @@ class AfleveringTest {
         when(verzendAdapter.verstuurEmail(any(), any(), any(), any()))
                 .thenThrow(NotifyNLVerzendException.onbruikbaarAntwoord("geen id", null));
 
-        assertEquals(new Aflevering.Uitstel(true), aflevering.lever(verzending, taak, lease));
-        verifyNoInteractions(verzendpauze);
+        assertEquals(new Aflevering.Uitstel(true), aflevering.lever(verzending, lease));
     }
 
     // De oorzaak kan in de configuratie van het NMC liggen: wachten op herstel, zonder poging en zonder pauze.
@@ -262,10 +268,10 @@ class AfleveringTest {
         when(verzendAdapter.verstuurEmail(any(), any(), any(), any()))
                 .thenThrow(NotifyNLVerzendException.afgewezen("team-only key", new WebApplicationException(400)));
 
-        assertEquals(new Aflevering.UitstelNaAfwijzing(), aflevering.lever(verzending, taak, lease));
+        assertEquals(
+                new Aflevering.Uitstel(false, Optional.of(AFWIJZING_UITSTEL), Aflevering.Aansluiting.WERKT),
+                aflevering.lever(verzending, lease));
         assertEquals(1, teller("nmc.notify.uitgestelde-afwijzingen"));
-        verify(verzendpauze).registreerVerstuurd();
-        verify(verzendpauze, never()).registreerSysteemfout(any());
     }
 
     @Test
@@ -273,14 +279,15 @@ class AfleveringTest {
         when(verzendAdapter.zoekOpReference(POGING_ID.toString()))
                 .thenThrow(NotifyNLVerzendException.afgewezen("fout", new WebApplicationException(400)));
 
-        assertEquals(new Aflevering.Uitstel(true), aflevering.lever(verzending(true, false), taak, lease));
+        assertEquals(new Aflevering.Uitstel(true), aflevering.lever(verzending(true, false), lease));
         assertEquals(0, teller("nmc.notify.uitgestelde-afwijzingen"));
-        verifyNoInteractions(adresbepaling, verzendpauze);
+        verifyNoInteractions(adresbepaling);
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void lever_systeemfoutBijNotifyNL_steltUitZonderPogingEnTeltVoorDePauze(boolean zonderAntwoord) throws Exception {
+    void lever_systeemfoutBijNotifyNL_steltUitZonderPogingEnMeldtDatDeAansluitingFaalt(boolean zonderAntwoord)
+            throws Exception {
         Verzending verzending = verzending(false, false);
         when(adresbepaling.emailAdres(verzending)).thenReturn(EMAIL);
         when(verzendAdapter.verstuurEmail(any(), any(), any(), any()))
@@ -288,9 +295,9 @@ class AfleveringTest {
                         "fout",
                         zonderAntwoord ? new ProcessingException("time-out") : new WebApplicationException(503)));
 
-        assertEquals(new Aflevering.Uitstel(false), aflevering.lever(verzending, taak, lease));
-        verify(verzendpauze).registreerSysteemfout(taak);
-        verify(verzendpauze, never()).registreerVerstuurd();
+        assertEquals(
+                new Aflevering.Uitstel(false, Optional.empty(), Aflevering.Aansluiting.FAALT),
+                aflevering.lever(verzending, lease));
     }
 
     @Test
@@ -298,10 +305,11 @@ class AfleveringTest {
         when(verzendAdapter.zoekOpReference(POGING_ID.toString()))
                 .thenThrow(NotifyNLVerzendException.systeemfout("fout", new WebApplicationException(503)));
 
-        assertEquals(new Aflevering.Uitstel(false), aflevering.lever(verzending(true, false), taak, lease));
+        assertEquals(
+                new Aflevering.Uitstel(false, Optional.empty(), Aflevering.Aansluiting.FAALT),
+                aflevering.lever(verzending(true, false), lease));
         verifyNoInteractions(adresbepaling);
         verify(verzendAdapter, never()).verstuurEmail(any(), any(), any(), any());
-        verify(verzendpauze).registreerSysteemfout(taak);
     }
 
     @Test
@@ -311,8 +319,7 @@ class AfleveringTest {
         TaakVerlorenException verloren = new TaakVerlorenException(mock(Taak.class));
         doThrow(verloren).when(lease).verleng();
 
-        assertSame(
-                verloren, assertThrows(TaakVerlorenException.class, () -> aflevering.lever(verzending, taak, lease)));
+        assertSame(verloren, assertThrows(TaakVerlorenException.class, () -> aflevering.lever(verzending, lease)));
         verify(verzendAdapter, never()).verstuurEmail(any(), any(), any(), any());
     }
 
@@ -335,6 +342,13 @@ class AfleveringTest {
         assertEquals(
                 new Aflevering.NietMeerTeVerzenden(),
                 Aflevering.bijOntsleutelfout(new OntsleutelenMisluktException("kapot"), NOTIFICATIE_ID));
+    }
+
+    private static NotifyConfig notifyConfig() {
+        NotifyConfig config = mock(NotifyConfig.class);
+        when(config.afwijzingUitstel()).thenReturn(AFWIJZING_UITSTEL);
+
+        return config;
     }
 
     private double teller(String naam) {
