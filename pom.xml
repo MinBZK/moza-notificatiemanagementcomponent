@@ -518,6 +518,7 @@
                         <param>nl.rijksoverheid.moz.nmc.client.*.generated.*</param>
                         <param>nl.rijksoverheid.moz.nmc.api.*</param>
                         <param>nl.rijksoverheid.moz.nmc.notifynlcallback.api.*</param>
+                        <param>nl.rijksoverheid.moz.nmc.chscallback.api.*</param>
                     </excludedClasses>
                     <targetTests>
                         <param>nl.rijksoverheid.moz.nmc.*</param>

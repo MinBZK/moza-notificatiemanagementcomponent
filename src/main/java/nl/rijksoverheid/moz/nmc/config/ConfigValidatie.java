@@ -91,7 +91,11 @@ public class ConfigValidatie {
         }
     }
 
-    /** @param voorwaarde wanneer de waarde verplicht is, als vervolg op "verplicht zolang" */
+    /**
+     * @param property   de volledige naam van de property, voor de foutmelding
+     * @param waarde     de ingestelde waarde
+     * @param voorwaarde wanneer de waarde verplicht is, als vervolg op "verplicht zolang"
+     */
     private static void eisWaarde(String property, Optional<?> waarde, String voorwaarde) {
         if (waarde.isEmpty()) {
             throw new IllegalStateException(property + " ontbreekt; verplicht zolang " + voorwaarde);

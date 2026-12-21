@@ -57,7 +57,7 @@ class ChsAdapterTest {
     // Een 404 van een verkeerd adres of een proxy zegt niets over het profiel van de ontvanger.
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {"text/html", "application/json", "application/*", "*/*", "garbage"})
+    @ValueSource(strings = {"text/html", "application/json", "text/problem+json", "application/*", "*/*", "garbage"})
     void start_404ZonderProbleem_gooitChsException(String contentType) {
         WebApplicationException fout = fout(404, contentType);
         when(chsApi.contactherstelStarten(verzoek)).thenThrow(fout);
