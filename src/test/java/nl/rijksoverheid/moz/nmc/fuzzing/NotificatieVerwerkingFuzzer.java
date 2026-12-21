@@ -491,6 +491,12 @@ public class NotificatieVerwerkingFuzzer {
             return opgeslagen.remove(id) != null;
         }
 
+        // Elke invoer begint met een lege opslag en doet één aanname; een eerdere aanvraag is er nooit.
+        @Override
+        public Optional<UUID> vergrendelEnZoekOpDvRef(UUID dvId, byte[] dvRefHmac, byte[] payloadHash) {
+            return Optional.empty();
+        }
+
         @Override
         public Notificatie findById(UUID id) {
             return opgeslagen.get(id);
