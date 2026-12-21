@@ -168,8 +168,8 @@ class CentraleNotificatieControllerTest {
         assertEquals(0, LeesHelper.aantalNotificaties());
     }
 
-    // ZAP-bevinding uit MinBZK/MijnOverheidZakelijk#1171: de kolom is varchar(255) en PostgreSQL slaat geen
-    // NUL-teken op. Zo'n dienst kwam door de validatie, liep vast op de insert en gaf 500 in plaats van 400.
+    // ZAP-bevinding: de kolom is varchar(255) en PostgreSQL slaat geen NUL-teken op. Zo'n dienst kwam
+    // door de validatie, liep vast op de insert en gaf 500 in plaats van 400.
     @ParameterizedTest
     @MethodSource("dienstDieDeKolomNietOpslaat")
     void notificatieAannemen_dienstTeLangOfMetNulTeken_retourneert400(String dienst) {
