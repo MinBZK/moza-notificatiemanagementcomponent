@@ -32,7 +32,11 @@ final class ReceiptBeslissing {
 
     private ReceiptBeslissing() {}
 
-    /** Wat alleen de verwerker kan nagaan; elke methode wordt hooguit één keer en alleen bij nodig aangeroepen. */
+    /**
+     * Wat alleen de verwerker kan nagaan; elke methode wordt hooguit één keer aangeroepen. De eerste drie
+     * alleen als een controle ze nodig heeft, {@link #herverzendbaar()} en {@link #verlopen()} altijd na de
+     * controles: die kosten geen query.
+     */
     interface Feiten {
 
         /** Of de bezorging van de poging bekend is en het tijdstip van de receipt binnen de vaststellingstermijn valt. */
