@@ -11,6 +11,9 @@ import java.lang.reflect.Type;
  * Beantwoordt een parameter die geen geheel getal is met 400. Zonder deze omzetter geeft Quarkus REST
  * 404 bij een query-parameter die het niet kan omzetten, alsof het pad niet bestaat; het contract en de
  * API Design Rules (/core/error-handling/invalid-input) vragen 400.
+ *
+ * <p>De omzetter geldt voor elke {@code Integer}-parameter van de applicatie, ook in een pad of een
+ * header. Een {@code Integer} in een pad geeft bij een ongeldige waarde dus ook 400 en geen 404.
  */
 @Provider
 public class GeheelGetalParameter implements ParamConverterProvider {
@@ -32,8 +35,8 @@ public class GeheelGetalParameter implements ParamConverterProvider {
             try {
                 return Integer.valueOf(waarde);
             } catch (NumberFormatException e) {
-                // The value itself stays out of the answer: it is caller input.
-                throw new BadRequestException("De parameter is geen geheel getal van 32 bits");
+                // De waarde zelf blijft uit het antwoord: die komt van de aanroeper.
+                throw new BadRequestException("De parameter is geen geldig geheel getal");
             }
         }
 

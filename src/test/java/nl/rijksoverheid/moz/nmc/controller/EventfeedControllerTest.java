@@ -92,7 +92,7 @@ class EventfeedControllerTest {
 
     // Quarkus REST geeft zelf 404 bij een query-parameter die het niet kan omzetten.
     @ParameterizedTest
-    @ValueSource(strings = {"abc", "1.5", "99999999999"})
+    @ValueSource(strings = {"abc", "1.5", "2147483648", "99999999999"})
     void events_limietGeenGeheelGetal_geeft400(String limiet) {
         given().queryParam("limiet", limiet)
                 .when()
@@ -100,7 +100,7 @@ class EventfeedControllerTest {
                 .then()
                 .statusCode(400)
                 .contentType("application/problem+json")
-                .body("detail", equalTo("De parameter is geen geheel getal van 32 bits"));
+                .body("detail", equalTo("De parameter is geen geldig geheel getal"));
     }
 
     // %test: nmc.feed.max-pagina=10. Vier verzonden notificaties geven twaalf events.

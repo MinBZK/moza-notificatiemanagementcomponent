@@ -24,12 +24,19 @@ class GeheelGetalParameterTest {
         assertEquals(-1, omzetter.fromString("-1"));
     }
 
+    // Beide kanten van de grens: wordt de omzetting ooit een Long, dan faalt de test erboven.
+    @Test
+    void fromString_opDeGrensVan32Bits_geeftHetGetal() {
+        assertEquals(Integer.MAX_VALUE, omzetter.fromString("2147483647"));
+        assertEquals(Integer.MIN_VALUE, omzetter.fromString("-2147483648"));
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"abc", "1.5", "99999999999", "", " 1"})
+    @ValueSource(strings = {"abc", "1.5", "2147483648", "-2147483649", "99999999999", "", " 1"})
     void fromString_geenGeheelGetalVan32Bits_geeft400(String waarde) {
         BadRequestException fout = assertThrows(BadRequestException.class, () -> omzetter.fromString(waarde));
 
-        assertEquals("De parameter is geen geheel getal van 32 bits", fout.getMessage());
+        assertEquals("De parameter is geen geldig geheel getal", fout.getMessage());
     }
 
     // Een parameter die ontbreekt is geen fout van de vorm.

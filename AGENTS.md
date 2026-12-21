@@ -170,7 +170,7 @@ header, een foutantwoord of het CloudEvent, toets haar dan hieraan:
   `subject` als het kale id en `time` als het moment van vastleggen. Geen gevoelig gegeven in een
   contextattribuut.
 - **Een nieuwe afwijking** komt met de regel en de reden in `docs/standaarden.md` en in de PR. Los
-  je een open punt op, haal het daar weg.
+  je een open punt op, haal het dan weg uit de story waar dat document naar verwijst.
 
 ## Commentaar en documentatie
 
