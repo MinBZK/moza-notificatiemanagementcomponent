@@ -7,16 +7,20 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.mockito.InjectSpy;
 import io.restassured.http.ContentType;
 import jakarta.inject.Inject;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
+import nl.mijnoverheidzakelijk.ldv.logboekdataverwerking.LogboekContext;
 import nl.rijksoverheid.moz.nmc.domain.Bevestiging;
 import nl.rijksoverheid.moz.nmc.domain.Cursor;
 import nl.rijksoverheid.moz.nmc.helper.Problems;
@@ -41,6 +45,9 @@ class EventfeedControllerTest {
 
     @Inject
     BevestigingRepository bevestigingRepository;
+
+    @InjectSpy
+    LogboekContext logboekContext;
 
     @BeforeEach
     void setUp() {
@@ -152,6 +159,32 @@ class EventfeedControllerTest {
                 .statusCode(429)
                 .header("Retry-After", "17")
                 .body("type", equalTo(Problems.TYPE_AANROEPLIMIET_OVERSCHREDEN.toString()));
+    }
+
+    @Test
+    void events_zetBetrokkeneOnbekendVoorHetLogboek() {
+        given().when().get(FEED).then().statusCode(200);
+
+        verify(logboekContext).setDataSubjectId("onbekend");
+        verify(logboekContext).setDataSubjectType("ONBEKEND");
+    }
+
+    // Het lezen van de cursor en de bevestiging zetten elk de betrokkene.
+    @Test
+    void bevestiging_zetBetrokkeneOnbekendVoorHetLogboek() {
+        verzondenNotificatie();
+        String cursor =
+                given().when().get(FEED).then().statusCode(200).extract().path("cursor");
+
+        given().contentType(ContentType.JSON)
+                .body("{\"cursor\": \"" + cursor + "\"}")
+                .when()
+                .put(BEVESTIGING)
+                .then()
+                .statusCode(204);
+
+        verify(logboekContext, times(2)).setDataSubjectId("onbekend");
+        verify(logboekContext, times(2)).setDataSubjectType("ONBEKEND");
     }
 
     @Test

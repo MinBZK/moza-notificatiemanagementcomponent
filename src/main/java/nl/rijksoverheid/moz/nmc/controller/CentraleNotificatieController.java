@@ -36,11 +36,7 @@ public class CentraleNotificatieController implements CentraleNotificatiesApi {
     }
 
     @Override
-    // TODO #754 (LDV Logboek annotaties hebben placeholder URL)
-    // processingActivityId is een placeholder, vervang door de echte URL uit het privacy-register.
-    @Logboek(
-            name = "notificatieAannemen",
-            processingActivityId = "https://mijnoverheidzakelijk.nl/verwerkingsactiviteiten/TODO-NMC")
+    @Logboek(name = "notificatieAannemen", processingActivityId = Verwerkingsactiviteiten.NOTIFICATIE_VERSTUREN)
     public Response notificatieVersturen(NotificatieAanvraagRequest notificatieAanvraagRequest) {
         // TODO #758 (Logboek context setten via annotatie ipv in method body)
         logboekContext.setDataSubjectId(hashHelper.hashIdentifier(notificatieAanvraagRequest.getIdentificatieNummer()));

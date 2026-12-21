@@ -142,6 +142,12 @@ ook alleen een identificatie doorgeven en de NMC de regie laten.
   het starten met de gehashte ontvanger als betrokkene, de andere twee voorlopig met de
   dienstverlener.
 
+**Logboek Dataverwerkingen.** Elk endpoint behalve de JWKS heeft `@Logboek` met een
+verwerkingsactiviteit uit `Verwerkingsactiviteiten`: een URN die in het register van
+verwerkingsactiviteiten (ADR 0036) is omschreven. De JWKS bevat alleen publieke sleutels en
+schrijft geen logregel. De callback registreert met het gehashte e-mailadres uit de receipt als
+betrokkene; de eventfeed en de bevestiging voorlopig met `onbekend`.
+
 **Security headers.** Elk antwoord op de app-poort, ook een foutantwoord dat Quarkus zelf maakt
 (zoals de 413), draagt de headers uit de API Design Rules (transport security): `Strict-Transport-Security`, `X-Content-Type-Options`,
 `X-Frame-Options` en `Content-Security-Policy: frame-ancestors 'none'` via `quarkus.http.header`,

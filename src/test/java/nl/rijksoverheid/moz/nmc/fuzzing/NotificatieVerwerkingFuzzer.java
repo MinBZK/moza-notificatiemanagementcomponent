@@ -156,7 +156,9 @@ public class NotificatieVerwerkingFuzzer {
         centraleController = new CentraleNotificatieController(aannameService, logboekContext, hashHelper);
         decentraleController = new DecentraleNotificatieController(aannameService, logboekContext, hashHelper);
         callbackController = new NotifyNLCallbackController(
-                new ReceiptOpslag(pogingen, repository, taken, new SimpleMeterRegistry(), Clock.systemUTC()));
+                new ReceiptOpslag(pogingen, repository, taken, new SimpleMeterRegistry(), Clock.systemUTC()),
+                logboekContext,
+                hashHelper);
     }
 
     public static void fuzzerTestOneInput(FuzzedDataProvider data) {

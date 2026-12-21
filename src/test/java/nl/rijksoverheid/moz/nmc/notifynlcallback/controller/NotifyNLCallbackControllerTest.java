@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.quarkus.narayana.jta.QuarkusTransaction;
@@ -19,6 +21,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import nl.mijnoverheidzakelijk.ldv.logboekdataverwerking.LogboekContext;
 import nl.rijksoverheid.moz.nmc.client.notifynl.NotifyNLJwtFactory;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.api.SendAMessageApi;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.model.SendEmailResponse;
@@ -30,6 +33,7 @@ import nl.rijksoverheid.moz.nmc.domain.Poging;
 import nl.rijksoverheid.moz.nmc.domain.PogingStatus;
 import nl.rijksoverheid.moz.nmc.domain.Taak;
 import nl.rijksoverheid.moz.nmc.domain.TaakSoort;
+import nl.rijksoverheid.moz.nmc.helper.HashHelper;
 import nl.rijksoverheid.moz.nmc.job.TaakRonde;
 import nl.rijksoverheid.moz.nmc.job.TaakWorker;
 import nl.rijksoverheid.moz.nmc.repository.EventRepository;
@@ -44,6 +48,8 @@ import nl.rijksoverheid.moz.nmc.testhelper.TestDatabase;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 
 @QuarkusTest
@@ -101,6 +107,12 @@ class NotifyNLCallbackControllerTest {
     @Inject
     EventRepository eventRepository;
 
+    @InjectSpy
+    LogboekContext logboekContext;
+
+    @Inject
+    HashHelper hashHelper;
+
     @BeforeEach
     void setUp() {
         TestDatabase.leeg();
@@ -116,6 +128,30 @@ class NotifyNLCallbackControllerTest {
         stuurDeliveryReceipt(deliveryReceipt(notifyNlId, "delivered"));
 
         assertEquals(NotificatieStatus.BEZORGD, status(notifyNlId));
+    }
+
+    @Test
+    void verwerkAfleverstatus_metEmailadres_zetHetGehashteAdresAlsBetrokkene() {
+        stuurDeliveryReceiptZonderVerwerking(deliveryReceipt(UUID.randomUUID(), "delivered"));
+
+        verify(logboekContext).setDataSubjectId(hashHelper.hashIdentifier("test@example.nl"));
+        verify(logboekContext, never()).setDataSubjectId("test@example.nl");
+        verify(logboekContext).setDataSubjectType("EMAIL");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "\"to\": \"  \","})
+    void verwerkAfleverstatus_zonderEmailadres_zetBetrokkeneOnbekend(String veldTo) {
+        stuurDeliveryReceiptZonderVerwerking("""
+                {
+                  %s
+                  "id": "%s",
+                  "status": "delivered"
+                }
+                """.formatted(veldTo, UUID.randomUUID()));
+
+        verify(logboekContext).setDataSubjectId("onbekend");
+        verify(logboekContext).setDataSubjectType("ONBEKEND");
     }
 
     // Een receipt die bij geen poging hoort krijgt 2xx, zodat NotifyNL hem niet vijf keer herhaalt, en

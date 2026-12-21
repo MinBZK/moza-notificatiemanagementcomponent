@@ -45,15 +45,10 @@ public class EventfeedController implements EventsApi {
     }
 
     @Override
-    // TODO processingActivityId is een placeholder; vervang door de URL van de verwerkingsactiviteit uit
-    // het register van verwerkingsactiviteiten zodra die er is.
-    @Logboek(
-            name = "eventsLezen",
-            processingActivityId = "https://mijnoverheidzakelijk.nl/verwerkingsactiviteiten/TODO-NMC")
+    @Logboek(name = "eventsLezen", processingActivityId = Verwerkingsactiviteiten.AFLEVERSTATUS_TERUGKOPPELEN)
     public Response eventsLezen(String cursor, Integer limiet) {
         UUID dvId = dvProvider.huidigeDvId();
-        logboekContext.setDataSubjectId(BETROKKENE_ONBEKEND);
-        logboekContext.setDataSubjectType(BETROKKENE_TYPE_ONBEKEND);
+        zetBetrokkeneOnbekend();
 
         eisBinnenAanroeplimiet(dvId);
 
@@ -74,8 +69,11 @@ public class EventfeedController implements EventsApi {
     }
 
     @Override
+    @Logboek(name = "eventsBevestigen", processingActivityId = Verwerkingsactiviteiten.AFLEVERSTATUS_TERUGKOPPELEN)
     public Response eventsBevestigen(BevestigingRequest bevestigingRequest) {
         UUID dvId = dvProvider.huidigeDvId();
+        zetBetrokkeneOnbekend();
+
         eisBinnenAanroeplimiet(dvId);
 
         Cursor cursor = ontleed(bevestigingRequest.getCursor());
@@ -91,6 +89,11 @@ public class EventfeedController implements EventsApi {
         }
 
         return Response.noContent().build();
+    }
+
+    private void zetBetrokkeneOnbekend() {
+        logboekContext.setDataSubjectId(BETROKKENE_ONBEKEND);
+        logboekContext.setDataSubjectType(BETROKKENE_TYPE_ONBEKEND);
     }
 
     // Het antwoord zegt niet waarom de cursor vervallen is: de reden noemt het cluster-epoch en de
