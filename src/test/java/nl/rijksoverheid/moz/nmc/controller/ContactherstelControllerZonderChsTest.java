@@ -19,7 +19,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Het starten zonder ingestelde CHS. De Quarkus-tests draaien met een CHS-url, daarom zonder Quarkus.
+ * Het starten zonder ingestelde CHS, zonder Quarkus. {@link ContactherstelZonderChsOpstartTest} toetst
+ * hetzelfde tegen een applicatie die zonder CHS is gestart.
  */
 @Tag("unit")
 class ContactherstelControllerZonderChsTest {
