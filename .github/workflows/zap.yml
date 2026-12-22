@@ -118,7 +118,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [ -z "$MM_WEBHOOK" ]; then
-            echo "Secret MATTERMOST_WEBHOOK_URL is niet ingesteld; melding overgeslagen."
+            echo "::warning::Secret MATTERMOST_WEBHOOK_URL is niet ingesteld; melding in Mattermost overgeslagen."
             exit 0
           fi
           tekst=$(printf '#### ZAP API-scan van het NMC rood\n\nContract: `%s`\n\n[Bekijk de run en het rapport](%s)' \
