@@ -49,7 +49,8 @@ public class ContactherstelService {
      * @throws ContactherstelNietBeschikbaarException als er geen CHS is ingesteld
      * @throws NotificatieNietGevondenException       als de dienstverlener geen notificatie met dit kenmerk
      *                                                heeft aangeboden
-     * @throws ProfielNietGevondenException           als de CHS geen profiel bij de identificatie heeft
+     * @throws ChsAfwijzingException                  als de CHS de aanvraag afwijst: zij heeft geen profiel
+     *                                                bij de identificatie
      * @throws ChsStoringException                    als de CHS een andere fout gaf of niet bereikbaar was
      */
     public Uitkomst start(ContactherstelStartRequest aanvraag) {
@@ -73,7 +74,7 @@ public class ContactherstelService {
 
             return new Uitkomst(antwoord.getContactherstelId(), Boolean.TRUE.equals(antwoord.getAlLopend()));
         } catch (ChsProfielNietGevondenException e) {
-            throw new ProfielNietGevondenException(e);
+            throw new ChsAfwijzingException(e);
         } catch (ChsException e) {
             throw new ChsStoringException(e);
         }

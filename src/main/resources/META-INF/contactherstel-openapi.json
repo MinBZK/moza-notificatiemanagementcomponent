@@ -67,7 +67,7 @@
             "$ref": "#/components/responses/ServerFout"
           },
           "503": {
-            "$ref": "#/components/responses/TokenNietTeControleren"
+            "$ref": "#/components/responses/TijdelijkNietBeschikbaar"
           }
         }
       }
@@ -241,6 +241,21 @@
       },
       "TokenNietTeControleren": {
         "description": "Het FSC-toegangstoken kan tijdelijk niet worden gecontroleerd; probeer het later opnieuw",
+        "headers": {
+          "API-Version": {
+            "$ref": "#/components/headers/API-Version"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "TijdelijkNietBeschikbaar": {
+        "description": "Contactherstel kan tijdelijk niet worden gestart: het FSC-toegangstoken is niet te controleren of de Contactherstelservice is niet beschikbaar; probeer het later opnieuw",
         "headers": {
           "API-Version": {
             "$ref": "#/components/headers/API-Version"

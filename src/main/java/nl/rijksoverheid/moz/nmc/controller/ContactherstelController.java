@@ -13,16 +13,16 @@ import nl.rijksoverheid.moz.nmc.helper.HashHelper;
 import nl.rijksoverheid.moz.nmc.helper.Problems;
 import nl.rijksoverheid.moz.nmc.service.DvProvider;
 import nl.rijksoverheid.moz.nmc.service.NotificatieNietGevondenException;
+import nl.rijksoverheid.moz.nmc.service.contactherstel.ChsAfwijzingException;
 import nl.rijksoverheid.moz.nmc.service.contactherstel.ChsStoringException;
 import nl.rijksoverheid.moz.nmc.service.contactherstel.ContactherstelNietBeschikbaarException;
 import nl.rijksoverheid.moz.nmc.service.contactherstel.ContactherstelService;
-import nl.rijksoverheid.moz.nmc.service.contactherstel.ProfielNietGevondenException;
 
 /**
  * Contactherstel starten, opvragen en afronden of intrekken. Starten zet de aanvraag voor een eigen
  * notificatie door naar de Contactherstelservice (CHS) en antwoordt met het antwoord van de CHS; is er
- * geen CHS ingesteld, dan antwoordt het 501. Opvragen en bijwerken zijn er nog niet en antwoorden altijd 501. Elke operatie zet
- * eerst de betrokkene voor het logboek.
+ * geen CHS ingesteld, dan antwoordt het 501. Opvragen en bijwerken zijn er nog niet en antwoorden altijd
+ * 501. Elke operatie zet eerst de betrokkene voor het logboek.
  */
 public class ContactherstelController implements ContactherstelApi {
 
@@ -65,11 +65,13 @@ public class ContactherstelController implements ContactherstelApi {
             throw nietGeimplementeerd("Contactherstel starten");
         } catch (NotificatieNietGevondenException e) {
             throw Problems.badRequest("Contactherstel niet gestart", "Het notificatieId is onbekend");
-        } catch (ProfielNietGevondenException e) {
+        } catch (ChsAfwijzingException e) {
             throw Problems.badRequest(
-                    "Contactherstel niet gestart", "Voor de opgegeven identificatie is geen profiel gevonden");
+                    "Contactherstel niet gestart", "De Contactherstelservice heeft de aanvraag afgewezen");
         } catch (ChsStoringException e) {
-            throw Problems.serverError("Contactherstel niet gestart", "Contactherstel kan nu niet worden gestart");
+            throw Problems.serviceUnavailable(
+                    "Contactherstel niet gestart",
+                    "De Contactherstelservice is tijdelijk niet beschikbaar; probeer het later opnieuw");
         }
     }
 

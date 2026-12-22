@@ -159,12 +159,11 @@ class ContactherstelServiceTest {
     }
 
     @Test
-    void start_chsVindtGeenProfiel_gooitProfielNietGevonden() {
+    void start_chsVindtGeenProfiel_gooitChsAfwijzing() {
         ChsProfielNietGevondenException oorzaak = new ChsProfielNietGevondenException();
         when(chsAdapter.start(any())).thenThrow(oorzaak);
 
-        ProfielNietGevondenException fout =
-                assertThrows(ProfielNietGevondenException.class, () -> service.start(aanvraag()));
+        ChsAfwijzingException fout = assertThrows(ChsAfwijzingException.class, () -> service.start(aanvraag()));
 
         assertSame(oorzaak, fout.getCause());
     }

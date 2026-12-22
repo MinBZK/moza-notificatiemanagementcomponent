@@ -197,23 +197,23 @@ class ContactherstelControllerTest {
                 .statusCode(400)
                 .contentType("application/problem+json")
                 .body("title", equalTo("Contactherstel niet gestart"))
-                .body("detail", equalTo("Voor de opgegeven identificatie is geen profiel gevonden"));
+                .body("detail", equalTo("De Contactherstelservice heeft de aanvraag afgewezen"));
     }
 
     // Een 400 of 401 van de CHS ligt aan het NMC, niet aan de dienstverlener.
     @ParameterizedTest
     @ValueSource(ints = {400, 401, 500})
-    void contactherstelStarten_chsGeeftFoutstatus_geeft500(int status) {
+    void contactherstelStarten_chsGeeftFoutstatus_geeft503(int status) {
         when(chsApi.contactherstelStarten(any())).thenThrow(new WebApplicationException(status));
 
-        startGeeft500();
+        startGeeft503();
     }
 
     @Test
-    void contactherstelStarten_chsNietBereikbaar_geeft500() {
+    void contactherstelStarten_chsNietBereikbaar_geeft503() {
         when(chsApi.contactherstelStarten(any())).thenThrow(new ProcessingException("verbinding geweigerd"));
 
-        startGeeft500();
+        startGeeft503();
     }
 
     @Test
@@ -327,16 +327,18 @@ class ContactherstelControllerTest {
                 .statusCode(400);
     }
 
-    private void startGeeft500() {
+    private void startGeeft503() {
         given().contentType(ContentType.JSON)
                 .body(geldigeStartAanvraag())
                 .when()
                 .post(PAD)
                 .then()
-                .statusCode(500)
+                .statusCode(503)
                 .contentType("application/problem+json")
                 .body("title", equalTo("Contactherstel niet gestart"))
-                .body("detail", equalTo("Contactherstel kan nu niet worden gestart"));
+                .body(
+                        "detail",
+                        equalTo("De Contactherstelservice is tijdelijk niet beschikbaar; probeer het later opnieuw"));
     }
 
     private StartContactherstelRequest verzoekAanDeChs() {
