@@ -132,7 +132,7 @@
         <dependency>
             <groupId>nl.mijnoverheidzakelijk.ldv</groupId>
             <artifactId>logboekdataverwerking-wrapper</artifactId>
-            <version>1.1.0</version>
+            <version>2.2.4</version>
         </dependency>
 
         <dependency>
@@ -500,6 +500,7 @@
                          classpath gaat; PIT kan zo'n klasse niet laden en breekt dan de hele run af. -->
                     <excludedTestClasses>
                         <param>nl.rijksoverheid.moz.nmc.FscIngeschakeldProfiel*</param>
+                        <param>nl.rijksoverheid.moz.nmc.LdvIngeschakeldProfiel*</param>
                     </excludedTestClasses>
                     <!-- De JUnit-integratie van Quarkus bouwt de app al tijdens discovery op, voor elke
                          @QuarkusTest, ook als de tagfilter die daarna wegfiltert. Zonder deze jar

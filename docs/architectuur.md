@@ -317,6 +317,11 @@ wordt in die van `ProfielServiceAdapter`.
 De verzendtaak schrijft nog geen LDV-registratie: de `@Logboek`-interceptor werkt alleen
 binnen een REST-aanroep.
 
+`@Logboek` staat op de controllermethode, de transactie op de servicemethode eronder. De
+verwerking is dus al gecommit als de logregel wordt geschreven. Faalt dat schrijven, dan krijgt
+de aanroeper onder `fail-closed` een fout voor een verwerking die wel is vastgelegd; een
+herhaalde aanname zonder `dvRef` maakt dan een tweede notificatie.
+
 Een notificatie krijgt `Verzendbeleid.maxHerverzendingen` herverzendingen: een tijdelijke of
 technische fout plant zolang er nog een over is een nieuwe verzendtaak, en op de laatste
 toegestane poging leidt een fout tot een eindstatus. `geldig_tot` (aanname plus
@@ -426,7 +431,7 @@ Wissen is een wistaak, verwijderen een onderhoudstaak.
   PostgreSQL (Zonky)
 - **Test:** JUnit 5, REST-assured, Mockito, Jazzer (fuzzing)
 - **Fouten:** RFC 9457 `application/problem+json` via quarkus-http-problem
-- **Audit:** LDV-wrapper (`logboekdataverwerking`), standaard uitgeschakeld
+- **Audit:** LDV-wrapper (`logboekdataverwerking`) met een eigen PostgreSQL-database als logboek, `simple` en `fail-closed`; standaard uitgeschakeld, per omgeving aan te zetten
 - **Image:** jib, `eclipse-temurin:25-jre`, draait als uid 1001
 - **Health:** smallrye-health op `/q/health`; readiness bevat een datasource-check
 
