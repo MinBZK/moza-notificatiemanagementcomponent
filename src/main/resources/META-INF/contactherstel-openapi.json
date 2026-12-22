@@ -66,6 +66,9 @@
           "500": {
             "$ref": "#/components/responses/ServerFout"
           },
+          "501": {
+            "$ref": "#/components/responses/NietGebouwd"
+          },
           "503": {
             "$ref": "#/components/responses/TijdelijkNietBeschikbaar"
           }
@@ -121,6 +124,9 @@
           "500": {
             "$ref": "#/components/responses/ServerFout"
           },
+          "501": {
+            "$ref": "#/components/responses/NietGebouwd"
+          },
           "503": {
             "$ref": "#/components/responses/TokenNietTeControleren"
           }
@@ -175,6 +181,9 @@
           },
           "500": {
             "$ref": "#/components/responses/ServerFout"
+          },
+          "501": {
+            "$ref": "#/components/responses/NietGebouwd"
           },
           "503": {
             "$ref": "#/components/responses/TokenNietTeControleren"
@@ -316,6 +325,21 @@
       },
       "QuotumOverschreden": {
         "description": "Het quotum van de Dienstverlener voor vandaag is bereikt (type https://mijnoverheidzakelijk.nl/nmc/problemen/quotum-overschreden)",
+        "headers": {
+          "API-Version": {
+            "$ref": "#/components/headers/API-Version"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "NietGebouwd": {
+        "description": "Contactherstel is nog niet beschikbaar; de NMC heeft de aanvraag niet verwerkt",
         "headers": {
           "API-Version": {
             "$ref": "#/components/headers/API-Version"

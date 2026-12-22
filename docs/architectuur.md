@@ -162,7 +162,10 @@ en `Cache-Control: no-store` via `CacheControlFilter`, alleen als het antwoord g
 `Cache-Control` heeft. Zo houdt de JWKS zijn `max-age`. HSTS staat in de applicatie omdat via FSC
 de outway en de inway TLS afhandelen en hem niet zetten; op de directe route van ZAD zet het
 platform een eigen HSTS-header. De beheerpoort (`/q/metrics`) is niet publiek en krijgt deze
-headers niet.
+headers niet. Het OpenAPI-document op `/q/openapi` krijgt daarnaast
+`Access-Control-Allow-Origin: *`, zodat een browser op een ander domein het kan lezen; de API
+zelf niet. Hoe de NMC zich tot de API Design Rules en het CloudEvents-profiel verhoudt, staat in
+[`standaarden.md`](standaarden.md).
 
 ### Aanname
 
@@ -319,13 +322,13 @@ Een time-out bij NotifyNL geldt als storing: de verzendtaak en de navraagtaak st
 ### Verzenden en herverzenden
 
 `VerzendTaakHandler` zet een notificatie in een eerste transactie op `in-verzending` met een
-geplande poging, roept daarbuiten de Profielservice (bij centrale regie) en NotifyNL aan met het
-poging-id als `reference`, en zet haar in een tweede transactie op `verzonden` met een
-navraagtaak. Een fout over het adres of de partij geeft een eindstatus; een fout in het verzoek
-aan NotifyNL kost de taak een poging; een storing en elke andere fout van de Profielservice
-stellen uit zonder dat het een taakpoging kost. Welke fout waar valt, staat in
-de javadoc van `VerzendTaakHandler`; welk adres uit de Profielservice gekozen wordt in die van
-`ProfielServiceAdapter`.
+geplande poging, laat daarbuiten `Aflevering` de Profielservice (bij centrale regie, via
+`Adresbepaling`) en NotifyNL aanroepen met het poging-id als `reference`, en zet haar in een
+tweede transactie op `verzonden` met een navraagtaak. Een fout over het adres of de partij
+geeft een eindstatus; een fout in het verzoek aan NotifyNL kost de taak een poging; een storing
+en elke andere fout van de Profielservice stellen uit zonder dat het een taakpoging kost. Welke
+fout waar valt, staat in de javadoc van `Aflevering`; welk adres uit de Profielservice gekozen
+wordt in die van `ProfielServiceAdapter`.
 
 De verzendtaak schrijft nog geen LDV-registratie: de `@Logboek`-interceptor werkt alleen
 binnen een REST-aanroep.
