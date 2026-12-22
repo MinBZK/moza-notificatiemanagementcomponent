@@ -272,7 +272,8 @@ een OIN dat niet is aangesloten `403`. Lokaal en in de tests staat die controle 
   met het bestaande `notificatieId` en maakt geen tweede notificatie.
 - **`GET /notificaties/events?cursor=&limiet=`**: de events van de eigen
   notificaties als CloudEvents, in commitvolgorde, met de cursor voor de volgende
-  pagina. Zonder cursor vanaf het oudste beschikbare event. `400` bij een ongeldige
+  pagina. Zonder cursor vanaf het oudste beschikbare event. De cursor is ondertekend en
+  geldt alleen voor de eigen Dienstverlener: `400` bij een aangepaste of andermans
   cursor, `410` bij een vervallen cursor (begin dan zonder cursor), `429` met `Retry-After`
   bij de aanroeplimiet. Verwerk per `subject` op `sequence`: de feed garandeert geen
   volgorde binnen één notificatie. Het onderhoud spaart alleen oude events waar een

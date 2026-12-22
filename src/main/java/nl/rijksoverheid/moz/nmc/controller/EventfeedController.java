@@ -11,13 +11,14 @@ import nl.rijksoverheid.moz.nmc.api.model.BevestigingRequest;
 import nl.rijksoverheid.moz.nmc.api.model.EventsResponse;
 import nl.rijksoverheid.moz.nmc.client.webhook.NotificatieStatusEvent;
 import nl.rijksoverheid.moz.nmc.domain.Cursor;
-import nl.rijksoverheid.moz.nmc.domain.OngeldigeCursorException;
 import nl.rijksoverheid.moz.nmc.helper.Problems;
 import nl.rijksoverheid.moz.nmc.service.DvProvider;
 import nl.rijksoverheid.moz.nmc.service.feed.Aanroeplimiet;
 import nl.rijksoverheid.moz.nmc.service.feed.CursorVervallenException;
+import nl.rijksoverheid.moz.nmc.service.feed.Cursorondertekening;
 import nl.rijksoverheid.moz.nmc.service.feed.EventPagina;
 import nl.rijksoverheid.moz.nmc.service.feed.Eventfeed;
+import nl.rijksoverheid.moz.nmc.service.feed.OngeldigeCursorException;
 
 /**
  * De eventfeed en de bevestiging, binnen de dienstverlener uit {@link DvProvider}.
@@ -30,17 +31,25 @@ public class EventfeedController implements EventsApi {
 
     // Package-private, zodat de test dezelfde tekst toetst die het antwoord draagt.
     static final String CURSOR_VERVALLEN_DETAIL = "De cursor is vervallen; lees de feed opnieuw zonder cursor";
+    static final String ONGELDIGE_CURSOR_DETAIL =
+            "De cursor is niet door het NMC aan deze dienstverlener uitgegeven; geef hem ongewijzigd mee";
 
     private final Eventfeed eventfeed;
     private final Aanroeplimiet aanroeplimiet;
     private final DvProvider dvProvider;
+    private final Cursorondertekening cursorondertekening;
     private final LogboekContext logboekContext;
 
     public EventfeedController(
-            Eventfeed eventfeed, Aanroeplimiet aanroeplimiet, DvProvider dvProvider, LogboekContext logboekContext) {
+            Eventfeed eventfeed,
+            Aanroeplimiet aanroeplimiet,
+            DvProvider dvProvider,
+            Cursorondertekening cursorondertekening,
+            LogboekContext logboekContext) {
         this.eventfeed = eventfeed;
         this.aanroeplimiet = aanroeplimiet;
         this.dvProvider = dvProvider;
+        this.cursorondertekening = cursorondertekening;
         this.logboekContext = logboekContext;
     }
 
@@ -56,10 +65,11 @@ public class EventfeedController implements EventsApi {
         logboekContext.setDataSubjectType(BETROKKENE_TYPE_ONBEKEND);
 
         eisBinnenAanroeplimiet(dvId);
+        String oin = dvProvider.huidigeOin();
 
         EventPagina pagina;
         try {
-            pagina = eventfeed.lees(dvId, ontleed(cursor), limiet);
+            pagina = eventfeed.lees(dvId, ontleed(cursor, dvId, oin), limiet);
         } catch (CursorVervallenException e) {
             throw cursorVervallen(dvId, e);
         }
@@ -68,7 +78,7 @@ public class EventfeedController implements EventsApi {
                 .map(event -> NotificatieStatusEvent.of(event, eventfeed.source()))
                 .toList();
         EventsResponse antwoord = new EventsResponse(events)
-                .cursor(pagina.cursor() == null ? null : pagina.cursor().codeer());
+                .cursor(pagina.cursor() == null ? null : cursorondertekening.codeer(pagina.cursor(), oin));
 
         return Response.ok(antwoord).build();
     }
@@ -78,13 +88,14 @@ public class EventfeedController implements EventsApi {
         UUID dvId = dvProvider.huidigeDvId();
         eisBinnenAanroeplimiet(dvId);
 
-        Cursor cursor = ontleed(bevestigingRequest.getCursor());
-
-        if (cursor == null) {
-            throw Problems.badRequest("Cursor ontbreekt", "Een bevestiging heeft een cursor nodig");
-        }
-
+        // Het ontleden staat in de try: een cursor van vóór de ondertekening is vervallen.
         try {
+            Cursor cursor = ontleed(bevestigingRequest.getCursor(), dvId, dvProvider.huidigeOin());
+
+            if (cursor == null) {
+                throw Problems.badRequest("Cursor ontbreekt", "Een bevestiging heeft een cursor nodig");
+            }
+
             eventfeed.bevestig(dvId, cursor);
         } catch (CursorVervallenException e) {
             throw cursorVervallen(dvId, e);
@@ -112,16 +123,20 @@ public class EventfeedController implements EventsApi {
         }
     }
 
-    // Een lege cursor betekent: vanaf het oudste beschikbare event.
-    private static Cursor ontleed(String cursor) {
+    // Een lege cursor betekent: vanaf het oudste beschikbare event. Het antwoord zegt niet wat er aan een
+    // ongeldige cursor mankeert: dat helpt alleen wie een cursor probeert na te maken. Voor beheer staat het
+    // in de log.
+    private Cursor ontleed(String cursor, UUID dvId, String oin) {
         if (cursor == null || cursor.isBlank()) {
             return null;
         }
 
         try {
-            return Cursor.decodeer(cursor.strip());
+            return cursorondertekening.decodeer(cursor.strip(), oin);
         } catch (OngeldigeCursorException e) {
-            throw Problems.badRequest("Ongeldige cursor", e.getMessage());
+            Log.infof("Ongeldige cursor van dienstverlener %s: %s", dvId, e.getMessage());
+
+            throw Problems.badRequest("Ongeldige cursor", ONGELDIGE_CURSOR_DETAIL);
         }
     }
 }

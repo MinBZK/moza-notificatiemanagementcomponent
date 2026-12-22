@@ -47,6 +47,7 @@ import nl.rijksoverheid.moz.nmc.job.TaakWorker;
 import nl.rijksoverheid.moz.nmc.repository.TaakRepository;
 import nl.rijksoverheid.moz.nmc.repository.WebhookpositieRepository;
 import nl.rijksoverheid.moz.nmc.service.feed.Aanroeplimiet;
+import nl.rijksoverheid.moz.nmc.service.feed.Cursorondertekening;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakClaimer;
 import nl.rijksoverheid.moz.nmc.testhelper.LeesHelper;
 import nl.rijksoverheid.moz.nmc.testhelper.LogVanger;
@@ -95,6 +96,9 @@ class TerugkoppelTaakHandlerTest {
 
     @Inject
     ObjectMapper objectMapper;
+
+    @Inject
+    Cursorondertekening cursorondertekening;
 
     @Inject
     TerugkoppelTaakHandler terugkoppelTaakHandler;
@@ -161,7 +165,9 @@ class TerugkoppelTaakHandlerTest {
         assertEquals(
                 feed.get("cursor").asText(),
                 WebhookOntvanger.AANROEPEN.getLast().cursor());
-        assertEquals(Cursor.decodeer(feed.get("cursor").asText()), positie().getPositie());
+        assertEquals(
+                cursorondertekening.decodeer(feed.get("cursor").asText(), NotificatieFixtures.DV_OIN),
+                positie().getPositie());
 
         Taak taak = terugkoppeltaak();
         assertEquals(TaakStatus.OPEN, taak.getStatus());

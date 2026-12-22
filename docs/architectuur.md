@@ -358,7 +358,9 @@ push per overgang.
 
 - **Eventfeed** (`Eventfeed`): de Dienstverlener haalt de events op met een cursor en schrijft
   die terug als bevestiging. De feed leest onder een watermerk, zodat een cursor nooit een
-  event overslaat dat later committet. Een vervallen cursor geeft 410. De aanroeplimiet
+  event overslaat dat later committet. De cursor is ondertekend en gebonden aan het OIN van de
+  dienstverlener (`Cursorondertekening`): een aangepaste cursor of die van een ander geeft 400,
+  een vervallen cursor 410. De aanroeplimiet
   (`Aanroeplimiet`) telt per pod.
 - **Webhook** (`TerugkoppelTaakHandler`, `WebhookDispatcher`): heeft een dienstverlener een
   `webhook_url`, dan levert één terugkoppeltaak per dienstverlener de events na zijn
@@ -446,7 +448,7 @@ Wissen is een wistaak, verwijderen een onderhoudstaak.
 ## Verplichte configuratie
 
 Deze waarden staan leeg in `application.properties` en zijn **verplicht**. Zonder `nmc.kek.*`,
-`nmc.webhook.jwt.*`, `notify.callback.bearer-token` of (buiten dev en test) `nmc.fsc.*` start de
+`nmc.webhook.jwt.*`, `nmc.feed.cursor-sleutel`, `notify.callback.bearer-token` of (buiten dev en test) `nmc.fsc.*` start de
 applicatie niet; `notify.api-key` en `hash.pepper` falen pas bij het eerste gebruik. Lokaal horen
 ze in een niet-ingecheckte `src/main/resources/application-dev.properties`; onder `%test` staan
 dummywaarden.
@@ -458,6 +460,7 @@ dummywaarden.
 | `hash.pepper` | `HashHelper`: HMAC-SHA-256 om BSN/KVK/RSIN en e-mailadressen te pseudonimiseren voor het logboek, en voor de HMAC's van `dvRef` en de inhoud waaraan de aanname een herhaalde aanvraag herkent |
 | `nmc.kek.huidige-versie` | `ConfigKekProvider`: KEK-versie waarmee `Sleutelbeheer` nieuwe sleutels wrapt |
 | `nmc.kek.versie.<n>` | `ConfigKekProvider`: KEK per versie, base64 van 32 bytes; oudere versies zolang er rijen mee bestaan. `KekOpstartcontrole` laat de applicatie niet starten als een versie ontbreekt of de bestaande sleutels niet opent (tot drie geprobeerd, van notificaties zonder eindstatus). Heeft een versie maar één zo'n sleutel, dan houdt die alleen bij de huidige versie het opstarten tegen |
+| `nmc.feed.cursor-sleutel` | `Cursorondertekening`: HMAC-SHA-256 over de cursor van de feed en de webhook, met het OIN van de dienstverlener erin; base64 van 32 bytes, op alle pods gelijk |
 | `nmc.webhook.jwt.private-key` | `WebhookSleutel`: RSA-sleutel (PKCS#8-PEM, minstens 2048 bits) voor de webhook-JWT |
 | `nmc.webhook.jwt.key-id` | `WebhookSleutel`: `kid` in de JWT-header en de JWKS |
 | `nmc.fsc.jwks-url` | `FscTokenValidator`: de JWKS van de Manager die de FSC-toegangstokens uitgeeft |

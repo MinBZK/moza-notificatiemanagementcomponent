@@ -26,6 +26,7 @@ import nl.rijksoverheid.moz.nmc.service.Overgangsfunctie;
 import nl.rijksoverheid.moz.nmc.service.Regie;
 import nl.rijksoverheid.moz.nmc.service.Verzendbeleid;
 import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
+import nl.rijksoverheid.moz.nmc.testhelper.VasteDvProvider;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -103,7 +104,7 @@ class AannameQuotumTest {
         return new AannameService(
                 mock(Overgangsfunctie.class),
                 mock(Sleutelbeheer.class),
-                () -> DV_ID,
+                new VasteDvProvider(DV_ID, "00000000000000000000"),
                 dienstverlenerRepository,
                 notificatieRepository,
                 mock(TaakRepository.class),

@@ -1,4 +1,4 @@
-package nl.rijksoverheid.moz.nmc.domain;
+package nl.rijksoverheid.moz.nmc.service.feed;
 
 /** De meegegeven cursor is geen door de NMC uitgegeven cursor. */
 public class OngeldigeCursorException extends RuntimeException {

@@ -8,4 +8,7 @@ import java.util.UUID;
 public interface DvProvider {
 
     UUID huidigeDvId();
+
+    /** Het OIN van die dienstverlener, zoals het in het register staat. */
+    String huidigeOin();
 }

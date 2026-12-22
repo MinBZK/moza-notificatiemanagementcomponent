@@ -12,24 +12,31 @@ import nl.rijksoverheid.moz.nmc.client.webhook.NotificatieStatusEvent;
 import nl.rijksoverheid.moz.nmc.client.webhook.WebhookAdapter;
 import nl.rijksoverheid.moz.nmc.client.webhook.WebhookLeveringException;
 import nl.rijksoverheid.moz.nmc.domain.Cursor;
+import nl.rijksoverheid.moz.nmc.service.feed.Cursorondertekening;
 
 /**
  * Levert een bundel events in één aanroep aan de webhook van een Dienstverlener, met een vers
  * ondertekende bearer-JWT ({@code aud} de webhook-URL, {@code body_sha256} de hash van de body,
  * {@code cursor} de cursor uit de header) en in
- * de header {@code Nmc-Cursor} de cursor van het laatste event in de bundel. Draait buiten elke
- * transactie.
+ * de header {@code Nmc-Cursor} de cursor van het laatste event in de bundel, ondertekend voor die
+ * dienstverlener zoals in de feed. Draait buiten elke transactie.
  */
 @ApplicationScoped
 public class WebhookDispatcher {
 
     private final WebhookAdapter webhookAdapter;
     private final WebhookSleutel webhookSleutel;
+    private final Cursorondertekening cursorondertekening;
     private final ObjectMapper objectMapper;
 
-    public WebhookDispatcher(WebhookAdapter webhookAdapter, WebhookSleutel webhookSleutel, ObjectMapper objectMapper) {
+    public WebhookDispatcher(
+            WebhookAdapter webhookAdapter,
+            WebhookSleutel webhookSleutel,
+            Cursorondertekening cursorondertekening,
+            ObjectMapper objectMapper) {
         this.webhookAdapter = webhookAdapter;
         this.webhookSleutel = webhookSleutel;
+        this.cursorondertekening = cursorondertekening;
         this.objectMapper = objectMapper;
     }
 
@@ -37,13 +44,14 @@ public class WebhookDispatcher {
      * @param url    de gecontroleerde en genormaliseerde webhook-URL
      * @param events de CloudEvents die samen in één bundel gaan
      * @param cursor de positie van het laatste event in {@code events}
+     * @param oin    het OIN van de dienstverlener uit het register, waarvoor de cursor wordt ondertekend
      * @throws WebhookLeveringException als de webhook de bundel niet aannam
      */
-    public void lever(String url, List<NotificatieStatusEvent> events, Cursor cursor) {
+    public void lever(String url, List<NotificatieStatusEvent> events, Cursor cursor, String oin) {
         // De body gaat als tekst, zodat de hash in de JWT over precies de verzonden bytes gaat.
         String body = serialiseer(events);
 
-        String gecodeerd = cursor.codeer();
+        String gecodeerd = cursorondertekening.codeer(cursor, oin);
 
         webhookAdapter.lever(url, "Bearer " + webhookSleutel.onderteken(url, hash(body), gecodeerd), gecodeerd, body);
     }
