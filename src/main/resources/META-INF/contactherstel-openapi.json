@@ -2,9 +2,9 @@
   "openapi": "3.0.3",
   "info": {
     "title": "NMC Contactherstel API",
-    "description": "Powered by AI\n\nConcept-contract voor contactherstel binnen het Notificatie Management Component (NMC), op basis van MijnOverheidZakelijk #1424. Met deze API start een Dienstverlener contactherstel, rondt die het af of trekt die het in, en vraagt die de status op.\n\nContractversie 0.3.0 (concept), vastgelegd in x-contractversie. De contractversie staat los van de versie van de API zelf. De versie van de API staat in info.version en in de header API-Version van elk antwoord; de major-versie van de API staat in het adres.\n\nNog niet getoetst aan de functionele beschrijvingen (#1093 en #1094) en het contract met de Contactherstelservice (#1420). Elke aanroep draagt het FSC-toegangstoken in de header Fsc-Authorization; de NMC herkent de Dienstverlener aan het OIN in dat token.",
-    "version": "0.3.0",
-    "x-contractversie": "0.3.0",
+    "description": "Powered by AI\n\nConcept-contract voor contactherstel binnen het Notificatie Management Component (NMC), op basis van MijnOverheidZakelijk #1424. Met deze API start een Dienstverlener contactherstel, rondt die het af of trekt die het in, en vraagt die de status op.\n\nContractversie 0.4.0 (concept), vastgelegd in x-contractversie. De contractversie staat los van de versie van de API zelf. De versie van de API staat in info.version en in de header API-Version van elk antwoord; de major-versie van de API staat in het adres.\n\nNog niet getoetst aan de functionele beschrijvingen (#1093 en #1094) en het contract met de Contactherstelservice (#1420). Elke aanroep draagt het FSC-toegangstoken in de header Fsc-Authorization; de NMC herkent de Dienstverlener aan het OIN in dat token.",
+    "version": "0.4.0",
+    "x-contractversie": "0.4.0",
     "contact": {
       "name": "MijnOverheid Zakelijk Team",
       "email": "moza@minbzk.nl",
@@ -199,7 +199,7 @@
         "schema": {
           "type": "string"
         },
-        "example": "0.3.0"
+        "example": "0.4.0"
       }
     },
     "securitySchemes": {
@@ -264,7 +264,7 @@
         }
       },
       "OngeldigeAanvraag": {
-        "description": "Ongeldige aanvraag, bijvoorbeeld een onbekend notificatieId",
+        "description": "Ongeldige aanvraag, bijvoorbeeld een onbekende referentieId",
         "headers": {
           "API-Version": {
             "$ref": "#/components/headers/API-Version"
@@ -361,7 +361,7 @@
           "identificatieType",
           "identificatieNummer",
           "emailAdres",
-          "notificatieId",
+          "referentieId",
           "berichtsoort",
           "notificatieStatus"
         ],
@@ -381,10 +381,10 @@
             "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
             "description": "Het e-mailadres van de ontvanger waarop de notificatie niet is aangekomen"
           },
-          "notificatieId": {
+          "referentieId": {
             "type": "string",
             "format": "uuid",
-            "description": "Kenmerk van de notificatie die niet is aangekomen"
+            "description": "De referentieId die de Dienstverlener bij de aanname meegaf, van de notificatie die niet is aangekomen. Dezelfde waarde staat als subject in elk event van die notificatie."
           },
           "berichtsoort": {
             "$ref": "#/components/schemas/Berichtsoort"

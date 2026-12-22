@@ -139,7 +139,6 @@ public class NotificatieVerwerkingFuzzer {
                 taken,
                 verzendbeleid,
                 Clock.systemUTC(),
-                new HashHelper(Optional.of("pepper-voor-de-fuzzer")),
                 Optional.empty());
         receiptVerwerker = new ReceiptVerwerker(
                 pogingen,
@@ -247,6 +246,7 @@ public class NotificatieVerwerkingFuzzer {
 
     private static String centraleAanvraag(FuzzedDataProvider data) {
         ObjectNode body = mapper.createObjectNode();
+        body.put("referentieId", referentieId(data));
         body.put("identificatieType", data.pickValue(IDENTIFICATIE_TYPES));
         body.put("identificatieNummer", data.consumeString(20));
         body.put("dienst", data.consumeString(50));
@@ -255,8 +255,16 @@ public class NotificatieVerwerkingFuzzer {
         return body.toString();
     }
 
+    // Most inputs get a valid referentieId, so they reach the code behind the validation.
+    private static String referentieId(FuzzedDataProvider data) {
+        return data.consumeInt(0, 9) > 0
+                ? new UUID(data.consumeLong(), data.consumeLong()).toString()
+                : data.consumeString(40);
+    }
+
     private static String decentraleAanvraag(FuzzedDataProvider data) {
         ObjectNode body = mapper.createObjectNode();
+        body.put("referentieId", referentieId(data));
         // Half the inputs get an address that passes validation.
         body.put("emailAdres", data.consumeBoolean() ? "fuzz@example.invalid" : data.consumeString(60));
         body.put("berichtType", data.pickValue(BERICHT_TYPES));
@@ -282,7 +290,7 @@ public class NotificatieVerwerkingFuzzer {
 
     /** Een notificatie op VERZONDEN met één poging onder het gegeven NotifyNL-id. */
     private static UUID bewaarVerzonden(UUID notifyId) {
-        Notificatie notificatie = new Notificatie(NotificatieFixtures.DV_ID, OffsetDateTime.now());
+        Notificatie notificatie = new Notificatie(NotificatieFixtures.DV_ID, UUID.randomUUID(), OffsetDateTime.now());
         overgangsfunctie.neemAan(notificatie);
         Poging poging = new GeheugenPoging(notificatie.getId(), 1);
         pogingen.persist(poging);
@@ -463,7 +471,14 @@ public class NotificatieVerwerkingFuzzer {
             long id = volgendEventId++;
 
             return new nl.rijksoverheid.moz.nmc.domain.Event(
-                    NotificatieFixtures.DV_ID, notificatieId, volgnummer, van, naar, reden, OffsetDateTime.now()) {
+                    NotificatieFixtures.DV_ID,
+                    notificatieId,
+                    repository.findById(notificatieId).getReferentieId(),
+                    volgnummer,
+                    van,
+                    naar,
+                    reden,
+                    OffsetDateTime.now()) {
                 @Override
                 public Long getId() {
                     return id;
@@ -505,6 +520,12 @@ public class NotificatieVerwerkingFuzzer {
         @Override
         public Notificatie findById(UUID id) {
             return opgeslagen.get(id);
+        }
+
+        @Override
+        public boolean bestaatMetReferentieId(UUID referentieId) {
+            return opgeslagen.values().stream()
+                    .anyMatch(notificatie -> referentieId.equals(notificatie.getReferentieId()));
         }
     }
 }

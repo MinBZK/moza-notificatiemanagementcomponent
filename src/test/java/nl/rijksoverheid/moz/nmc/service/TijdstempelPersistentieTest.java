@@ -7,6 +7,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.UUID;
 import nl.rijksoverheid.moz.nmc.domain.Notificatie;
 import nl.rijksoverheid.moz.nmc.domain.Taak;
 import nl.rijksoverheid.moz.nmc.domain.TaakSoort;
@@ -42,7 +43,7 @@ class TijdstempelPersistentieTest {
 
     @Test
     void notificatie_tijdstipMetNanosecondenEnOffset_isVoorEnNaOpslaanGelijk() {
-        Notificatie notificatie = new Notificatie(NotificatieFixtures.DV_ID, INVOER);
+        Notificatie notificatie = new Notificatie(NotificatieFixtures.DV_ID, UUID.randomUUID(), INVOER);
         assertEquals(GENORMALISEERD, notificatie.getAangenomenOp());
 
         QuarkusTransaction.requiringNew().run(() -> overgangsfunctie.neemAan(notificatie));

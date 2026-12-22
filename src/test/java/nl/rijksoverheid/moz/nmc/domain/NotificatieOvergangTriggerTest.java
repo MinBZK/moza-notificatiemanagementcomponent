@@ -158,8 +158,8 @@ class NotificatieOvergangTriggerTest {
                 RuntimeException.class,
                 () -> QuarkusTransaction.requiringNew().run(() -> {
                     sql(
-                            "INSERT INTO notificatie (id, dv_id, versie, status) "
-                                    + "VALUES (?1, '00000000-0000-4000-8000-000000000001', 0, 'VERZONDEN')",
+                            "INSERT INTO notificatie (id, dv_id, referentie_id, versie, status) "
+                                    + "VALUES (?1, '00000000-0000-4000-8000-000000000001', gen_random_uuid(), 0, 'VERZONDEN')",
                             id);
                     schrijfEvent(id, 0, null, NotificatieStatus.VERZONDEN);
                 }));
@@ -175,8 +175,8 @@ class NotificatieOvergangTriggerTest {
                 RuntimeException.class,
                 () -> QuarkusTransaction.requiringNew()
                         .run(() -> sql(
-                                "INSERT INTO notificatie (id, dv_id, versie, status) "
-                                        + "VALUES (?1, '00000000-0000-4000-8000-000000000001', 0, 'AANGENOMEN')",
+                                "INSERT INTO notificatie (id, dv_id, referentie_id, versie, status) "
+                                        + "VALUES (?1, '00000000-0000-4000-8000-000000000001', gen_random_uuid(), 0, 'AANGENOMEN')",
                                 id)));
 
         assertTrue(bevat(fout, "heeft geen event"), fout.toString());
@@ -184,7 +184,8 @@ class NotificatieOvergangTriggerTest {
 
     private UUID aangenomenNotificatie() {
         return QuarkusTransaction.requiringNew().call(() -> {
-            Notificatie notificatie = new Notificatie(NotificatieFixtures.DV_ID, OffsetDateTime.now());
+            Notificatie notificatie =
+                    new Notificatie(NotificatieFixtures.DV_ID, UUID.randomUUID(), OffsetDateTime.now());
             overgangsfunctie.neemAan(notificatie);
 
             return notificatie.getId();

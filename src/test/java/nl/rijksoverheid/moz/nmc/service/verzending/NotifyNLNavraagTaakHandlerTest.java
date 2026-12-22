@@ -345,7 +345,7 @@ class NotifyNLNavraagTaakHandlerTest {
         UUID notifyId = UUID.randomUUID();
 
         return QuarkusTransaction.requiringNew().call(() -> {
-            Notificatie notificatie = new Notificatie(NotificatieFixtures.DV_ID, clock.nu());
+            Notificatie notificatie = new Notificatie(NotificatieFixtures.DV_ID, UUID.randomUUID(), clock.nu());
             overgangsfunctie.neemAan(notificatie);
             overgangsfunctie.voerUit(notificatie.getId(), NotificatieStatus.IN_VERZENDING, null);
             Poging poging = new Poging(notificatie.getId(), 1);
