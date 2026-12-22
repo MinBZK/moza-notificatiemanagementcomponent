@@ -15,21 +15,22 @@ import nl.rijksoverheid.moz.nmc.config.FeedConfig;
 import nl.rijksoverheid.moz.nmc.domain.Cursor;
 
 /**
- * Zet een {@link Cursor} om in de tekst die de Dienstverlener krijgt, en terug. De tekst is
- * {@code base64url(epoch:transactieId:eventId)}, een punt en {@code base64url(HMAC-SHA-256)}. De HMAC gaat
- * over het OIN van de dienstverlener en de drie getallen, met de sleutel uit
- * {@code nmc.feed.cursor-sleutel}. Zo accepteert het NMC alleen een cursor die het zelf heeft uitgegeven,
- * en alleen van de dienstverlener die hem kreeg.
+ * De ondertekening van de cursor van de eventfeed en de webhook: zet een {@link Cursor} om in de tekst die
+ * de Dienstverlener krijgt, en terug. De tekst is {@code base64url(epoch:transactieId:eventId)}, een punt en
+ * {@code base64url(HMAC-SHA-256)}. De HMAC gaat over het OIN van de dienstverlener en de drie getallen, met
+ * de sleutel uit {@code nmc.feed.cursor-sleutel}. Zo accepteert het NMC alleen een cursor die het zelf heeft
+ * uitgegeven, en alleen van de dienstverlener die hem kreeg.
  * <p>
  * De handtekening wordt gecontroleerd vóór de getallen gelezen worden. Een verzonnen cursor met handtekening
  * krijgt dus een {@link OngeldigeCursorException}, nooit het verschil tussen een geldige en een vervallen
- * positie, waaruit de stand van het eventlog af te leiden is. Zonder handtekening is het antwoord hieronder
- * altijd hetzelfde, welke getallen er ook in staan.
+ * positie, waaruit de stand van het eventlog af te leiden is.
  * <p>
- * Een cursor zonder handtekening die verder de vorm van vóór de ondertekening heeft, geeft een
- * {@link CursorVervallenException}: de Dienstverlener leest dan opnieuw zonder cursor, zoals na een
- * vervallen cursor. Die vorm verdwijnt vanzelf zodra er geen cursor van vóór de ondertekening meer in
- * gebruik kan zijn ({@code nmc.feed.max-cursorleeftijd} na de uitrol); daarna kan die uitzondering weg.
+ * Een cursor zonder handtekening die verder de vorm van vóór de ondertekening heeft, geeft altijd een
+ * {@link CursorVervallenException}, welke getallen er ook in staan: de Dienstverlener leest dan opnieuw
+ * zonder cursor, zoals na een vervallen cursor. Een Dienstverlener kan zo'n cursor zelf bewaren tot de
+ * events waar hij naar wijst zijn opgeruimd, dus langer dan {@code nmc.feed.max-cursorleeftijd}. De
+ * uitzondering kan pas weg als het oudste event in het eventlog van na de uitrol is; in de praktijk na de
+ * bewaartermijn van het afleverbewijs.
  * <p>
  * Eager bij het opstarten, zodat een ontbrekende of ongeldige sleutel de applicatie niet laat starten. Elke
  * pod moet dezelfde sleutel hebben, anders weigert de ene pod de cursors van de andere; dat is bij het

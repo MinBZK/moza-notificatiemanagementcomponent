@@ -31,6 +31,16 @@ class CursorondertekeningTest {
         assertEquals(CURSOR, ondertekening.decodeer(ondertekening.codeer(CURSOR, OIN), OIN));
     }
 
+    // Legt het formaat vast: HMAC-SHA-256 over "OIN:epoch:transactieId:eventId", buiten de klasse uitgerekend.
+    // Verandert de volgorde, het scheidingsteken of de codering, dan is elke uitgegeven cursor ongeldig.
+    @Test
+    void codeerEnDecodeer_vasteSleutelEnOin_gevenDeVerwachteTekst() {
+        String verwacht = "MToyOjM.QWz6xBsJx2EfN5HWJ43XRTiCf5mnQWBrRpu1pD9XLR4";
+
+        assertEquals(verwacht, ondertekening.codeer(new Cursor(1, 2, 3), OIN));
+        assertEquals(new Cursor(1, 2, 3), ondertekening.decodeer(verwacht, OIN));
+    }
+
     @Test
     void codeerEnDecodeer_grootsteWaarden_gevenDezelfdeCursorTerug() {
         Cursor grootste = new Cursor(Integer.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE);

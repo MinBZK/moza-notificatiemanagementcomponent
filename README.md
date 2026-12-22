@@ -451,6 +451,10 @@ clients (zie "OpenAPI-specificatie & codegen" hierboven), geconfigureerd in
   en de sleutel-id in de JWKS. Leeg in de repository; zonder waarde start de
   applicatie niet op. Lokaal een sleutel maken met
   `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`.
+- `nmc.feed.cursor-sleutel`: de sleutel waarmee de NMC de cursor van de feed en de webhook
+  ondertekent, als base64 van 32 bytes. Leeg in de repository; zonder waarde start de
+  applicatie niet op. Lokaal een sleutel maken met `openssl rand -base64 32`. Een andere sleutel
+  maakt de uitgegeven cursors ongeldig.
 
 Start de applicatie in dev mode:
 
