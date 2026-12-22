@@ -18,7 +18,9 @@ import nl.rijksoverheid.moz.nmc.domain.Poging;
 import nl.rijksoverheid.moz.nmc.repository.NotificatieRepository;
 import nl.rijksoverheid.moz.nmc.repository.PogingRepository;
 import nl.rijksoverheid.moz.nmc.repository.TaakRepository;
+import nl.rijksoverheid.moz.nmc.service.sleutel.KekOntbreektException;
 import nl.rijksoverheid.moz.nmc.service.sleutel.OntsleutelenMisluktException;
+import nl.rijksoverheid.moz.nmc.service.sleutel.SleutelGewistException;
 import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakHandler;
 
@@ -26,7 +28,8 @@ import nl.rijksoverheid.moz.nmc.service.taak.TaakHandler;
  * Slaat een binnengekomen delivery receipt op als receipttaak, zodat de callback pas 2xx antwoordt als
  * de receipt duurzaam vastligt en een fout in de verwerking geen receipt kost. Het e-mailadres uit de
  * receipt wordt niet opgeslagen. De aanroeper krijgt de ontsleutelde ontvanger van de notificatie terug,
- * als betrokkene voor het logboek.
+ * als betrokkene voor het logboek. Een ontvanger die niet te ontsleutelen is, kost de receipt niet: de
+ * taak ligt dan al vast en het resultaat meldt of het aan een ontbrekende KEK ligt.
  */
 @ApplicationScoped
 public class ReceiptOpslag {
@@ -67,11 +70,18 @@ public class ReceiptOpslag {
     }
 
     /**
-     * @param uitkomst  wat er met de receipt is gebeurd
-     * @param ontvanger de ontvanger van de notificatie; null als de receipt bij geen poging hoort of de
-     *                  ontvanger niet te ontsleutelen is
+     * @param uitkomst     wat er met de receipt is gebeurd
+     * @param ontvanger    de ontvanger van de notificatie; null als de receipt bij geen poging hoort of de
+     *                     ontvanger niet te ontsleutelen is
+     * @param kekOntbreekt of de ontvanger ontbreekt doordat deze pod de KEK-versie van de notificatie niet
+     *                     kent; een herhaling kan dan wel slagen
      */
-    public record Resultaat(Uitkomst uitkomst, Ontvanger ontvanger) {}
+    public record Resultaat(Uitkomst uitkomst, Ontvanger ontvanger, boolean kekOntbreekt) {
+
+        private static Resultaat geenPoging() {
+            return new Resultaat(Uitkomst.GEEN_POGING, null, false);
+        }
+    }
 
     /**
      * @param notifyId  het id dat NotifyNL aan de verzending gaf
@@ -86,7 +96,7 @@ public class ReceiptOpslag {
         if (poging.isEmpty()) {
             afgewezen.increment();
 
-            return new Resultaat(Uitkomst.GEEN_POGING, null);
+            return Resultaat.geenPoging();
         }
 
         Notificatie notificatie = notificatieRepository.findById(poging.get().getNotificatieId());
@@ -94,7 +104,7 @@ public class ReceiptOpslag {
         if (notificatie == null) {
             afgewezen.increment();
 
-            return new Resultaat(Uitkomst.GEEN_POGING, null);
+            return Resultaat.geenPoging();
         }
 
         Map<String, String> payload = new LinkedHashMap<>();
@@ -118,19 +128,30 @@ public class ReceiptOpslag {
                     status, poging.get().getId());
         }
 
-        return new Resultaat(nieuw ? Uitkomst.OPGESLAGEN : Uitkomst.HERHALING, ontvangerOfNull(notificatie));
+        return metOntvanger(nieuw ? Uitkomst.OPGESLAGEN : Uitkomst.HERHALING, notificatie);
     }
 
-    // Een ontvanger die niet te ontsleutelen is, kost de receipt niet: de sleutel kan al gewist zijn.
-    private Ontvanger ontvangerOfNull(Notificatie notificatie) {
+    private Resultaat metOntvanger(Uitkomst uitkomst, Notificatie notificatie) {
         try {
-            return sleutelbeheer.ontsleutelOntvanger(notificatie.getId(), notificatie.getVersleuteldeGegevens());
-        } catch (OntsleutelenMisluktException e) {
-            Log.debugf(
-                    "Ontvanger van notificatie %s is niet te ontsleutelen (%s)",
-                    notificatie.getId(), e.getClass().getSimpleName());
+            return new Resultaat(
+                    uitkomst,
+                    sleutelbeheer.ontsleutelOntvanger(notificatie.getId(), notificatie.getVersleuteldeGegevens()),
+                    false);
+        } catch (KekOntbreektException e) {
+            // Tijdens een uitrol kent een oude pod de nieuwe KEK-versie nog niet.
+            Log.errorf(
+                    "%s; ontvanger van notificatie %s is nu niet te ontsleutelen", e.getMessage(), notificatie.getId());
 
-            return null;
+            return new Resultaat(uitkomst, null, true);
+        } catch (SleutelGewistException e) {
+            Log.debugf("Sleutel van notificatie %s is gewist; receipt zonder ontvanger", notificatie.getId());
+
+            return new Resultaat(uitkomst, null, false);
+        } catch (OntsleutelenMisluktException e) {
+            // Een defect van deze rij: herhalen helpt niet.
+            Log.errorf("%s; ontvanger van notificatie %s is niet te ontsleutelen", e.getMessage(), notificatie.getId());
+
+            return new Resultaat(uitkomst, null, false);
         }
     }
 }

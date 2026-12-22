@@ -41,7 +41,10 @@ import nl.rijksoverheid.moz.nmc.repository.EventRepository;
 import nl.rijksoverheid.moz.nmc.repository.NotificatieRepository;
 import nl.rijksoverheid.moz.nmc.repository.PogingRepository;
 import nl.rijksoverheid.moz.nmc.repository.TaakRepository;
+import nl.rijksoverheid.moz.nmc.service.receipt.ReceiptOpslag;
 import nl.rijksoverheid.moz.nmc.service.receipt.ReceiptVerwerker;
+import nl.rijksoverheid.moz.nmc.service.sleutel.KekOntbreektException;
+import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
 import nl.rijksoverheid.moz.nmc.testhelper.LeesHelper;
 import nl.rijksoverheid.moz.nmc.testhelper.NotificatieFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.NotifyNLFixtures;
@@ -113,6 +116,12 @@ class NotifyNLCallbackControllerTest {
     @InjectSpy
     LogboekContext logboekContext;
 
+    @InjectSpy
+    ReceiptOpslag receiptOpslag;
+
+    @InjectSpy
+    Sleutelbeheer sleutelbeheer;
+
     @Inject
     HashHelper hashHelper;
 
@@ -171,6 +180,44 @@ class NotifyNLCallbackControllerTest {
         assertEquals(hashHelper.hashIdentifier("test@example.nl"), laatsteBetrokkeneId());
         assertEquals("EMAIL", laatsteBetrokkeneType());
         assertEquals(1L, LeesHelper.aantalTaken(TaakSoort.RECEIPT_VERWERKEN), "de receipt ligt wel vast");
+    }
+
+    // Tijdens een uitrol kent een oude pod de nieuwe KEK-versie nog niet. De receipt ligt dan vast, en
+    // de herhaling van NotifyNL registreert de juiste betrokkene.
+    @Test
+    void verwerkAfleverstatus_kekOntbreekt_retourneert503EnDeHerhalingZetHetGehashteNummerAlsBetrokkene() {
+        UUID notifyNlId = verstuurNotificatie();
+        String receipt = deliveryReceipt(notifyNlId, "delivered");
+        Mockito.doThrow(new KekOntbreektException("KEK-versie 2 is niet geconfigureerd"))
+                .doCallRealMethod()
+                .when(sleutelbeheer)
+                .ontsleutelOntvanger(any(), any());
+        Mockito.clearInvocations(logboekContext);
+
+        stuurDeliveryReceiptMetFout(receipt, 503);
+
+        assertEquals(1L, LeesHelper.aantalTaken(TaakSoort.RECEIPT_VERWERKEN), "de receipt ligt wel vast");
+        verify(logboekContext, never()).setDataSubjectType("KVK");
+
+        stuurDeliveryReceiptZonderVerwerking(receipt);
+
+        assertEquals(hashHelper.hashIdentifier("12345678"), laatsteBetrokkeneId());
+        assertEquals("KVK", laatsteBetrokkeneType());
+        assertEquals(1L, LeesHelper.aantalTaken(TaakSoort.RECEIPT_VERWERKEN));
+    }
+
+    // Het adres uit de receipt staat er al vóór het opslaan, zodat ook een mislukte aanroep een betrokkene
+    // in de logregel heeft.
+    @Test
+    void verwerkAfleverstatus_opslaanMislukt_retourneert500MetHetGehashteAdresUitDeReceiptAlsBetrokkene() {
+        Mockito.doThrow(new IllegalStateException("gesimuleerde storing"))
+                .when(receiptOpslag)
+                .slaOp(any(), any(), any(), any());
+
+        stuurDeliveryReceiptMetFout(deliveryReceipt(UUID.randomUUID(), "delivered"), 500);
+
+        verify(logboekContext).setDataSubjectId(hashHelper.hashIdentifier("test@example.nl"));
+        verify(logboekContext).setDataSubjectType("EMAIL");
     }
 
     @Test
@@ -451,6 +498,16 @@ class NotifyNLCallbackControllerTest {
                 .post("/api/nmc/v1/notifynl-callback")
                 .then()
                 .statusCode(204);
+    }
+
+    private static void stuurDeliveryReceiptMetFout(String body, int status) {
+        given().contentType(ContentType.JSON)
+                .header("Authorization", "Bearer " + CALLBACK_BEARER_TOKEN)
+                .body(body)
+                .when()
+                .post("/api/nmc/v1/notifynl-callback")
+                .then()
+                .statusCode(status);
     }
 
     private Poging poging(UUID notifyNlId) {

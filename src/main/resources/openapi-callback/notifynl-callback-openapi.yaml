@@ -56,6 +56,14 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '503':
+          description: >-
+            Receipt opgeslagen, maar de verwerking kan nu niet in het Logboek Dataverwerkingen worden
+            geregistreerd; een herhaling van dezelfde receipt is veilig
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 
 components:
   schemas:

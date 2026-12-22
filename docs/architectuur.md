@@ -147,8 +147,11 @@ verwerkingsactiviteit uit `Verwerkingsactiviteiten`: een URN die in het register
 verwerkingsactiviteiten (ADR 0036) is omschreven. De JWKS bevat alleen publieke sleutels en
 schrijft geen logregel. De callback registreert met dezelfde betrokkene als de aanname: de gehashte ontvanger
 van de notificatie (het identificerend nummer bij centrale regie, het e-mailadres bij decentrale
-regie). Hoort de receipt bij geen poging of is de sleutel gewist, dan is het het gehashte
-e-mailadres uit de receipt, en zonder dat adres `onbekend`. De eventfeed en de bevestiging
+regie). Kent de pod de KEK-versie van de notificatie niet, dan antwoordt de callback 503 nadat de
+receipt is opgeslagen, zodat de herhaling van NotifyNL de juiste betrokkene registreert. Hoort de
+receipt bij geen poging, is de sleutel gewist of is de rij defect, dan is het het gehashte
+e-mailadres uit de receipt, en zonder dat adres `onbekend`. Het logboek is fail-closed: kan de
+regel niet worden geschreven, dan faalt de aanroep, ook als het werk al vastligt. De eventfeed en de bevestiging
 registreren met `onbekend`, omdat één aanroep events van meerdere ontvangers raakt.
 
 **Security headers.** Elk antwoord op de app-poort, ook een foutantwoord dat Quarkus zelf maakt

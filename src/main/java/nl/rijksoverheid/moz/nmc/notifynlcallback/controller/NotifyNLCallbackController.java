@@ -10,6 +10,7 @@ import nl.rijksoverheid.moz.nmc.controller.BuitenFsc;
 import nl.rijksoverheid.moz.nmc.controller.Verwerkingsactiviteiten;
 import nl.rijksoverheid.moz.nmc.domain.Ontvanger;
 import nl.rijksoverheid.moz.nmc.helper.HashHelper;
+import nl.rijksoverheid.moz.nmc.helper.Problems;
 import nl.rijksoverheid.moz.nmc.notifynlcallback.api.NotifyNlCallbackApi;
 import nl.rijksoverheid.moz.nmc.notifynlcallback.api.model.AfleverstatusRequest;
 import nl.rijksoverheid.moz.nmc.notifynlcallback.filter.NotifyNLCallbackBeveiligd;
@@ -17,11 +18,19 @@ import nl.rijksoverheid.moz.nmc.service.receipt.ReceiptOpslag;
 
 /**
  * Ontvangt delivery receipts van NotifyNL en slaat ze op; de verwerking volgt als taak. Een receipt die
- * bij geen poging hoort krijgt ook een 2xx, zodat NotifyNL hem niet herhaalt; hij wordt geteld. De
- * betrokkene voor het logboek is de gehashte ontvanger van de notificatie, dezelfde als bij de aanname:
- * het identificerend nummer bij centrale regie, het e-mailadres bij decentrale regie. Is die er niet, omdat
- * de receipt bij geen poging hoort of de sleutel gewist is, dan is het het gehashte e-mailadres uit de
- * receipt.
+ * bij geen poging hoort krijgt ook een 2xx, zodat NotifyNL hem niet herhaalt; hij wordt geteld.
+ * <p>
+ * De betrokkene voor het logboek is de gehashte ontvanger van de notificatie, dezelfde als bij de aanname:
+ * het identificerend nummer bij centrale regie, het e-mailadres bij decentrale regie. Daarvoor ontsleutelt
+ * de callback de ontvanger. Kan dat niet doordat deze pod de KEK-versie niet kent, dan antwoordt de callback
+ * 503 nadat de receipt is opgeslagen: NotifyNL herhaalt de receipt, en de herhaling registreert de juiste
+ * betrokkene. Is de ontvanger er blijvend niet, omdat de receipt bij geen poging hoort, de sleutel gewist
+ * is of de rij defect is, dan is de betrokkene het gehashte e-mailadres uit de receipt, en zonder dat adres
+ * {@code onbekend}.
+ * <p>
+ * Kan het logboek de regel niet schrijven, dan faalt de aanroep (fail-closed) en krijgt NotifyNL een 500,
+ * ook al ligt de receipt dan vast. De herhaling van NotifyNL schrijft de regel alsnog; blijft het logboek
+ * langer weg dan NotifyNL herhaalt, dan is de receipt verwerkt zonder logregel.
  */
 @BuitenFsc
 @NotifyNLCallbackBeveiligd
@@ -56,6 +65,12 @@ public class NotifyNLCallbackController implements NotifyNlCallbackApi {
                 afleverstatusRequest.getReference(),
                 afleverstatusRequest.getStatus(),
                 gebeurtenisTijdstip(afleverstatusRequest));
+
+        if (resultaat.kekOntbreekt()) {
+            throw Problems.serviceUnavailable(
+                    "Tijdelijk niet beschikbaar",
+                    "De receipt is opgeslagen, maar kan nu niet worden geregistreerd; probeer het later opnieuw");
+        }
 
         Ontvanger ontvanger = resultaat.ontvanger();
 
