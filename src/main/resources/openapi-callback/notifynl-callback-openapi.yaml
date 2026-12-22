@@ -80,7 +80,9 @@ components:
         to:
           type: string
           maxLength: 320
-          description: E-mailadres van de ontvanger; de NMC slaat dit niet op
+          description: >-
+            E-mailadres van de ontvanger. De NMC slaat het adres niet op; het Logboek Dataverwerkingen
+            krijgt hooguit een gepseudonimiseerde waarde.
         status:
           type: string
           maxLength: 50

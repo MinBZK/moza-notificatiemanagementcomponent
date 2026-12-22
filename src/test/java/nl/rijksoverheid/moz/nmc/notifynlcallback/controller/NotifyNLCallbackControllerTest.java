@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -42,6 +43,7 @@ import nl.rijksoverheid.moz.nmc.repository.PogingRepository;
 import nl.rijksoverheid.moz.nmc.repository.TaakRepository;
 import nl.rijksoverheid.moz.nmc.service.receipt.ReceiptVerwerker;
 import nl.rijksoverheid.moz.nmc.testhelper.LeesHelper;
+import nl.rijksoverheid.moz.nmc.testhelper.NotificatieFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.NotifyNLFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.TaakFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.TestDatabase;
@@ -50,6 +52,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 @QuarkusTest
@@ -130,8 +133,48 @@ class NotifyNLCallbackControllerTest {
         assertEquals(NotificatieStatus.BEZORGD, status(notifyNlId));
     }
 
+    // Dezelfde betrokkene als bij de aanname, zodat beide logregels op het identificerend nummer te vinden zijn.
     @Test
-    void verwerkAfleverstatus_metEmailadres_zetHetGehashteAdresAlsBetrokkene() {
+    void verwerkAfleverstatus_centraleRegie_zetHetGehashteNummerAlsBetrokkene() {
+        UUID notifyNlId = verstuurNotificatie();
+        Mockito.clearInvocations(logboekContext);
+
+        stuurDeliveryReceiptZonderVerwerking(deliveryReceipt(notifyNlId, "delivered"));
+
+        assertEquals(hashHelper.hashIdentifier("12345678"), laatsteBetrokkeneId());
+        assertEquals("KVK", laatsteBetrokkeneType());
+    }
+
+    // Het adres uit de aanvraag telt, niet het adres zoals NotifyNL het in de receipt teruggeeft.
+    @Test
+    void verwerkAfleverstatus_decentraleRegie_zetHetGehashteAdresUitDeAanvraagAlsBetrokkene() {
+        UUID notifyNlId = verstuurDecentraleNotificatie("Ontvanger@example.nl");
+        Mockito.clearInvocations(logboekContext);
+
+        stuurDeliveryReceiptZonderVerwerking(deliveryReceipt(notifyNlId, "delivered"));
+
+        assertEquals(hashHelper.hashIdentifier("Ontvanger@example.nl"), laatsteBetrokkeneId());
+        assertEquals("EMAIL", laatsteBetrokkeneType());
+    }
+
+    @Test
+    void verwerkAfleverstatus_sleutelGewist_zetHetGehashteAdresUitDeReceiptAlsBetrokkene() {
+        UUID notifyNlId = verstuurNotificatie();
+        UUID notificatieId = poging(notifyNlId).getNotificatieId();
+        QuarkusTransaction.requiringNew()
+                .run(() ->
+                        NotificatieFixtures.wisAlleenSleutel(notificatieRepository.getEntityManager(), notificatieId));
+        Mockito.clearInvocations(logboekContext);
+
+        stuurDeliveryReceiptZonderVerwerking(deliveryReceipt(notifyNlId, "delivered"));
+
+        assertEquals(hashHelper.hashIdentifier("test@example.nl"), laatsteBetrokkeneId());
+        assertEquals("EMAIL", laatsteBetrokkeneType());
+        assertEquals(1L, LeesHelper.aantalTaken(TaakSoort.RECEIPT_VERWERKEN), "de receipt ligt wel vast");
+    }
+
+    @Test
+    void verwerkAfleverstatus_onbekendeReceipt_zetHetGehashteAdresUitDeReceiptAlsBetrokkene() {
         stuurDeliveryReceiptZonderVerwerking(deliveryReceipt(UUID.randomUUID(), "delivered"));
 
         verify(logboekContext).setDataSubjectId(hashHelper.hashIdentifier("test@example.nl"));
@@ -354,6 +397,44 @@ class NotifyNLCallbackControllerTest {
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
 
         return notifyNlId;
+    }
+
+    private UUID verstuurDecentraleNotificatie(String emailAdres) {
+        UUID notifyNlId = UUID.randomUUID();
+        Mockito.when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom().item(new SendEmailResponse().id(notifyNlId.toString())));
+
+        given().contentType(ContentType.JSON)
+                .body("""
+                        {
+                          "emailAdres": "%s",
+                          "berichtType": "Stuurgroep Agenda",
+                          "berichtgegevens": { "naam": "Voorbeeld BV" }
+                        }
+                        """.formatted(emailAdres))
+                .when()
+                .post("/api/nmc/v1/decentraal/notificaties")
+                .then()
+                .statusCode(202);
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+
+        return notifyNlId;
+    }
+
+    // De controller zet eerst het adres uit de receipt en daarna de ontvanger; de laatste waarde komt in
+    // de logregel.
+    private String laatsteBetrokkeneId() {
+        ArgumentCaptor<String> id = ArgumentCaptor.forClass(String.class);
+        verify(logboekContext, atLeastOnce()).setDataSubjectId(id.capture());
+
+        return id.getValue();
+    }
+
+    private String laatsteBetrokkeneType() {
+        ArgumentCaptor<String> type = ArgumentCaptor.forClass(String.class);
+        verify(logboekContext, atLeastOnce()).setDataSubjectType(type.capture());
+
+        return type.getValue();
     }
 
     // De callback slaat op; de receipttaak verwerkt.

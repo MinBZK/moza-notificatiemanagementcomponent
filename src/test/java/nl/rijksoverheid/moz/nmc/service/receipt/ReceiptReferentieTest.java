@@ -132,7 +132,9 @@ class ReceiptReferentieTest {
 
         assertEquals(
                 ReceiptOpslag.Uitkomst.OPGESLAGEN,
-                receiptOpslag.slaOp(notifyId, pogingId.toString(), "delivered", OffsetDateTime.now(ZoneOffset.UTC)));
+                receiptOpslag
+                        .slaOp(notifyId, pogingId.toString(), "delivered", OffsetDateTime.now(ZoneOffset.UTC))
+                        .uitkomst());
         TaakRonde.draai(taakWorker, TaakSoort.RECEIPT_VERWERKEN);
 
         Poging poging = poging(pogingId);

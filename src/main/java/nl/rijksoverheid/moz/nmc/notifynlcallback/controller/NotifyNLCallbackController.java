@@ -8,6 +8,7 @@ import nl.mijnoverheidzakelijk.ldv.logboekdataverwerking.Logboek;
 import nl.mijnoverheidzakelijk.ldv.logboekdataverwerking.LogboekContext;
 import nl.rijksoverheid.moz.nmc.controller.BuitenFsc;
 import nl.rijksoverheid.moz.nmc.controller.Verwerkingsactiviteiten;
+import nl.rijksoverheid.moz.nmc.domain.Ontvanger;
 import nl.rijksoverheid.moz.nmc.helper.HashHelper;
 import nl.rijksoverheid.moz.nmc.notifynlcallback.api.NotifyNlCallbackApi;
 import nl.rijksoverheid.moz.nmc.notifynlcallback.api.model.AfleverstatusRequest;
@@ -17,7 +18,10 @@ import nl.rijksoverheid.moz.nmc.service.receipt.ReceiptOpslag;
 /**
  * Ontvangt delivery receipts van NotifyNL en slaat ze op; de verwerking volgt als taak. Een receipt die
  * bij geen poging hoort krijgt ook een 2xx, zodat NotifyNL hem niet herhaalt; hij wordt geteld. De
- * betrokkene voor het logboek is het gehashte e-mailadres uit de receipt.
+ * betrokkene voor het logboek is de gehashte ontvanger van de notificatie, dezelfde als bij de aanname:
+ * het identificerend nummer bij centrale regie, het e-mailadres bij decentrale regie. Is die er niet, omdat
+ * de receipt bij geen poging hoort of de sleutel gewist is, dan is het het gehashte e-mailadres uit de
+ * receipt.
  */
 @BuitenFsc
 @NotifyNLCallbackBeveiligd
@@ -43,15 +47,24 @@ public class NotifyNLCallbackController implements NotifyNlCallbackApi {
             name = "afleverstatusOntvangen",
             processingActivityId = Verwerkingsactiviteiten.AFLEVERSTATUS_TERUGKOPPELEN)
     public void verwerkAfleverstatus(AfleverstatusRequest afleverstatusRequest) {
-        zetBetrokkene(afleverstatusRequest.getTo());
+        // Eerst het adres uit de receipt: zo heeft de logregel ook een betrokkene als het opslaan een
+        // exception gooit.
+        zetBetrokkeneUitReceipt(afleverstatusRequest.getTo());
 
-        ReceiptOpslag.Uitkomst uitkomst = receiptOpslag.slaOp(
+        ReceiptOpslag.Resultaat resultaat = receiptOpslag.slaOp(
                 afleverstatusRequest.getId(),
                 afleverstatusRequest.getReference(),
                 afleverstatusRequest.getStatus(),
                 gebeurtenisTijdstip(afleverstatusRequest));
 
-        if (uitkomst == ReceiptOpslag.Uitkomst.GEEN_POGING) {
+        Ontvanger ontvanger = resultaat.ontvanger();
+
+        if (ontvanger != null) {
+            logboekContext.setDataSubjectId(hashHelper.hashIdentifier(ontvanger.waarde()));
+            logboekContext.setDataSubjectType(ontvanger.soort().name());
+        }
+
+        if (resultaat.uitkomst() == ReceiptOpslag.Uitkomst.GEEN_POGING) {
             Log.warnf(
                     "NotifyNL-receipt hoort bij geen poging (notifyNlNotificatieId=%s); niet opgeslagen",
                     afleverstatusRequest.getId());
@@ -59,7 +72,7 @@ public class NotifyNLCallbackController implements NotifyNlCallbackApi {
     }
 
     // Het veld `to` is niet verplicht in de receipt.
-    private void zetBetrokkene(String emailAdres) {
+    private void zetBetrokkeneUitReceipt(String emailAdres) {
         if (emailAdres == null || emailAdres.isBlank()) {
             logboekContext.setDataSubjectId(BETROKKENE_ONBEKEND);
             logboekContext.setDataSubjectType(BETROKKENE_TYPE_ONBEKEND);

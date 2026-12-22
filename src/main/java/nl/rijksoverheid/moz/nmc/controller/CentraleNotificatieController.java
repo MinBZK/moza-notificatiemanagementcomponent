@@ -38,7 +38,7 @@ public class CentraleNotificatieController implements CentraleNotificatiesApi {
     @Override
     @Logboek(name = "notificatieAannemen", processingActivityId = Verwerkingsactiviteiten.NOTIFICATIE_VERSTUREN)
     public Response notificatieVersturen(NotificatieAanvraagRequest notificatieAanvraagRequest) {
-        // TODO #758 (Logboek context setten via annotatie ipv in method body)
+        // TODO: de betrokkene via de annotatie zetten in plaats van in de methode.
         logboekContext.setDataSubjectId(hashHelper.hashIdentifier(notificatieAanvraagRequest.getIdentificatieNummer()));
         logboekContext.setDataSubjectType(String.valueOf(notificatieAanvraagRequest.getIdentificatieType()));
 

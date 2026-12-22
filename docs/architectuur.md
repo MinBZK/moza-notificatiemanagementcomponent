@@ -139,14 +139,17 @@ ook alleen een identificatie doorgeven en de NMC de regie laten.
 - `POST /api/nmc/v1/contactherstellen` en `GET` en `PATCH .../contactherstellen/{contactherstelId}`:
   alleen het contract en `ContactherstelController`. Elke operatie antwoordt 501
   (`Problems.notImplemented`), na de bodyvalidatie uit het contract. Alle drie hebben `@Logboek`:
-  het starten met de gehashte ontvanger als betrokkene, de andere twee voorlopig met de
-  dienstverlener.
+  het starten met de gehashte ontvanger als betrokkene, de andere twee met de dienstverlener,
+  omdat het contactherstel niet wordt opgeslagen en de ontvanger dus niet op te zoeken is.
 
 **Logboek Dataverwerkingen.** Elk endpoint behalve de JWKS heeft `@Logboek` met een
 verwerkingsactiviteit uit `Verwerkingsactiviteiten`: een URN die in het register van
 verwerkingsactiviteiten (ADR 0036) is omschreven. De JWKS bevat alleen publieke sleutels en
-schrijft geen logregel. De callback registreert met het gehashte e-mailadres uit de receipt als
-betrokkene; de eventfeed en de bevestiging voorlopig met `onbekend`.
+schrijft geen logregel. De callback registreert met dezelfde betrokkene als de aanname: de gehashte ontvanger
+van de notificatie (het identificerend nummer bij centrale regie, het e-mailadres bij decentrale
+regie). Hoort de receipt bij geen poging of is de sleutel gewist, dan is het het gehashte
+e-mailadres uit de receipt, en zonder dat adres `onbekend`. De eventfeed en de bevestiging
+registreren met `onbekend`, omdat één aanroep events van meerdere ontvangers raakt.
 
 **Security headers.** Elk antwoord op de app-poort, ook een foutantwoord dat Quarkus zelf maakt
 (zoals de 413), draagt de headers uit de API Design Rules (transport security): `Strict-Transport-Security`, `X-Content-Type-Options`,

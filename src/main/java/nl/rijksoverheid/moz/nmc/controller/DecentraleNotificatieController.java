@@ -41,8 +41,7 @@ public class DecentraleNotificatieController implements DecentraleNotificatiesAp
             name = "decentraleNotificatieAannemen",
             processingActivityId = Verwerkingsactiviteiten.NOTIFICATIE_VERSTUREN)
     public Response decentraleNotificatieVersturen(DecentraleNotificatieAanvraagRequest request) {
-        // TODO #758 (Logboek context setten via annotatie ipv in method body)
-        // Betrokkene-id eerst zetten: de @Logboek-interceptor eist een niet-lege data_subject_id.
+        // TODO: de betrokkene via de annotatie zetten in plaats van in de methode.
         logboekContext.setDataSubjectId(hashHelper.hashIdentifier(request.getEmailAdres()));
         logboekContext.setDataSubjectType(BETROKKENE_TYPE_EMAIL);
 

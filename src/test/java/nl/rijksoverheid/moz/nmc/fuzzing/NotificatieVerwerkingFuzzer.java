@@ -130,9 +130,10 @@ public class NotificatieVerwerkingFuzzer {
                 new Verzendbeleid(Duration.ofDays(7), Duration.ofHours(1), 1, ConfigProvider.getConfig());
         // De aanname roept de Profielservice en NotifyNL niet meer aan; dat doet de verzendtaak, die
         // buiten dit target valt.
+        Sleutelbeheer sleutelbeheer = new Sleutelbeheer(new VasteKekProvider(), new ObjectMapper());
         AannameService aannameService = new AannameService(
                 overgangsfunctie,
-                new Sleutelbeheer(new VasteKekProvider(), new ObjectMapper()),
+                sleutelbeheer,
                 () -> NotificatieFixtures.DV_ID,
                 new GeheugenDienstverlenerRepository(),
                 repository,
@@ -156,7 +157,8 @@ public class NotificatieVerwerkingFuzzer {
         centraleController = new CentraleNotificatieController(aannameService, logboekContext, hashHelper);
         decentraleController = new DecentraleNotificatieController(aannameService, logboekContext, hashHelper);
         callbackController = new NotifyNLCallbackController(
-                new ReceiptOpslag(pogingen, repository, taken, new SimpleMeterRegistry(), Clock.systemUTC()),
+                new ReceiptOpslag(
+                        pogingen, repository, taken, sleutelbeheer, new SimpleMeterRegistry(), Clock.systemUTC()),
                 logboekContext,
                 hashHelper);
     }
