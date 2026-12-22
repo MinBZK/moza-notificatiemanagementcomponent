@@ -164,6 +164,7 @@ public class NotificatieVerwerkingFuzzer {
     public static void fuzzerTestOneInput(FuzzedDataProvider data) {
         repository.leegmaken();
         pogingen.leegmaken();
+        overgangsfunctie.leegmaken();
 
         int route = data.consumeInt(0, 4);
         boolean notificatieIsBekend = data.consumeBoolean();
@@ -423,6 +424,10 @@ public class NotificatieVerwerkingFuzzer {
             return event(notificatie.getId(), 0, null, NotificatieStatus.AANGENOMEN, null);
         }
 
+        void leegmaken() {
+            versies.clear();
+        }
+
         @Override
         public Notificatie vergrendel(UUID notificatieId) {
             Notificatie notificatie = repository.findById(notificatieId);
@@ -491,6 +496,12 @@ public class NotificatieVerwerkingFuzzer {
         @Override
         public boolean deleteById(UUID id) {
             return opgeslagen.remove(id) != null;
+        }
+
+        // Elke invoer begint met een lege opslag en doet hooguit één aanname; een eerdere aanvraag is er nooit.
+        @Override
+        public Optional<UUID> vergrendelEnZoekOpDvRef(UUID dvId, byte[] dvRefHmac, byte[] payloadHash) {
+            return Optional.empty();
         }
 
         @Override
