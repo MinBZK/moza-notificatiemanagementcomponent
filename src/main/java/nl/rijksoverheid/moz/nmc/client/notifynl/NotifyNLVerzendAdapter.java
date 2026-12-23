@@ -33,7 +33,7 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
  * De adapter naar NotifyNL: verstuurt een e-mail, zoekt een eerdere verzending op de eigen referentie
  * en vraagt een afleverstatus op. Elke aanroep krijgt een vers JWT: de adapter bouwt het met
  * {@link NotifyNLJwtFactory} en zet het in {@link NotifyNLAuthorizationHolder}, waarna
- * {@link NotifyNLCredentialsProvider} het als bearer token meegeeft.
+ * {@link nl.rijksoverheid.moz.nmc.client.ClientCredentialsProvider} het als bearer token meegeeft.
  * <p>
  * Een aanroep duurt in totaal ten hoogste de connect- plus de read-time-out van de client; daarna
  * geldt NotifyNL als niet bereikbaar.

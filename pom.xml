@@ -333,6 +333,32 @@
                         </configuration>
                     </execution>
                     <execution>
+                        <id>chs-callback</id>
+                        <goals>
+                            <goal>generate</goal>
+                        </goals>
+                        <configuration>
+                            <inputSpec>${project.basedir}/src/main/resources/openapi-callback/chs-callback-openapi.yaml</inputSpec>
+                            <generatorName>jaxrs-spec</generatorName>
+                            <output>${project.build.directory}/generated-sources/openapi</output>
+                            <apiPackage>nl.rijksoverheid.moz.nmc.chscallback.api</apiPackage>
+                            <modelPackage>nl.rijksoverheid.moz.nmc.chscallback.api.model</modelPackage>
+                            <configOptions>
+                                <sourceFolder>src/gen/java</sourceFolder>
+                                <interfaceOnly>true</interfaceOnly>
+                                <returnResponse>false</returnResponse>
+                                <useJakartaEe>true</useJakartaEe>
+                                <useSwaggerAnnotations>false</useSwaggerAnnotations>
+                                <useTags>true</useTags>
+                                <dateLibrary>java8</dateLibrary>
+                                <openApiNullable>false</openApiNullable>
+                            </configOptions>
+                            <generateSupportingFiles>false</generateSupportingFiles>
+                            <generateApiTests>false</generateApiTests>
+                            <generateModelTests>false</generateModelTests>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>contactherstel</id>
                         <goals>
                             <goal>generate</goal>
@@ -492,6 +518,7 @@
                         <param>nl.rijksoverheid.moz.nmc.client.*.generated.*</param>
                         <param>nl.rijksoverheid.moz.nmc.api.*</param>
                         <param>nl.rijksoverheid.moz.nmc.notifynlcallback.api.*</param>
+                        <param>nl.rijksoverheid.moz.nmc.chscallback.api.*</param>
                     </excludedClasses>
                     <targetTests>
                         <param>nl.rijksoverheid.moz.nmc.*</param>
@@ -500,6 +527,7 @@
                          classpath gaat; PIT kan zo'n klasse niet laden en breekt dan de hele run af. -->
                     <excludedTestClasses>
                         <param>nl.rijksoverheid.moz.nmc.FscIngeschakeldProfiel*</param>
+                        <param>nl.rijksoverheid.moz.nmc.ChsNietIngesteldProfiel*</param>
                     </excludedTestClasses>
                     <!-- De JUnit-integratie van Quarkus bouwt de app al tijdens discovery op, voor elke
                          @QuarkusTest, ook als de tagfilter die daarna wegfiltert. Zonder deze jar

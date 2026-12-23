@@ -1,0 +1,215 @@
+openapi: 3.0.3
+info:
+  title: Contactherstelservice (CHS)
+  description: |
+    Het deel van het conceptcontract 2.0.0 met de Contactherstelservice dat de NMC gebruikt. Opgesteld
+    uit de CHS-mock in MinBZK/moza-mock (mappings/chs.json), die verzoeken aan de schema's van dat
+    contract toetst. Een kopie: wijzigt het contract, pas dit bestand dan met de hand aan.
+  version: 2.0.0
+
+security:
+  - bearer: []
+
+tags:
+  - name: Contactherstellen
+    description: Contactherstel starten en bijwerken
+
+paths:
+  /api/v2/contactherstellen:
+    post:
+      tags:
+        - Contactherstellen
+      operationId: contactherstelStarten
+      summary: Contactherstel starten
+      description: |
+        Start contactherstel voor een notificatie die niet is aangekomen. Loopt er voor het
+        e-mailadres al contactherstel, dan is alLopend true en is het contactherstelId dat van het
+        lopende contactherstel.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartContactherstelRequest'
+      responses:
+        '202':
+          description: Contactherstel gestart, of het lopende contactherstel voor dit e-mailadres
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartContactherstelResponse'
+        '400':
+          $ref: '#/components/responses/Probleem'
+        '401':
+          $ref: '#/components/responses/Probleem'
+        '404':
+          description: Geen profiel gevonden voor de opgegeven identificatie
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          $ref: '#/components/responses/Probleem'
+
+  /api/v2/contactherstellen/{contactherstelId}:
+    patch:
+      tags:
+        - Contactherstellen
+      operationId: contactherstelBijwerken
+      summary: Contactherstel afronden of intrekken
+      parameters:
+        - name: contactherstelId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WijzigContactherstelRequest'
+      responses:
+        '200':
+          description: Het contactherstel is bijgewerkt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WijzigContactherstelResponse'
+        '400':
+          $ref: '#/components/responses/Probleem'
+        '401':
+          $ref: '#/components/responses/Probleem'
+        '404':
+          description: Contactherstel niet gevonden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Het contactherstel is al afgerond, ingetrokken of gefaald
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          $ref: '#/components/responses/Probleem'
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+
+  responses:
+    Probleem:
+      description: Foutantwoord
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+  schemas:
+    StartContactherstelRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - identificatieType
+        - identificatieNummer
+        - emailAdres
+        - notificatieId
+        - berichtsoort
+        - notificatieStatus
+        - organisatie
+      properties:
+        identificatieType:
+          type: string
+          enum: [BSN, KVK, RSIN]
+        identificatieNummer:
+          type: string
+          minLength: 1
+          pattern: '^.*\S.*$'
+        emailAdres:
+          type: string
+          pattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+        notificatieId:
+          type: string
+          format: uuid
+        berichtsoort:
+          type: string
+          enum: [kennisgeving, attendering]
+        notificatieStatus:
+          type: string
+          enum: [niet-bezorgbaar, bezorgstatus-onbekend]
+        organisatie:
+          $ref: '#/components/schemas/Organisatie'
+
+    Organisatie:
+      type: object
+      description: De organisatie namens wie contactherstel wordt gestart
+      additionalProperties: false
+      required:
+        - oin
+        - naam
+        - link
+      properties:
+        oin:
+          type: string
+          pattern: '^\d{20}$'
+        naam:
+          type: string
+          minLength: 1
+        link:
+          type: string
+          format: uri
+        contactgegevens:
+          type: string
+          nullable: true
+
+    StartContactherstelResponse:
+      type: object
+      required:
+        - contactherstelId
+        - alLopend
+      properties:
+        contactherstelId:
+          type: string
+          format: uuid
+        alLopend:
+          type: boolean
+
+    WijzigContactherstelRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum: [afgerond, ingetrokken]
+
+    WijzigContactherstelResponse:
+      type: object
+      required:
+        - contactherstelId
+        - status
+      properties:
+        contactherstelId:
+          type: string
+          format: uuid
+        status:
+          type: string
+
+    Problem:
+      type: object
+      description: Problem Details (RFC 9457)
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
