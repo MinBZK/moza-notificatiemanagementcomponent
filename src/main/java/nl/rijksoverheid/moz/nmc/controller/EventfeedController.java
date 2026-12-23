@@ -32,7 +32,8 @@ public class EventfeedController implements EventsApi {
     // Package-private, zodat de test dezelfde tekst toetst die het antwoord draagt.
     static final String CURSOR_VERVALLEN_DETAIL = "De cursor is vervallen; lees de feed opnieuw zonder cursor";
     static final String ONGELDIGE_CURSOR_DETAIL =
-            "De cursor is niet door het NMC aan deze dienstverlener uitgegeven; geef hem ongewijzigd mee";
+            "De cursor is niet door het NMC aan deze dienstverlener uitgegeven; geef hem ongewijzigd mee. Krijgt een"
+                    + " ongewijzigde cursor deze fout, lees de feed dan opnieuw zonder cursor";
 
     private final Eventfeed eventfeed;
     private final Aanroeplimiet aanroeplimiet;
@@ -123,9 +124,11 @@ public class EventfeedController implements EventsApi {
         }
     }
 
-    // Een lege cursor betekent: vanaf het oudste beschikbare event. Het antwoord zegt niet wat er aan een
-    // ongeldige cursor mankeert: dat helpt alleen wie een cursor probeert na te maken. Voor beheer staat het
-    // in de log.
+    /**
+     * Een lege cursor betekent: vanaf het oudste beschikbare event. Het antwoord zegt niet wat er aan een
+     * ongeldige cursor mankeert: dat helpt alleen wie een cursor probeert na te maken. Voor beheer staat het in
+     * de log.
+     */
     private Cursor ontleed(String cursor, UUID dvId, String oin) {
         if (cursor == null || cursor.isBlank()) {
             return null;

@@ -186,6 +186,7 @@ paths:
         het oudste beschikbare event. Een lege pagina betekent dat er op dit moment niets
         nieuws is. De cursor is ondertekend en geldt alleen voor de Dienstverlener aan wie hij
         is uitgegeven: een aangepaste cursor of die van een andere Dienstverlener krijgt 400.
+        Krijgt een ongewijzigde cursor toch 400, lees dan opnieuw zonder cursor.
 
         Events van dezelfde notificatie komen niet gegarandeerd op volgorde: verwerk per
         `subject` op `sequence` en negeer een lager volgnummer na een hoger.
@@ -275,7 +276,8 @@ paths:
         '400':
           description: >-
             De cursor is niet door het NMC aan deze Dienstverlener uitgegeven of is aangepast, of
-            `limiet` is geen geheel getal of kleiner dan 1
+            `limiet` is geen geheel getal of kleiner dan 1. Krijgt een ongewijzigde cursor toch
+            400, lees dan opnieuw zonder cursor.
           content:
             application/problem+json:
               schema:
@@ -287,7 +289,8 @@ paths:
         '410':
           description: >-
             De cursor is vervallen: een ander cluster-epoch, onder het oudste beschikbare
-            event, boven de jongste transactie of zonder handtekening. Lees opnieuw zonder cursor.
+            event, boven de jongste transactie of van vóór de ondertekening. Lees opnieuw zonder
+            cursor.
           content:
             application/problem+json:
               schema:
@@ -315,8 +318,9 @@ paths:
         per Dienstverlener één bevestiging en zet die alleen vooruit: een cursor die ouder is
         dan de bewaarde bevestiging verandert niets en krijgt toch `204`. Een vervallen cursor
         (ander cluster-epoch, onder het oudste beschikbare event, boven de jongste transactie of
-        zonder handtekening) krijgt `410`; een aangepaste cursor of die van een andere
-        Dienstverlener krijgt `400`. Bevestigen telt mee voor dezelfde aanroeplimiet als het lezen van de events.
+        van vóór de ondertekening) krijgt `410`; een aangepaste cursor of die van een andere
+        Dienstverlener krijgt `400`. Krijgt een ongewijzigde cursor toch `400`, lees dan de feed
+        opnieuw zonder cursor en bevestig de cursor uit dat antwoord. Bevestigen telt mee voor dezelfde aanroeplimiet als het lezen van de events.
       tags:
         - Events
       requestBody:
@@ -336,7 +340,10 @@ paths:
                 type: string
               description: Versie van de API
         '400':
-          description: De cursor ontbreekt, is aangepast of is niet door het NMC aan deze Dienstverlener uitgegeven
+          description: >-
+            De cursor ontbreekt, is aangepast of is niet door het NMC aan deze Dienstverlener
+            uitgegeven. Krijgt een ongewijzigde cursor toch 400, lees dan de feed opnieuw zonder
+            cursor.
           content:
             application/problem+json:
               schema:

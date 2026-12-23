@@ -131,7 +131,7 @@ public class Cursorondertekening {
         }
     }
 
-    // De foutmeldingen noemen nooit de waarde zelf, want die is geheim.
+    /** De sleutel uit de configuratie; de foutmeldingen noemen nooit de waarde zelf, want die is geheim. */
     private static SecretKeySpec leesSleutel(String waarde) {
         byte[] bytes;
 
