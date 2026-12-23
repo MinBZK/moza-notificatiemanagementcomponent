@@ -12,8 +12,6 @@ package nl.rijksoverheid.moz.nmc.domain;
  */
 public record Cursor(int epoch, long transactieId, long eventId) {
 
-    /** Cursor hernoemen naar EventfeedPositie, met deze changes is het geen echt cursor object meer maar alleen een positie, kan in latere story
-    */
     public Cursor {
         if (epoch < 0 || transactieId < 0 || eventId < 0) {
             throw new IllegalArgumentException(
