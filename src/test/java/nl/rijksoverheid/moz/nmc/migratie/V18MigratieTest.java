@@ -12,10 +12,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
 /**
- * Draait V17 over een database met notificaties en events van vóór de referentieId. Eigen embedded
- * PostgreSQL, omdat de database op V16 stilgezet moet worden.
+ * Draait V18 over een database met notificaties en events van vóór de referentieId. Eigen embedded
+ * PostgreSQL, omdat de database op V17 stilgezet moet worden.
  */
-class V17MigratieTest extends MigratieTestBasis {
+class V18MigratieTest extends MigratieTestBasis {
 
     private static final UUID DV_ID = UUID.fromString("00000000-0000-4000-8000-000000000001");
     private static final String EVENT_SQL =
@@ -25,9 +25,9 @@ class V17MigratieTest extends MigratieTestBasis {
     private static final String UNIQUE_VIOLATION = "23505";
 
     @Test
-    void v17_bestaandeRijen_krijgenHetNotificatieIdAlsReferentie() throws SQLException {
+    void v18_bestaandeRijen_krijgenHetNotificatieIdAlsReferentie() throws SQLException {
         String jdbcUrl = nieuweDatabase();
-        migreerTot(jdbcUrl, "16");
+        migreerTot(jdbcUrl, "17");
         UUID eerste = UUID.randomUUID();
         UUID tweede = UUID.randomUUID();
         // Een event kan langer bestaan dan zijn notificatie.
@@ -54,7 +54,7 @@ class V17MigratieTest extends MigratieTestBasis {
     }
 
     @Test
-    void v17_nieuweRijZonderReferentie_wordtGeweigerd() throws SQLException {
+    void v18_nieuweRijZonderReferentie_wordtGeweigerd() throws SQLException {
         String jdbcUrl = nieuweDatabase();
         migreerTot(jdbcUrl, "latest");
 
@@ -66,7 +66,7 @@ class V17MigratieTest extends MigratieTestBasis {
     }
 
     @Test
-    void v17_zelfdeReferentie_botstOokBijEenAndereDienstverlener() throws SQLException {
+    void v18_zelfdeReferentie_botstOokBijEenAndereDienstverlener() throws SQLException {
         String jdbcUrl = nieuweDatabase();
         migreerTot(jdbcUrl, "latest");
         UUID referentieId = UUID.randomUUID();

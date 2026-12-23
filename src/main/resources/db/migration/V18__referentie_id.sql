@@ -1,4 +1,4 @@
--- V17: de referentieId van de Dienstverlener, het id waaronder hij de notificatie kent. Op het event
+-- V18: de referentieId van de Dienstverlener, het id waaronder hij de notificatie kent. Op het event
 -- staat een kopie, omdat een event langer kan bestaan dan zijn notificatie en de referentie het subject
 -- van het CloudEvent is.
 

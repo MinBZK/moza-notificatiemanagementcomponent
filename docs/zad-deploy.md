@@ -126,7 +126,7 @@ URL-patroon: `https://nmcapi-pr-<n>-nd-j7s.rig.prd1.gn2.quattro.rijksapps.nl`
 
 Flyway draait bij het starten van de nieuwe pod, terwijl de oude pod nog verkeer krijgt. Een
 migratie die de oude code laat falen, vraagt daarom een uitrol zonder overlap: eerst alle oude
-pods weg, dan de nieuwe. V17 is zo'n migratie. Die maakt `referentie_id` op `notificatie` en
+pods weg, dan de nieuwe. V18 is zo'n migratie. Die maakt `referentie_id` op `notificatie` en
 `event` meteen `NOT NULL`, en de code van daarvoor laat die kolom leeg. Tijdens de overlap
 weigert de database dan elke insert van een oude pod. Een aanname geeft een 500, en een taak die
 een overgang schrijft, verliest een poging.
