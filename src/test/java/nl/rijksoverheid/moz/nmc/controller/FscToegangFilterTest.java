@@ -27,6 +27,7 @@ import java.util.UUID;
 import java.util.logging.Level;
 import nl.rijksoverheid.moz.nmc.FscIngeschakeldProfiel;
 import nl.rijksoverheid.moz.nmc.repository.BevestigingRepository;
+import nl.rijksoverheid.moz.nmc.service.feed.Cursorondertekening;
 import nl.rijksoverheid.moz.nmc.service.toegang.FscSleutelsOnbereikbaarException;
 import nl.rijksoverheid.moz.nmc.service.toegang.FscTokenValidator;
 import nl.rijksoverheid.moz.nmc.testhelper.FscManagerStub;
@@ -81,6 +82,9 @@ class FscToegangFilterTest {
 
     @Inject
     BevestigingRepository bevestigingRepository;
+
+    @Inject
+    Cursorondertekening cursorondertekening;
 
     @InjectSpy
     FscTokenValidator validator;
@@ -302,6 +306,38 @@ class FscToegangFilterTest {
         assertEquals(DV_A, LeesHelper.notificatie(vanA).getDvId());
     }
 
+    // De cursor is ondertekend voor het OIN uit het token: een andere dienstverlener kan er niets mee.
+    @Test
+    void cursorVanEenAndereDienstverlener_geeft400BijLezenEnBevestigen() {
+        neemAan(OIN_A);
+        neemAan(OIN_B);
+        String vanA = metToken(OIN_A)
+                .when()
+                .get(FEED)
+                .then()
+                .statusCode(200)
+                .extract()
+                .path("cursor");
+
+        metToken(OIN_B)
+                .queryParam("cursor", vanA)
+                .when()
+                .get(FEED)
+                .then()
+                .statusCode(400)
+                .body("detail", equalTo(EventfeedController.ONGELDIGE_CURSOR_DETAIL));
+        metToken(OIN_B)
+                .contentType(ContentType.JSON)
+                .body("{\"cursor\": \"" + vanA + "\"}")
+                .when()
+                .put(FEED + "/bevestiging")
+                .then()
+                .statusCode(400);
+
+        assertEquals(Optional.empty(), bevestigdeCursor(DV_B, OIN_B));
+        metToken(OIN_A).queryParam("cursor", vanA).when().get(FEED).then().statusCode(200);
+    }
+
     @Test
     void bevestiging_schrijftAlleenDePositieVanDeEigenDienstverlener() {
         neemAan(OIN_A);
@@ -322,8 +358,8 @@ class FscToegangFilterTest {
                 .then()
                 .statusCode(204);
 
-        assertEquals(cursor, bevestigdeCursor(DV_A).orElseThrow());
-        assertEquals(Optional.empty(), bevestigdeCursor(DV_B));
+        assertEquals(cursor, bevestigdeCursor(DV_A, OIN_A).orElseThrow());
+        assertEquals(Optional.empty(), bevestigdeCursor(DV_B, OIN_B));
     }
 
     @Test
@@ -475,10 +511,10 @@ class FscToegangFilterTest {
         return UUID.fromString(id);
     }
 
-    private Optional<String> bevestigdeCursor(UUID dvId) {
+    private Optional<String> bevestigdeCursor(UUID dvId, String oin) {
         return QuarkusTransaction.requiringNew()
                 .call(() -> bevestigingRepository.findByIdOptional(dvId))
-                .map(bevestiging -> bevestiging.getCursor().codeer());
+                .map(bevestiging -> cursorondertekening.codeer(bevestiging.getCursor(), oin));
     }
 
     private RequestSpecification metToken(String oin) {

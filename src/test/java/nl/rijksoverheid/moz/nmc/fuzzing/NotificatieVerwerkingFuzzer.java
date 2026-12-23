@@ -56,6 +56,7 @@ import nl.rijksoverheid.moz.nmc.service.sleutel.KekProvider;
 import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
 import nl.rijksoverheid.moz.nmc.testhelper.NotificatieFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.TestConfig;
+import nl.rijksoverheid.moz.nmc.testhelper.VasteDvProvider;
 import org.eclipse.microprofile.config.ConfigProvider;
 import org.hibernate.validator.messageinterpolation.ParameterMessageInterpolator;
 
@@ -133,7 +134,7 @@ public class NotificatieVerwerkingFuzzer {
         AannameService aannameService = new AannameService(
                 overgangsfunctie,
                 new Sleutelbeheer(new VasteKekProvider(), new ObjectMapper()),
-                () -> NotificatieFixtures.DV_ID,
+                VasteDvProvider.geconfigureerd(),
                 new GeheugenDienstverlenerRepository(),
                 repository,
                 taken,

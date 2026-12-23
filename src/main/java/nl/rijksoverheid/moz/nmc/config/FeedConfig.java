@@ -4,6 +4,7 @@ import io.smallrye.config.ConfigMapping;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import java.time.Duration;
+import java.util.Optional;
 import org.hibernate.validator.constraints.time.DurationMin;
 
 /**
@@ -37,6 +38,12 @@ public interface FeedConfig {
      */
     @DurationMin(nanos = 1)
     Duration maxCursorleeftijd();
+
+    /**
+     * De sleutel waarmee de cursors worden ondertekend: base64 van 32 bytes, gelijk op alle pods. Verplicht;
+     * {@code Cursorondertekening} controleert de waarde bij het opstarten.
+     */
+    Optional<String> cursorSleutel();
 
     /**
      * De {@code source} van elk CloudEvent: de URN van dit systeem volgens het NL GOV profiel,

@@ -279,7 +279,8 @@ een OIN dat niet is aangesloten `403`. Lokaal en in de tests staat die controle 
   met het bestaande `notificatieId` en maakt geen tweede notificatie.
 - **`GET /notificaties/events?cursor=&limiet=`**: de events van de eigen
   notificaties als CloudEvents, in commitvolgorde, met de cursor voor de volgende
-  pagina. Zonder cursor vanaf het oudste beschikbare event. `400` bij een ongeldige
+  pagina. Zonder cursor vanaf het oudste beschikbare event. De cursor is ondertekend en
+  geldt alleen voor de eigen Dienstverlener: `400` bij een aangepaste of andermans
   cursor, `410` bij een vervallen cursor (begin dan zonder cursor), `429` met `Retry-After`
   bij de aanroeplimiet. Verwerk per `subject` op `sequence`: de feed garandeert geen
   volgorde binnen één notificatie. Het onderhoud spaart alleen oude events waar een
@@ -473,6 +474,10 @@ clients (zie "OpenAPI-specificatie & codegen" hierboven), geconfigureerd in
   en de sleutel-id in de JWKS. Leeg in de repository; zonder waarde start de
   applicatie niet op. Lokaal een sleutel maken met
   `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`.
+- `nmc.feed.cursor-sleutel`: de sleutel waarmee de NMC de cursor van de feed en de webhook
+  ondertekent, als base64 van 32 bytes. Leeg in de repository; zonder waarde start de
+  applicatie niet op. Lokaal een sleutel maken met `openssl rand -base64 32`. Een andere sleutel
+  maakt de uitgegeven cursors ongeldig.
 
 Start de applicatie in dev mode:
 

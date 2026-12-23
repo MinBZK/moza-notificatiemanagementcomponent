@@ -70,7 +70,7 @@ public class FscToegangFilter implements ContainerRequestFilter {
                     "Geen toegang", "De organisatie uit het FSC-toegangstoken is niet aangesloten op het NMC");
         }
 
-        aanroeper.zetDvId(dienstverlener.get().getId());
+        aanroeper.zet(dienstverlener.get());
     }
 
     // FSC schrijft geen Bearer voor in deze header; een outway die hem toch meestuurt, wordt verdragen.
