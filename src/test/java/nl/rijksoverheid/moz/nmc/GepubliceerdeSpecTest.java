@@ -98,12 +98,13 @@ class GepubliceerdeSpecTest {
         assertNotNull(spec.get("components.responses.NietGebouwd"), "het antwoord NietGebouwd ontbreekt");
     }
 
-    // Elk contract in META-INF wordt samengevoegd; het callbackcontract staat daarom in een andere map.
+    // Elk contract in META-INF wordt samengevoegd; de callbackcontracten staan daarom in een andere map.
     @Test
-    void notifynlCallback_staatNietInGepubliceerdeSpec() {
+    void callbacks_staanNietInGepubliceerdeSpec() {
         Map<String, Object> paden = spec.getMap("paths");
 
         assertFalse(paden.containsKey("/api/nmc/v1/notifynl-callback"), "de NotifyNL-callback is gepubliceerd");
+        assertFalse(paden.containsKey("/api/nmc/v1/chs-callback"), "de CHS-callback is gepubliceerd");
     }
 
     // De statusupdate gaat naar de webhook uit het register; een callbackUrl per aanvraag bestaat niet meer.

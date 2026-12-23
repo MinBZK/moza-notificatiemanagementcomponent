@@ -15,8 +15,11 @@ import java.util.Set;
 @ApplicationScoped
 public class ConfigValidatie {
 
-    // Een test of een ontwikkelaar haalt de JWKS zonder TLS van de eigen machine.
+    // Een test of een ontwikkelaar praat zonder TLS met de eigen machine.
     private static final Set<String> LOKAAL = Set.of("localhost", "127.0.0.1");
+
+    private static final String FSC_AAN = "nmc.fsc.ingeschakeld aan staat";
+    private static final String CHS_MET_URL = "nmc.chs.url is ingesteld";
 
     public ConfigValidatie(
             TaakConfig taak,
@@ -25,7 +28,8 @@ public class ConfigValidatie {
             WissenConfig wissen,
             AfleverbewijsConfig afleverbewijs,
             FscConfig fsc,
-            NotifyClientConfig notifyClient) {
+            NotifyClientConfig notifyClient,
+            ChsConfig chs) {
         // Een aanroep die langer duurt dan de lease, laat een tweede worker dezelfde bundel nog eens afleveren.
         if (webhook.timeout().compareTo(taak.lease()) >= 0) {
             throw new IllegalStateException("nmc.webhook.timeout moet korter dan nmc.taak.lease (" + taak.lease()
@@ -60,25 +64,47 @@ public class ConfigValidatie {
         }
 
         if (fsc.ingeschakeld()) {
-            eisFscWaarde("jwks-url", fsc.jwksUrl());
-            eisFscWaarde("uitgever", fsc.uitgever());
-            eisFscWaarde("inway-adres", fsc.inwayAdres());
-            eisFscWaarde("groep", fsc.groep());
-            eisFscWaarde("dienst", fsc.dienst());
+            eisWaarde("nmc.fsc.jwks-url", fsc.jwksUrl(), FSC_AAN);
+            eisWaarde("nmc.fsc.uitgever", fsc.uitgever(), FSC_AAN);
+            eisWaarde("nmc.fsc.inway-adres", fsc.inwayAdres(), FSC_AAN);
+            eisWaarde("nmc.fsc.groep", fsc.groep(), FSC_AAN);
+            eisWaarde("nmc.fsc.dienst", fsc.dienst(), FSC_AAN);
 
             // Wie de JWKS onderweg kan vervangen, kan zelf tokens ondertekenen.
-            URI jwksUrl = fsc.jwksUrl().get();
+            eisHttps("nmc.fsc.jwks-url", fsc.jwksUrl().get());
+        }
 
-            if (!"https".equals(jwksUrl.getScheme()) && !LOKAAL.contains(String.valueOf(jwksUrl.getHost()))) {
-                throw new IllegalStateException("nmc.fsc.jwks-url moet https zijn, is " + jwksUrl);
+        // Zonder token weigert de CHS elke start, zonder link wijst zij het verzoek af.
+        if (chs.url().isPresent()) {
+            eisWaarde("nmc.chs.bearer-token", chs.bearerToken(), CHS_MET_URL);
+            eisWaarde("nmc.chs.link", chs.link(), CHS_MET_URL);
+
+            // Het token en de identificatie van de ontvanger gaan naar dit adres.
+            eisHttps("nmc.chs.url", chs.url().get());
+
+            // De CHS wijst een start met een relatieve link af.
+            URI link = chs.link().get();
+
+            if (!link.isAbsolute()) {
+                throw new IllegalStateException("nmc.chs.link moet een volledig adres zijn, is " + link);
             }
         }
     }
 
-    private static void eisFscWaarde(String naam, Optional<?> waarde) {
+    /**
+     * @param property   de volledige naam van de property, voor de foutmelding
+     * @param waarde     de ingestelde waarde
+     * @param voorwaarde wanneer de waarde verplicht is, als vervolg op "verplicht zolang"
+     */
+    private static void eisWaarde(String property, Optional<?> waarde, String voorwaarde) {
         if (waarde.isEmpty()) {
-            throw new IllegalStateException(
-                    "nmc.fsc." + naam + " ontbreekt; verplicht zolang nmc.fsc.ingeschakeld aan staat");
+            throw new IllegalStateException(property + " ontbreekt; verplicht zolang " + voorwaarde);
+        }
+    }
+
+    private static void eisHttps(String property, URI url) {
+        if (!"https".equals(url.getScheme()) && !LOKAAL.contains(String.valueOf(url.getHost()))) {
+            throw new IllegalStateException(property + " moet https zijn, is " + url);
         }
     }
 }
