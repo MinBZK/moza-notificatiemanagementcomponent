@@ -42,6 +42,25 @@ final class NotifyNLFoutmelding {
                 + response.getHeaderString("Server") + ")";
     }
 
+    /** Of de body het foutformaat van NotifyNL heeft; zo niet, dan komt ze van een server ervoor. */
+    static boolean heeftFoutformaat(String body) {
+        if (body == null || body.isBlank()) {
+            return false;
+        }
+
+        try {
+            for (JsonNode fout : OBJECT_MAPPER.readTree(body).path("errors")) {
+                if (fout.path("error").isTextual() && fout.path("message").isTextual()) {
+                    return true;
+                }
+            }
+
+            return false;
+        } catch (JsonProcessingException e) {
+            return false;
+        }
+    }
+
     private static List<String> notifyFouten(String body) {
         List<String> fouten = new ArrayList<>();
 

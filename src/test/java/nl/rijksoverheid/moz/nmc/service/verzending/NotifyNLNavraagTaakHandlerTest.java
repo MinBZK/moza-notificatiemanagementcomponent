@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusMock;
@@ -47,6 +48,7 @@ import nl.rijksoverheid.moz.nmc.testhelper.NotifyNLFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.TaakFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.TestDatabase;
 import nl.rijksoverheid.moz.nmc.testhelper.VerstelbareClock;
+import nl.rijksoverheid.moz.nmc.testhelper.VerzendpauzeFixtures;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,6 +66,9 @@ class NotifyNLNavraagTaakHandlerTest {
 
     @InjectMock
     NotifyNLJwtFactory notifyNLJwtFactory;
+
+    @Inject
+    MeterRegistry meterRegistry;
 
     @Inject
     TaakWorker taakWorker;
@@ -115,8 +120,9 @@ class NotifyNLNavraagTaakHandlerTest {
         Verzonden verzonden = verzonden(clock.nu().minusHours(2));
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
                 .thenReturn(Uni.createFrom()
-                        .failure(
-                                new WebApplicationException(Response.status(404).build())));
+                        .failure(new WebApplicationException(Response.status(404)
+                                .entity(NotifyNLFixtures.VERZENDING_ONBEKEND)
+                                .build())));
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
 
@@ -139,6 +145,28 @@ class NotifyNLNavraagTaakHandlerTest {
                         NotificatieStatus.BEZORGSTATUS_ONBEKEND,
                         NotificatieStatus.BEZORGD),
                 overgangen(verzonden.notificatieId()));
+    }
+
+    // Valt de route naar NotifyNL weg, dan mag dat geen notificatie op een eindstatus zetten.
+    @Test
+    void navraag_404VanEenGateway_steltUitEnLaatDeNotificatieStaan() {
+        Verzonden verzonden = verzonden(clock.nu().minusHours(2));
+        when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(404)
+                                .entity("<html>not found</html>")
+                                .build())));
+
+        TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
+
+        assertEquals(
+                NotificatieStatus.VERZONDEN,
+                notificatie(verzonden.notificatieId()).getStatus());
+        assertEquals(PogingStatus.VERZONDEN, poging(verzonden.pogingId()).getStatus());
+        Taak navraag = taken().getFirst();
+        assertEquals(TaakSoort.RECONCILIEREN, navraag.getTaakSoort());
+        assertEquals(0, navraag.getPogingen());
+        assertEquals(clock.nu().plusMinutes(5).toInstant(), navraag.getDue().toInstant());
     }
 
     @Test
@@ -176,6 +204,7 @@ class NotifyNLNavraagTaakHandlerTest {
 
     @Test
     void navraag_storingBijNotifyNL_steltUitZonderPoging() {
+        double geteld = systeemfouten();
         Verzonden verzonden = verzonden(clock.nu().minusHours(2));
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
                 .thenReturn(Uni.createFrom()
@@ -186,10 +215,50 @@ class NotifyNLNavraagTaakHandlerTest {
 
         Taak navraag = taken().getFirst();
         assertEquals(0, navraag.getPogingen());
+        assertEquals(geteld + 1, systeemfouten());
         assertEquals(clock.nu().plusMinutes(5).toInstant(), navraag.getDue().toInstant());
         assertEquals(
                 NotificatieStatus.VERZONDEN,
                 notificatie(verzonden.notificatieId()).getStatus());
+    }
+
+    @Test
+    void navraag_apiKeyOnbruikbaar_teltAlsSysteemfoutZonderPoging() {
+        double geteld = systeemfouten();
+        verzonden(clock.nu().minusHours(2));
+        when(notifyNLJwtFactory.authorizationHeader(any())).thenThrow(new IllegalArgumentException("geen geldige key"));
+
+        TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
+
+        assertEquals(0, taken().getFirst().getPogingen());
+        assertEquals(geteld + 1, systeemfouten());
+    }
+
+    // NotifyNL antwoordde: een antwoord zonder status zegt niets over de aansluiting.
+    @Test
+    void navraag_antwoordZonderStatus_steltUitZonderSysteemfout() {
+        double geteld = systeemfouten();
+        Verzonden verzonden = verzonden(clock.nu().minusHours(2));
+        when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
+                .thenReturn(Uni.createFrom().item(new GetOneMessageResponse()));
+
+        TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
+
+        assertEquals(0, taken().getFirst().getPogingen());
+        assertEquals(geteld, systeemfouten());
+    }
+
+    // Opvragen kan werken terwijl NotifyNL het versturen weigert; alleen versturen herstelt de teller.
+    @Test
+    void navraag_geslaagd_laatDeSysteemfoutenStaan() {
+        VerzendpauzeFixtures.zet(2, null);
+        Verzonden verzonden = verzonden(clock.nu().minusHours(2));
+        when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
+                .thenReturn(Uni.createFrom().item(new GetOneMessageResponse().status("sending")));
+
+        TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
+
+        assertEquals(2, VerzendpauzeFixtures.systeemfouten());
     }
 
     // Een navraag die blijft mislukken (hier een ingetrokken key) houdt ook op bij de bewaartermijn.
@@ -264,8 +333,9 @@ class NotifyNLNavraagTaakHandlerTest {
                 .run(() -> overgangsfunctie.voerUit(verzonden.notificatieId(), NotificatieStatus.BEZORGD, null));
         when(getMessageDataApi.getMessageData(verzonden.notifyId().toString()))
                 .thenReturn(Uni.createFrom()
-                        .failure(
-                                new WebApplicationException(Response.status(404).build())));
+                        .failure(new WebApplicationException(Response.status(404)
+                                .entity(NotifyNLFixtures.VERZENDING_ONBEKEND)
+                                .build())));
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
 
@@ -321,9 +391,10 @@ class NotifyNLNavraagTaakHandlerTest {
                     .run(() -> TaakFixtures.claimDoorAndereWorker(
                             taakRepository.getEntityManager(), TaakSoort.RECONCILIEREN, taakId));
 
-            return new GetOneMessageResponse()
-                    .status("delivered")
-                    .completedAt(clock.nu().minusHours(1).toString());
+            return Uni.createFrom()
+                    .item(new GetOneMessageResponse()
+                            .status("delivered")
+                            .completedAt(clock.nu().minusHours(1).toString()));
         });
 
         TaakRonde.draai(taakWorker, TaakSoort.RECONCILIEREN);
@@ -336,6 +407,10 @@ class NotifyNLNavraagTaakHandlerTest {
                 List.of(TaakSoort.RECONCILIEREN),
                 taken().stream().map(Taak::getTaakSoort).toList(),
                 "de navraagtaak blijft staan en er komt geen vaststeltaak");
+    }
+
+    private double systeemfouten() {
+        return meterRegistry.get("nmc.notify.systeemfouten").counter().count();
     }
 
     private record Verzonden(UUID notificatieId, UUID pogingId, UUID notifyId) {}

@@ -27,6 +27,7 @@ class OvergangsregelsTest {
                         "IN_VERZENDING>TECHNISCH_MISLUKT",
                         "IN_VERZENDING>VERLOPEN",
                         "IN_VERZENDING>NIET_BEZORGBAAR",
+                        "IN_VERZENDING>BEZORGSTATUS_ONBEKEND",
                         "VERZONDEN>VERZONDEN",
                         "VERZONDEN>VERLOPEN",
                         "VERZONDEN>BEZORGD",

@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 
 @Tag("unit")
@@ -148,6 +149,48 @@ class NotifyNLVerzendAdapterTest {
 
         assertFalse(e.isAdresAfgewezen());
         assertEquals(Optional.of(400), e.status());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "Missing personalisation: naam",
+                "Your message is too long. Emails cannot be longer than 2000000 bytes.",
+                "Emails cannot be longer than 2000000 bytes. Your message is 2000001 bytes.",
+                "Your message is empty."
+            })
+    void verstuurEmail_400OpDeGegevens_isNotificatieAfgewezen(String melding) {
+        NotifyNLVerzendException e = bij400(melding);
+
+        assertTrue(e.isNotificatieAfgewezen());
+        assertFalse(e.isAfgewezen());
+    }
+
+    // Een fout van het NMC, of een tekst die het niet kent: geen reden om de notificatie te laten eindigen.
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "Can’t send to this recipient using a team-only API key",
+                "Service is not allowed to send emails",
+                "Template not found",
+                "template_id is not a valid UUID",
+                "een tekst die NotifyNL later toevoegt"
+            })
+    void verstuurEmail_andere400_isAfgewezenMaarNietOmDeNotificatie(String melding) {
+        NotifyNLVerzendException e = bij400(melding);
+
+        assertTrue(e.isAfgewezen());
+        assertFalse(e.isNotificatieAfgewezen());
+    }
+
+    private NotifyNLVerzendException bij400(String melding) {
+        Mockito.when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(fout(400, NotifyNLFixtures.badRequest(melding)))));
+
+        return assertThrows(
+                NotifyNLVerzendException.class,
+                () -> adapter.verstuurEmail("burger@example.nl", TEST_TEMPLATE_ID, Map.of()));
     }
 
     @Test
@@ -442,14 +485,28 @@ class NotifyNLVerzendAdapterTest {
     }
 
     @Test
-    void vraagStatusOp_404_isLeeg() throws Exception {
+    void vraagStatusOp_404VanNotifyNL_isLeeg() throws Exception {
         UUID id = UUID.randomUUID();
         Mockito.when(getMessageDataApi.getMessageData(id.toString()))
                 .thenReturn(Uni.createFrom()
-                        .failure(
-                                new WebApplicationException(Response.status(404).build())));
+                        .failure(new WebApplicationException(Response.status(404)
+                                .entity(NotifyNLFixtures.VERZENDING_ONBEKEND)
+                                .build())));
 
         assertTrue(adapter.vraagStatusOp(id).isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "<html>not found</html>", "{\"message\":\"no route\"}"})
+    void vraagStatusOp_404VanEenGateway_isEenSysteemfout(String body) {
+        UUID id = UUID.randomUUID();
+        Mockito.when(getMessageDataApi.getMessageData(id.toString()))
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(
+                                Response.status(404).entity(body).build())));
+
+        assertTrue(assertThrows(NotifyNLVerzendException.class, () -> adapter.vraagStatusOp(id))
+                .isSysteemfout());
     }
 
     @Test

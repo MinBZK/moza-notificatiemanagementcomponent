@@ -23,7 +23,8 @@ import nl.rijksoverheid.moz.nmc.repository.NotificatieRepository;
  * Per KEK-versie die in {@code notificatie} voorkomt, worden tot {@value #PROEVEN_PER_VERSIE} gewrapte sleutels
  * uitgepakt (een query per versie), alleen van notificaties zonder eindstatus: van de andere is de sleutel niet
  * meer nodig. Gaat er één open, dan klopt de KEK; de sleutels die niet opengingen zijn een defect van hun rij, en
- * een verzendtaak die zo'n notificatie oppakt, zet haar op {@code technisch-mislukt}. De applicatie start niet als:
+ * een verzendtaak die zo'n notificatie oppakt, zet haar op {@code technisch-mislukt}, of op
+ * {@code bezorgstatus-onbekend} als er al een poging gepland is. De applicatie start niet als:
  * <ul>
  *   <li>een versie niet geconfigureerd is;
  *   <li>van twee of meer geprobeerde sleutels er geen opengaat;
@@ -34,8 +35,8 @@ import nl.rijksoverheid.moz.nmc.repository.NotificatieRepository;
  * valt dan niet van een verkeerde KEK te onderscheiden, en in beide gevallen raakt het alleen die notificatie.
  * <p>
  * Een versie zonder zulke rijen valt niet te controleren. Krijgt die versie later rijen van een pod met een
- * andere waarde voor dezelfde versie, dan gaan die op deze pod niet open en eindigen ze in
- * {@code technisch-mislukt}.
+ * andere waarde voor dezelfde versie, dan gaan die op deze pod niet open en krijgen ze op dezelfde manier een
+ * eindstatus.
  * <p>
  * De controle draait vóór de scheduler start (die op {@code StartupEvent} met prioriteit
  * {@link Interceptor.Priority#PLATFORM_BEFORE} begint). Anders kan de onderhoudstaak in de eerste seconden
@@ -125,7 +126,7 @@ public class KekOpstartcontrole {
         if (!nietOpen.isEmpty()) {
             Log.warnf(
                     "nmc.kek.versie.%d opent de sleutel van notificatie %s niet; een verzendtaak die zo'n"
-                            + " notificatie oppakt, zet haar op technisch-mislukt",
+                            + " notificatie oppakt, geeft haar een eindstatus",
                     kekVersie, nietOpen);
         }
     }

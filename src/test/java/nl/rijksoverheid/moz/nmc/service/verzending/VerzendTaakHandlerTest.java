@@ -16,6 +16,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusMock;
@@ -27,6 +28,7 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import java.net.ConnectException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -69,10 +71,12 @@ import nl.rijksoverheid.moz.nmc.testhelper.NotifyNLFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.TaakFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.TestDatabase;
 import nl.rijksoverheid.moz.nmc.testhelper.VerstelbareClock;
+import nl.rijksoverheid.moz.nmc.testhelper.VerzendpauzeFixtures;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
@@ -126,6 +130,9 @@ class VerzendTaakHandlerTest {
 
     @Inject
     NotificatieRepository notificatieRepository;
+
+    @Inject
+    MeterRegistry meterRegistry;
 
     @BeforeEach
     void setUp() {
@@ -272,37 +279,33 @@ class VerzendTaakHandlerTest {
         assertEquals(TEMPLATE_ID, verzoek.getValue().getTemplateId());
     }
 
-    // Een uitgeputte verzendtaak (%test: max-pogingen=2) zet de notificatie op technisch-mislukt, zodat
-    // de Dienstverlener een eindstatus krijgt, en de taak verdwijnt. Een 400 die niet over het adres gaat
-    // kost een poging; de herclaim zoekt eerst op reference en krijgt daar dezelfde fout.
+    // Een uitgeputte verzendtaak (%test: max-pogingen=2) laat open of NotifyNL de e-mail heeft. De
+    // Dienstverlener krijgt een eindstatus die een late receipt nog corrigeert.
     @Test
-    void uitgeputteVerzendtaak_eindigtInTechnischMislukt() {
+    void uitgeputteVerzendtaak_eindigtInBezorgstatusOnbekend_enEenLateReceiptCorrigeertDie() {
         when(sendAMessageApi.sendEmail(any()))
-                .thenReturn(Uni.createFrom()
-                        .failure(new WebApplicationException(Response.status(400)
-                                .entity(NotifyNLFixtures.TEAM_KEY_FOUT)
-                                .build())));
-        when(getMessageDataApi.getMultipleMessagesStatus(any(), any(), any(), any(), any()))
-                .thenReturn(Uni.createFrom()
-                        .failure(new WebApplicationException(Response.status(400)
-                                .entity(NotifyNLFixtures.TEAM_KEY_FOUT)
-                                .build())));
+                .thenReturn(Uni.createFrom().item(new SendEmailResponse().id("geen-uuid")));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
         zetDue(taken().getFirst(), clock.nu().minusSeconds(1));
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
 
-        Notificatie notificatie = notificatie(id);
-        assertEquals(NotificatieStatus.TECHNISCH_MISLUKT, notificatie.getStatus());
-        assertEquals(Reden.TECHNISCH, notificatie.getReden());
+        assertEquals(NotificatieStatus.BEZORGSTATUS_ONBEKEND, notificatie(id).getStatus());
+        assertNull(notificatie(id).getReden());
         assertEquals(
                 List.of(
                         NotificatieStatus.AANGENOMEN,
                         NotificatieStatus.IN_VERZENDING,
-                        NotificatieStatus.TECHNISCH_MISLUKT),
+                        NotificatieStatus.BEZORGSTATUS_ONBEKEND),
                 overgangen(id));
-        assertEquals(List.of(), taken());
+        assertEquals(List.of(), taken(TaakSoort.VERZENDEN));
+
+        UUID notifyId = UUID.randomUUID();
+        receiptVerwerker.verwerk(notifyId, poging(id).getId().toString(), "delivered", clock.nu());
+
+        assertEquals(NotificatieStatus.BEZORGD, notificatie(id).getStatus());
+        assertEquals(notifyId, poging(id).getNotifyId());
     }
 
     // Een notificatie van vóór de takentabel heeft geen verzendgegevens; ze eindigt meteen, zonder
@@ -322,37 +325,132 @@ class VerzendTaakHandlerTest {
         verify(sendAMessageApi, never()).sendEmail(any());
     }
 
-    // Een 400 die niet over het adres gaat (hier de team-key) ligt aan het NMC: die kost een poging en
-    // eindigt na het maximum in technisch-mislukt, niet in niet-bezorgbaar.
+    // De fout ligt aan het NMC: na het herstel van de configuratie gaat dezelfde notificatie alsnog.
     @Test
-    void notifyWeigertHetVerzoekOmEenAndereReden_kostEenPoging() {
+    void notifyWeigertOmDeConfiguratie_steltUitZonderPoging_enVerstuurtNaHerstel() {
+        VerzendpauzeFixtures.zet(2, null);
+        when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(400)
+                                .entity(NotifyNLFixtures.TEAM_KEY_FOUT)
+                                .build())))
+                .thenReturn(Uni.createFrom()
+                        .item(new SendEmailResponse().id(UUID.randomUUID().toString())));
+        UUID id = aannameService.neemAan(decentraal());
+        double geteld = uitgesteldeAfwijzingen();
+
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+
+        Taak uitgesteld = taken().getFirst();
+        assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());
+        assertEquals(0, uitgesteld.getPogingen());
+        assertEquals(clock.nu().plusHours(1).toInstant(), uitgesteld.getDue().toInstant());
+        assertEquals(geteld + 1, uitgesteldeAfwijzingen());
+        assertEquals(0, VerzendpauzeFixtures.systeemfouten(), "NotifyNL verwerkte de aanroep");
+
+        zetDue(uitgesteld, clock.nu().minusSeconds(1));
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+
+        assertEquals(NotificatieStatus.VERZONDEN, notificatie(id).getStatus());
+    }
+
+    // Een 400 op de gegevens van de notificatie geeft bij herhaling dezelfde fout.
+    @Test
+    void notifyWeigertDeGegevens_eindigtMeteenInTechnischMislukt() {
+        VerzendpauzeFixtures.zet(2, null);
+        when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(400)
+                                .entity(NotifyNLFixtures.PERSONALISATION_ONTBREEKT)
+                                .build())));
+        UUID id = aannameService.neemAan(decentraal());
+
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+
+        assertEquals(NotificatieStatus.TECHNISCH_MISLUKT, notificatie(id).getStatus());
+        assertEquals(Reden.TECHNISCH, notificatie(id).getReden());
+        assertEquals(List.of(), taken(TaakSoort.VERZENDEN));
+        assertEquals(0, VerzendpauzeFixtures.systeemfouten(), "NotifyNL verwerkte de aanroep");
+        verify(sendAMessageApi, times(1)).sendEmail(any());
+    }
+
+    // Een weigering die het NMC niet herkent, is geen reden voor een eindstatus.
+    @ParameterizedTest
+    @ValueSource(ints = {400, 402, 404, 422, 499})
+    void notifyWeigertOmEenOnbekendeReden_steltEenUurUitZonderPoging(int status) {
+        when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(status)
+                                .entity(NotifyNLFixtures.badRequest("onbekende melding"))
+                                .build())));
+        UUID id = aannameService.neemAan(decentraal());
+
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+
+        Taak uitgesteld = taken().getFirst();
+        assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());
+        assertEquals(0, uitgesteld.getPogingen());
+        assertEquals(clock.nu().plusHours(1).toInstant(), uitgesteld.getDue().toInstant());
+        assertEquals(0, VerzendpauzeFixtures.systeemfouten(), "NotifyNL verwerkte de aanroep");
+    }
+
+    // Wordt de oorzaak niet hersteld, dan begrenst geldig_tot het wachten.
+    @Test
+    void notifyBlijftWeigeren_eindigtNaGeldigTotInVerlopen() {
         when(sendAMessageApi.sendEmail(any()))
                 .thenReturn(Uni.createFrom()
                         .failure(new WebApplicationException(Response.status(400)
                                 .entity(NotifyNLFixtures.TEAM_KEY_FOUT)
                                 .build())));
         UUID id = aannameService.neemAan(decentraal());
-
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
 
-        assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());
-        assertEquals(1, taken().getFirst().getPogingen());
+        clock.zet(clock.instant().plus(Duration.ofDays(8)));
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+
+        assertEquals(NotificatieStatus.VERLOPEN, notificatie(id).getStatus());
+        verify(sendAMessageApi, times(1)).sendEmail(any());
     }
 
-    // Elke andere 4xx, tot en met de bovengrens 499, ligt ook aan het NMC en kost een poging.
+    // Een gateway vóór NotifyNL weigert elk verzoek; dat mag de wachtrij niet op een eindstatus zetten.
     @ParameterizedTest
-    @ValueSource(ints = {402, 404, 422, 499})
-    void notifyWeigertHetVerzoekMetEenAndere4xx_kostEenPoging(int status) {
+    @CsvSource({
+        "400, ''",
+        "400, <html>The plain HTTP request was sent to HTTPS port</html>",
+        "400, '{\"message\":\"bad request\"}'",
+        "404, not found",
+        "422, ''"
+    })
+    void gatewayWeigertMetEen4xx_steltUitZonderPoging_enTeltAlsSysteemfout(int status, String body) {
         when(sendAMessageApi.sendEmail(any()))
                 .thenReturn(Uni.createFrom()
                         .failure(new WebApplicationException(
-                                Response.status(status).build())));
+                                Response.status(status).entity(body).build())));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
 
         assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());
-        assertEquals(1, taken().getFirst().getPogingen());
+        assertEquals(0, taken().getFirst().getPogingen());
+        assertEquals(1, VerzendpauzeFixtures.systeemfouten());
+    }
+
+    @Test
+    void gatewayWeigertDeZoekvraagBijEenHerclaim_kostGeenPoging() {
+        when(sendAMessageApi.sendEmail(any()))
+                .thenReturn(Uni.createFrom().failure(new ConnectException("connection timed out")));
+        when(getMessageDataApi.getMultipleMessagesStatus(any(), any(), any(), any(), any()))
+                .thenReturn(Uni.createFrom()
+                        .failure(
+                                new WebApplicationException(Response.status(400).build())));
+        aannameService.neemAan(decentraal());
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+        zetDue(taken().getFirst(), clock.nu().minusSeconds(1));
+
+        TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
+
+        assertEquals(0, taken().getFirst().getPogingen());
+        assertEquals(2, VerzendpauzeFixtures.systeemfouten());
     }
 
     // Een 401 of 403 betreft de key of de toegang van het NMC, niet de poging: anders eindigt elke
@@ -362,8 +460,9 @@ class VerzendTaakHandlerTest {
     void notifyWeigertDeKey_steltUitZonderPoging(int status) {
         when(sendAMessageApi.sendEmail(any()))
                 .thenReturn(Uni.createFrom()
-                        .failure(new WebApplicationException(
-                                Response.status(status).build())));
+                        .failure(new WebApplicationException(Response.status(status)
+                                .entity(NotifyNLFixtures.badRequest("fout"))
+                                .build())));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -372,10 +471,11 @@ class VerzendTaakHandlerTest {
         assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());
         assertEquals(0, uitgesteld.getPogingen());
         assertEquals(TaakStatus.OPEN, uitgesteld.getStatus());
+        assertEquals(1, VerzendpauzeFixtures.systeemfouten());
     }
 
     // Een antwoord zonder bruikbaar notificatie-ID herhaalt zich; zonder poging zou de taak eeuwig
-    // opnieuw lopen en nooit technisch-mislukt worden.
+    // opnieuw lopen en nooit een eindstatus krijgen.
     @Test
     void notifyGeeftEenOngeldigNotificatieId_kostEenPoging() {
         when(sendAMessageApi.sendEmail(any()))
@@ -458,12 +558,13 @@ class VerzendTaakHandlerTest {
     }
 
     // Bij een herclaim komt het ontsleutelen vóór de controle op geldig_tot; met uitstel zou de notificatie hier
-    // nooit een eindstatus krijgen.
+    // nooit een eindstatus krijgen. De poging kan al bij NotifyNL liggen, dus een receipt mag die nog corrigeren.
     @Test
-    void herclaimMetSleutelDieNietOpengaat_eindigtInTechnischMislukt() {
+    void herclaimMetSleutelDieNietOpengaat_eindigtInBezorgstatusOnbekend() {
         when(sendAMessageApi.sendEmail(any()))
-                .thenThrow(new WebApplicationException(
-                        Response.status(Response.Status.SERVICE_UNAVAILABLE).build()));
+                .thenReturn(Uni.createFrom()
+                        .failure(new WebApplicationException(Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                                .build())));
         UUID id = aannameService.neemAan(decentraal());
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
         assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());
@@ -473,7 +574,7 @@ class VerzendTaakHandlerTest {
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
 
-        assertEquals(NotificatieStatus.TECHNISCH_MISLUKT, notificatie(id).getStatus());
+        assertEquals(NotificatieStatus.BEZORGSTATUS_ONBEKEND, notificatie(id).getStatus());
         assertEquals(List.of(), taken(TaakSoort.VERZENDEN));
         verify(sendAMessageApi, times(1)).sendEmail(any());
     }
@@ -516,6 +617,7 @@ class VerzendTaakHandlerTest {
 
     @Test
     void notifyWeigertHetAdres_eindigtInNietBezorgbaarMetOnbereikbaar() {
+        VerzendpauzeFixtures.zet(2, null);
         when(sendAMessageApi.sendEmail(any()))
                 .thenReturn(Uni.createFrom()
                         .failure(new WebApplicationException(Response.status(400)
@@ -529,17 +631,19 @@ class VerzendTaakHandlerTest {
         assertEquals(NotificatieStatus.NIET_BEZORGBAAR, notificatie.getStatus());
         assertEquals(Reden.ONBEREIKBAAR, notificatie.getReden());
         assertEquals(List.of(), taken());
+        assertEquals(0, VerzendpauzeFixtures.systeemfouten(), "NotifyNL verwerkte de aanroep");
     }
 
-    // 429 en 5xx liggen aan NotifyNL en kosten geen poging; dit bewaakt dat een 429 niet met de andere
-    // 4xx meegaat en dat de grens van de 4xx bij 400 en 499 ligt.
+    // Ook in het foutformaat van NotifyNL gaan deze statussen niet over de notificatie; dit bewaakt dat een
+    // 429 niet met de andere 4xx meegaat en dat de grens van de 4xx bij 400 en 499 ligt.
     @ParameterizedTest
     @ValueSource(ints = {399, 429, 500, 503})
     void notifySysteemfout_steltUitZonderPoging(int status) {
         when(sendAMessageApi.sendEmail(any()))
                 .thenReturn(Uni.createFrom()
-                        .failure(new WebApplicationException(
-                                Response.status(status).build())));
+                        .failure(new WebApplicationException(Response.status(status)
+                                .entity(NotifyNLFixtures.badRequest("fout"))
+                                .build())));
         UUID id = aannameService.neemAan(decentraal());
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
@@ -548,6 +652,7 @@ class VerzendTaakHandlerTest {
         assertEquals(0, uitgesteld.getPogingen());
         assertEquals(TaakStatus.OPEN, uitgesteld.getStatus());
         assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());
+        assertEquals(1, VerzendpauzeFixtures.systeemfouten());
     }
 
     // NotifyNL kreeg de e-mail wel (time-out na het aanbieden), de navraag op reference faalt, en de
@@ -704,6 +809,7 @@ class VerzendTaakHandlerTest {
                 .thenThrow(new WebApplicationException(
                         Response.status(Response.Status.BAD_REQUEST).build()));
         UUID id = aannameService.neemAan(centraal());
+        double geweigerd = profielserviceGeweigerd();
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
 
@@ -712,6 +818,7 @@ class VerzendTaakHandlerTest {
         Taak taak = taken().getFirst();
         assertEquals(TaakStatus.OPEN, taak.getStatus());
         assertEquals(0, taak.getPogingen());
+        assertEquals(geweigerd, profielserviceGeweigerd());
         verify(sendAMessageApi, never()).sendEmail(any());
     }
 
@@ -723,11 +830,14 @@ class VerzendTaakHandlerTest {
         when(profielApi.apiProfielserviceV1PartijPost(any()))
                 .thenThrow(new WebApplicationException(Response.status(status).build()));
         UUID id = aannameService.neemAan(centraal());
+        double geweigerd = profielserviceGeweigerd();
 
         TaakRonde.draai(taakWorker, TaakSoort.VERZENDEN);
 
         assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());
         assertEquals(0, taken().getFirst().getPogingen());
+        assertEquals(geweigerd + 1, profielserviceGeweigerd());
+        assertEquals(0, VerzendpauzeFixtures.systeemfouten(), "telt niet mee voor de pauze op NotifyNL");
     }
 
     @Test
@@ -754,6 +864,7 @@ class VerzendTaakHandlerTest {
         Taak uitgesteld = taken().getFirst();
         assertEquals(0, uitgesteld.getPogingen());
         assertEquals(clock.nu().plusMinutes(5).toInstant(), uitgesteld.getDue().toInstant());
+        assertEquals(1, VerzendpauzeFixtures.systeemfouten());
         assertEquals(NotificatieStatus.IN_VERZENDING, notificatie(id).getStatus());
         verify(sendAMessageApi, never()).sendEmail(any());
     }
@@ -851,9 +962,9 @@ class VerzendTaakHandlerTest {
         assertEquals(bezorgd ? NotificatieStatus.BEZORGD : NotificatieStatus.VERZONDEN, voor);
     }
 
-    // De herverzending maakte haar poging aan, maar NotifyNL nam haar nooit aan.
+    // De herverzending maakte haar poging aan; of NotifyNL haar aannam, is niet bekend.
     @Test
-    void handelUitputtingAf_herverzendingMetGeplandePoging_eindigtInTechnischMislukt() {
+    void handelUitputtingAf_herverzendingMetGeplandePoging_eindigtInBezorgstatusOnbekend() {
         UUID id = verzonden();
         Poging eerste = poging(id);
         receiptVerwerker.verwerk(eerste.getNotifyId(), eerste.getId().toString(), "temporary-failure", clock.nu());
@@ -864,7 +975,7 @@ class VerzendTaakHandlerTest {
 
         assertTrue(handelUitputtingAf(id));
 
-        assertEquals(NotificatieStatus.TECHNISCH_MISLUKT, notificatie(id).getStatus());
+        assertEquals(NotificatieStatus.BEZORGSTATUS_ONBEKEND, notificatie(id).getStatus());
     }
 
     // Een andere worker claimt de taak terwijl de e-mail bij NotifyNL ligt. De tweede transactie mag dan
@@ -926,6 +1037,14 @@ class VerzendTaakHandlerTest {
                 .call(() -> pogingRepository.findLaatsteVan(id))
                 .isEmpty());
         verify(sendAMessageApi, never()).sendEmail(any());
+    }
+
+    private double uitgesteldeAfwijzingen() {
+        return meterRegistry.get("nmc.notify.uitgestelde-afwijzingen").counter().count();
+    }
+
+    private double profielserviceGeweigerd() {
+        return meterRegistry.get("nmc.profielservice.geweigerd").counter().count();
     }
 
     private void claimDoorAndereWorker(UUID taakId) {

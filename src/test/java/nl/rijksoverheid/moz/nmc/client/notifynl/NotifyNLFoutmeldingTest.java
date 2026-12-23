@@ -1,12 +1,17 @@
 package nl.rijksoverheid.moz.nmc.client.notifynl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 
 @Tag("unit")
@@ -20,6 +25,34 @@ class NotifyNLFoutmeldingTest {
         assertEquals(
                 "BadRequestError: Missing personalisation: naam; ValidationError: template_id is not a valid UUID",
                 NotifyNLFoutmelding.beschrijf(antwoord("application/json"), body));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"errors\":[{\"error\":\"BadRequestError\",\"message\":\"m\"}]}",
+                "{\"errors\":[{\"error\":\"zonder melding\"},{\"error\":\"BadRequestError\",\"message\":\"m\"}]}"
+            })
+    void heeftFoutformaat_foutMetSoortEnMelding_isWaar(String body) {
+        assertTrue(NotifyNLFoutmelding.heeftFoutformaat(body));
+    }
+
+    // Ook JSON van een gateway, of een half ingevulde fout, is geen antwoord van NotifyNL zelf.
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(
+            strings = {
+                "",
+                " ",
+                "<html>Bad Request</html>",
+                "{\"message\":\"bad request\"}",
+                "{\"errors\":[]}",
+                "{\"errors\":[\"bad request\"]}",
+                "{\"errors\":[{\"error\":\"BadRequestError\"}]}",
+                "{\"errors\":[{\"message\":\"m\"}]}"
+            })
+    void heeftFoutformaat_andereBody_isOnwaar(String body) {
+        assertFalse(NotifyNLFoutmelding.heeftFoutformaat(body));
     }
 
     @Test

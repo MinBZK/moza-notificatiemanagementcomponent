@@ -73,6 +73,9 @@ class TaakClaimerTest {
     @Inject
     Verzendbudget verzendbudget;
 
+    @Inject
+    Verzendpauze verzendpauze;
+
     @InjectSpy
     TaakRepository taakRepository;
 
@@ -471,7 +474,7 @@ class TaakClaimerTest {
     void claim_onderhoudMetEenLangereLease_houdtDeGeconfigureerdeLease(int minuten) {
         TaakConfig config = TestConfig.taak();
         when(config.lease()).thenReturn(Duration.ofMinutes(minuten));
-        TaakClaimer claimer = new TaakClaimer(taakRepository, verzendbudget, clock, config);
+        TaakClaimer claimer = new TaakClaimer(taakRepository, verzendbudget, verzendpauze, clock, config);
         UUID onderhoud = plan(TaakSoort.ONDERHOUD, null, nu().minusMinutes(1));
 
         claimer.claim(TaakSoort.ONDERHOUD, 10);
@@ -487,8 +490,8 @@ class TaakClaimerTest {
         Verzendbudget budget = budgetDatNietTerugneemt();
         UUID id = plan(TaakSoort.VERZENDEN, NotificatieFixtures.DV_ID, nu().minusMinutes(1));
 
-        List<Taak> geclaimd =
-                new TaakClaimer(taakRepository, budget, clock, TestConfig.taak()).claim(TaakSoort.VERZENDEN, 10);
+        List<Taak> geclaimd = new TaakClaimer(taakRepository, budget, verzendpauze, clock, TestConfig.taak())
+                .claim(TaakSoort.VERZENDEN, 10);
 
         assertEquals(List.of(id), geclaimd.stream().map(Taak::getId).toList());
         verify(budget).geefTerug(any(), eq(9));
@@ -502,7 +505,7 @@ class TaakClaimerTest {
         doThrow(new IllegalStateException("claim mislukt"))
                 .when(taakRepository)
                 .claim(any(), any(), anyInt(), any(), any());
-        TaakClaimer claimer = new TaakClaimer(taakRepository, budget, clock, TestConfig.taak());
+        TaakClaimer claimer = new TaakClaimer(taakRepository, budget, verzendpauze, clock, TestConfig.taak());
 
         IllegalStateException fout =
                 assertThrows(IllegalStateException.class, () -> claimer.claim(TaakSoort.VERZENDEN, 10));

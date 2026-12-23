@@ -19,8 +19,13 @@ asynchrone bezorgstatus:
 4. Is er geen partij of geen e-mailadres, of weigert NotifyNL het adres, dan eindigt
    de notificatie in `niet-bezorgbaar`. Een storing bij de Profielservice of NotifyNL, ook
    een geweigerde key of toegang (401, 403) of een 400 van de Profielservice, stelt de taak
-   uit; een fout in het verzoek van de NMC aan NotifyNL kost een poging, en na
-   `nmc.taak.max-pogingen` eindigt de notificatie in `technisch-mislukt`.
+   uit; na `nmc.notify.max-systeemfouten` systeemfouten op rij bij het verzenden pauzeert de
+   NMC alle aanroepen van NotifyNL. Keurt NotifyNL de gegevens van de notificatie af, zoals een
+   ontbrekende personalisation, dan eindigt ze direct in `technisch-mislukt`. Elke andere 4xx van
+   NotifyNL op het versturen kan aan de configuratie van de NMC liggen (API-key, service of
+   template) en stelt de taak uit met `nmc.notify.afwijzing-uitstel`. Een antwoord zonder
+   bruikbaar id kost een poging, en na `nmc.taak.max-pogingen` eindigt de notificatie in
+   `bezorgstatus-onbekend`, omdat de e-mail al bij NotifyNL kan liggen.
 5. NotifyNL roept asynchroon `POST /api/nmc/v1/notifynl-callback` aan met de
    bezorgstatus (delivery receipt).
 6. De NMC legt de uitkomst op de verzendpoging vast en voert de bijbehorende
@@ -148,7 +153,7 @@ Geïmplementeerde componenten zijn vetgedrukt; de rest is toekomstig ontwerp.
 | **Webhook-adapter** | Webhook-client (CloudEvents NL GOV) | Doet de POST naar de webhook: één poging, zonder herhaling. |
 | **Verzendverwerker** | Worker (`TaakWorker`, `TaakClaimer`) | Claimt taken uit de takentabel met `SKIP LOCKED`, verdeeld over dienstverleners en binnen het verzendbudget, en geeft ze aan de handler per soort. |
 | **Wistaak en onderhoudstaak** | Taakhandlers (`WisTaakHandler`, `OnderhoudTaakHandler`, `EventlogPartitiebeheer`) | Wissen de sleutel per notificatie na de wistermijn; maken en verwijderen eventpartities, herwrappen sleutels na een KEK-rotatie en verwijderen notificaties na de bewaartermijn van het afleverbewijs. |
-| **notificatiedatabase** | PostgreSQL | Slaat notificaties met hun status, de verzendpogingen, het eventlog, de takentabel, het verzendbudget en het dienstverlenerregister op. |
+| **notificatiedatabase** | PostgreSQL | Slaat notificaties met hun status, de verzendpogingen, het eventlog, de takentabel, het verzendbudget, de verzendpauze en het dienstverlenerregister op. |
 | **Decentrale-regie-API** | REST (controller) | Inbound endpoint voor het decentraal profiel: intake op het meegegeven e-mailadres, zonder Profielservice-lookup. |
 | **Eventfeed-API** | REST (controller) | `GET /notificaties/events`, de bevestiging en de JWKS. |
 | Adres-adapter | Client | Haalt een postadres op bij KvK Handelsregister of BRP als fallback bij contactherstel. |
@@ -198,6 +203,8 @@ Het datamodel volgt ADR 0024 (georkestreerde state machine met eventlog):
   tokens; het verzenden en de navraag claimen ertegen. Elk heeft een reservering
   (`verzend_tokens`, `navraag_tokens`) die de ander laat staan; de rest is voor wie
   het eerst claimt.
+- **`verzendpauze`** is een rij per Notify-service met het aantal systeemfouten op rij en
+  tot wanneer de aanroepen van NotifyNL gepauzeerd zijn. Elke pod leest hem bij het claimen.
 - **`bevestiging`** is per dienstverlener de feedcursor die hij zelf terugschrijft;
   hij gaat alleen vooruit.
 - **`webhookpositie`** is per dienstverlener het laatst aan de webhook geleverde
@@ -488,7 +495,7 @@ De NMC implementeert de centraal- en decentraal-profiel happy-flows inclusief de
 asynchrone bezorgstatus, de eventfeed en de webhook, zoals beschreven onder
 "Geïmplementeerde functionaliteit". De aanname is asynchroon (202) met een
 verzendtaak. Blijft de receipt uit, dan vraagt de navraag de status op bij NotifyNL
-(na 1, 6 en 24 uur, daarna dagelijks tot de bewaartermijn van NotifyNL; een 404 of het
+(na 1, 6 en 24 uur, daarna dagelijks tot de bewaartermijn van NotifyNL; een 404 van NotifyNL zelf of het
 einde van die termijn geeft `bezorgstatus-onbekend`). Een `bezorgd` wordt na de
 vaststellingstermijn (7 dagen plus het callback-venster) `definitief-bezorgd`. Een
 tijdelijke of technische fout geeft een herverzending na `nmc.beleid.herverzend-wachttijd`
