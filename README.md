@@ -342,7 +342,7 @@ daar niet in staat.
 
 ## OpenAPI-specificatie & codegen
 
-Het contract van `/api/nmc/v1` is **spec-first** en bestaat uit drie losse
+Het contract van `/api/nmc/v1` is **spec-first** en bestaat uit vier losse
 specificaties:
 
 - `src/main/resources/META-INF/openapi.yaml`: `POST /centraal/notificaties`,
@@ -351,9 +351,13 @@ specificaties:
 - `src/main/resources/openapi-callback/notifynl-callback-openapi.yaml`: `POST
   /notifynl-callback`, in een eigen bestand omdat NotifyNL hier de aanroeper is in
   plaats van een Dienstverlener.
+- `src/main/resources/openapi-callback/chs-callback-openapi.yaml`: `POST /chs-callback`, waarop
+  de Contactherstelservice (CHS) een statuswijziging terugmeldt; om dezelfde reden een eigen
+  bestand. Het endpoint is net als dat van NotifyNL met een eigen bearer token beveiligd en
+  antwoordt nog 501.
 - `src/main/resources/META-INF/contactherstel-openapi.json`: `POST /contactherstellen` en
-  `GET` en `PATCH /contactherstellen/{contactherstelId}`. Een conceptcontract; de endpoints
-  antwoorden nog 501.
+  `GET` en `PATCH /contactherstellen/{contactherstelId}`. Een conceptcontract; starten zet de
+  aanvraag door naar de CHS, opvragen en bijwerken antwoorden nog 501.
 
 - Quarkus serveert `openapi.yaml` via `/q/openapi` en
   `/q/swagger-ui` (SmallRye OpenAPI pikt automatisch een bestand met die naam
@@ -365,25 +369,28 @@ specificaties:
   Het document is zonder token en vanaf elk domein te lezen (`Access-Control-Allow-Origin: *`);
   hoe de NMC zich tot de API Design Rules en het CloudEvents-profiel verhoudt, staat in
   [`docs/standaarden.md`](docs/standaarden.md).
-  `notifynl-callback-openapi.yaml` staat bewust buiten `META-INF/` en wordt dus **niet**
-  via swagger-ui getoond; die is alleen input voor de codegen hieronder.
-- Bij elke build genereert de `openapi-generator-maven-plugin` (drie losse
+  De contracten in `openapi-callback/` staan bewust buiten `META-INF/` en worden dus **niet**
+  via swagger-ui getoond; ze zijn alleen input voor de codegen hieronder.
+- Bij elke build genereert de `openapi-generator-maven-plugin` (vier losse
   `<execution>`s, één per spec) hieruit de JAX-RS-interfaces
   (`nl.rijksoverheid.moz.nmc.api.CentraleNotificatiesApi`, `DecentraleNotificatiesApi`,
   `EventsApi` en `SleutelsApi`,
   `nl.rijksoverheid.moz.nmc.notifynlcallback.api.NotifyNlCallbackApi`,
+  `nl.rijksoverheid.moz.nmc.chscallback.api.ChsCallbackApi`,
   `nl.rijksoverheid.moz.nmc.api.contactherstel.ContactherstelApi`) en de
   request/response-modellen (`nl.rijksoverheid.moz.nmc.api.model.*`,
   `nl.rijksoverheid.moz.nmc.notifynlcallback.api.model.*`,
+  `nl.rijksoverheid.moz.nmc.chscallback.api.model.*`,
   `nl.rijksoverheid.moz.nmc.api.contactherstel.model.*`) in
   `target/generated-sources/openapi` (niet ingecheckt).
   `CentraleNotificatieController`, `DecentraleNotificatieController`,
-  `EventfeedController`, `SleutelsController` en `ContactherstelController` (package `controller`) en `NotifyNLCallbackController` (package
-  `notifynlcallback.controller`) implementeren de gegenereerde interfaces.
+  `EventfeedController`, `SleutelsController` en `ContactherstelController` (package `controller`),
+  `NotifyNLCallbackController` (package `notifynlcallback.controller`) en `ChsCallbackController`
+  (package `chscallback.controller`) implementeren de gegenereerde interfaces.
 
 Om een contract aan te passen: wijzig `META-INF/openapi.yaml`,
-`META-INF/contactherstel-openapi.json` of
-`openapi-callback/notifynl-callback-openapi.yaml` en draai een build (`./mvnw compile`,
+`META-INF/contactherstel-openapi.json` of een contract in `openapi-callback/` en draai een
+build (`./mvnw compile`,
 `test` of `quarkus:dev`); de gegenereerde interfaces/modellen worden
 automatisch bijgewerkt (en, voor `openapi.yaml` en het contactherstelcontract, ook de swagger-ui).
 
@@ -410,7 +417,7 @@ draait de migratie niet automatisch bij opstarten
 > `docker-compose.yml`, dan claimen beide standaard hostpoort 5432; start ze niet
 > gelijktijdig op dezelfde poort.
 
-De applicatie roept de Profielservice en NotifyNL aan via gegenereerde REST
+De applicatie roept de Profielservice, NotifyNL en de CHS aan via gegenereerde REST
 clients (zie "OpenAPI-specificatie & codegen" hierboven), geconfigureerd in
 `src/main/resources/application.properties`:
 
@@ -427,6 +434,15 @@ clients (zie "OpenAPI-specificatie & codegen" hierboven), geconfigureerd in
   Die som moet korter zijn dan `nmc.taak.lease`, anders start de applicatie niet; zie
   "Time-outs en de lease" in
   [`docs/architectuur.md`](docs/architectuur.md).
+- `nmc.chs.url`, `nmc.chs.bearer-token` en `nmc.chs.link`: adres van en token voor de
+  Contactherstelservice, en de `organisatie.link` die bij elke start meegaat. Zonder url start
+  de NMC geen contactherstel; met een url zijn token en link verplicht. De url moet https zijn,
+  behalve op `localhost` en `127.0.0.1`, en de link een volledig adres. Lokaal kan de url naar de
+  CHS-mock in `../moza-mock` wijzen (`mappings/chs.json`), die een token eist maar niet
+  controleert welk.
+- `nmc.chs.callback-bearer-token`: het bearer token waarmee de CHS zich
+  authenticeert op het `/chs-callback`-endpoint. Zonder waarde wordt elke
+  terugmelding geweigerd.
 - `notify.callback.bearer-token`: het bearer token waarmee NotifyNL zich
   authenticeert op het `/notifynl-callback`-endpoint. Staat leeg in de
   repository; zonder waarde start de applicatie niet op. Lokaal in te vullen
@@ -457,9 +473,9 @@ Start de applicatie in dev mode:
 ./mvnw quarkus:dev
 ```
 
-Voor `./mvnw test` worden de Profielservice- en NotifyNL-clients gemockt en levert
-de webhook aan een testendpoint in de applicatie zelf; hiervoor is geen draaiende
-externe service nodig.
+Voor `./mvnw test` worden de Profielservice-, NotifyNL- en CHS-clients gemockt, praat
+`ChsClientIntegratieTest` met een nep-CHS die de test zelf start, en levert de webhook aan
+een testendpoint in de applicatie zelf; hiervoor is geen draaiende externe service nodig.
 
 Bovenstaande draait de app in **dev-mode** (`%dev`-profiel: Postgres uit
 `podman compose`, Flyway migreert automatisch). Wil je in plaats daarvan de

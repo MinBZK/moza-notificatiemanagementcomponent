@@ -30,9 +30,11 @@ class NotifyNLCallbackAuthFilterTest {
         assertEquals("notify.callback.bearer-token is niet geconfigureerd", ontbrekend.getMessage());
     }
 
-    @Test
-    void filter_juistBearerToken_laatDoor() {
-        assertDoesNotThrow(() -> filter.filter(verzoekMet("Bearer geheim-token")));
+    // Het schema is niet hoofdlettergevoelig, het token wel.
+    @ParameterizedTest
+    @ValueSource(strings = {"Bearer geheim-token", "bearer geheim-token", "BEARER geheim-token"})
+    void filter_juistBearerToken_laatDoor(String authorization) {
+        assertDoesNotThrow(() -> filter.filter(verzoekMet(authorization)));
     }
 
     @ParameterizedTest
@@ -42,7 +44,8 @@ class NotifyNLCallbackAuthFilterTest {
                 "",
                 "geheim-token",
                 "Basic geheim-token",
-                "bearer geheim-token",
+                "Bearergeheim-token",
+                "bearer GEHEIM-TOKEN",
                 "Bearer ander-token",
                 "Bearer geheim-token-langer",
                 "Bearer "

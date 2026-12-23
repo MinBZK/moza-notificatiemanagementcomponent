@@ -136,11 +136,24 @@ ook alleen een identificatie doorgeven en de NMC de regie laten.
   eventfeed, zie hieronder.
 - `GET /api/nmc/v1/.well-known/jwks.json`: de publieke sleutel van de webhook-JWT, en tijdens
   een sleutelwissel een tweede.
-- `POST /api/nmc/v1/contactherstellen` en `GET` en `PATCH .../contactherstellen/{contactherstelId}`:
-  alleen het contract en `ContactherstelController`. Elke operatie antwoordt 501
-  (`Problems.notImplemented`), na de bodyvalidatie uit het contract. Alle drie hebben `@Logboek`:
-  het starten met de gehashte ontvanger als betrokkene, de andere twee voorlopig met de
-  dienstverlener.
+- `POST /api/nmc/v1/contactherstellen`: `ContactherstelService` zet de aanvraag ongewijzigd door
+  naar de Contactherstelservice (CHS), met het OIN en de naam van de dienstverlener als
+  organisatie, en de controller antwoordt 202 met het antwoord van de CHS. Dat kan alleen voor een
+  notificatie die de dienstverlener zelf aanbood: een onbekend `notificatieId` en dat van een
+  andere dienstverlener geven dezelfde 400, zodat niet te zien is of het bestaat. Verder toetst en
+  bewaart de NMC niets. Een 404 van de CHS met Content-Type `application/problem+json` (geen profiel)
+  is een afwijzing (`ChsAfwijzingException`) en wordt 400, zonder de reden in het antwoord; elke
+  andere fout, ook een 404 met een andere Content-Type en een antwoord zonder
+  `contactherstelId` of `alLopend`, wordt 503 met "probeer het later opnieuw". Zonder
+  `nmc.chs.url` antwoordt het 501. `GET` en `PATCH .../contactherstellen/{contactherstelId}` antwoorden 501
+  (`Problems.notImplemented`), na de bodyvalidatie uit het contract. Alle drie hebben
+  `@Logboek`: het starten met de gehashte ontvanger als betrokkene, de andere twee voorlopig met
+  de dienstverlener.
+- `POST /api/nmc/v1/chs-callback`: het endpoint voor de terugmelding van de CHS
+  (`ChsCallbackController`). Het antwoordt 501, na de bodyvalidatie uit het contract. De CHS komt
+  net als NotifyNL niet over FSC: het endpoint heeft `@BuitenFsc`, en `ChsCallbackAuthFilter` laat
+  alleen een aanroep met het bearer token uit `nmc.chs.callback-bearer-token` door; zonder
+  ingesteld token wordt elke aanroep geweigerd.
 
 **Security headers.** Elk antwoord op de app-poort, ook een foutantwoord dat Quarkus zelf maakt
 (zoals de 413), draagt de headers uit de API Design Rules (transport security): `Strict-Transport-Security`, `X-Content-Type-Options`,
@@ -183,8 +196,8 @@ die grens geldt voor elk endpoint.
 
 **De dienstverlener komt uit het FSC-toegangstoken.** Een dienstverlener roept het NMC aan
 over FSC; de inway geeft het toegangstoken door in de header `Fsc-Authorization`.
-`FscToegangFilter` eist dat token op elke controller zonder `@BuitenFsc` (alleen de
-NotifyNL-callback heeft die annotatie). `FscTokenValidator` toetst
+`FscToegangFilter` eist dat token op elke controller zonder `@BuitenFsc` (alleen de callbacks
+van NotifyNL en de CHS hebben die annotatie). `FscTokenValidator` toetst
 de handtekening aan de JWKS van de Manager (`nmc.fsc.jwks-url`), `exp` en `nbf`, en of `iss`,
 `aud`, `gid` en `svc` de geconfigureerde uitgever, inway, groep en dienst zijn; een token voor
 een gedelegeerde verbinding (`act` met een ingevulde `sub`; OpenFSC laat die anders leeg) wordt
@@ -299,6 +312,9 @@ NotifyNL samen, of die van de webhook, niet korter zijn dan de lease. Wie de lea
 een time-out verhoogt, ziet dat dus bij het starten. De client van de Profielservice heeft nog
 geen eigen time-outs, geen grens op de hele aanroep en geen eigen verlenging van de lease, en
 valt buiten die controle; daar gelden de Quarkus-standaarden van 15 s verbinden en 30 s lezen.
+De CHS wordt niet vanuit een taak aangeroepen maar synchroon, terwijl de dienstverlener wacht, en
+valt dus buiten de lease. Haar client heeft wel time-outs (2 s verbinden, 10 s lezen), maar geen
+grens op de hele aanroep: een CHS die haar antwoord rekt, houdt de aanvraag langer open.
 
 Een time-out bij NotifyNL geldt als storing: de verzendtaak en de navraagtaak stellen uit met
 `nmc.taak.uitstel` zonder dat het een taakpoging kost.
@@ -405,8 +421,8 @@ Wissen is een wistaak, verwijderen een onderhoudstaak.
 ### Nog niet gebouwd
 
 - een endpoint om de status van één notificatie op te vragen;
-- contactherstel (alleen het contract staat er), en dus ook de keuze tussen herverzending en
-  contactherstel. Laat daar
+- contactherstel zelf: alleen het doorzetten van een start naar de CHS staat er, niet de status,
+  de verwerking van de terugmelding of de keuze tussen herverzending en contactherstel. Laat daar
   een uitbreidingspunt voor open en bouw het niet zonder afstemming;
 - de handler voor `ONGELDIG_MELDEN` (wacht op een operatie in het Profielservice-contract);
 - de Templating Service-koppeling: templates staan als vaste NotifyNL-template-IDs in
@@ -418,9 +434,10 @@ Wissen is een wistaak, verwijderen een onderhoudstaak.
 ## Technische stack
 
 - **Runtime:** Quarkus 3.40.1, Java 25; één Maven-module met wrapper `./mvnw`
-- **API:** contract-first uit `META-INF/openapi.yaml`, `META-INF/contactherstel-openapi.json`
-  en `openapi-callback/notifynl-callback-openapi.yaml`, Quarkus REST + Jackson
-- **Uitgaande clients:** quarkus-openapi-generator voor Profielservice en NotifyNL; één
+- **API:** contract-first uit `META-INF/openapi.yaml`, `META-INF/contactherstel-openapi.json`,
+  `openapi-callback/notifynl-callback-openapi.yaml` en `openapi-callback/chs-callback-openapi.yaml`,
+  Quarkus REST + Jackson
+- **Uitgaande clients:** quarkus-openapi-generator voor Profielservice, NotifyNL en CHS; één
   REST-client voor de webhooks van de dienstverleners, met de URL per aanroep (`@Url`)
 - **Persistentie:** PostgreSQL 18 + Hibernate ORM Panache + Flyway; in tests een embedded
   PostgreSQL (Zonky)
@@ -466,6 +483,14 @@ dummywaarden.
 Ook `quarkus.rest-client.profielservice.url` en `quarkus.rest-client.notify.url` hebben buiten
 `%test` geen default. Prod-config loopt via env-vars: zie [`zad-deploy.md`](zad-deploy.md).
 
+`nmc.chs.url` is optioneel: zonder url start de NMC geen contactherstel. Met een url zijn
+`nmc.chs.bearer-token` (het token naar de CHS) en `nmc.chs.link` (de `organisatie.link` bij elke
+start) verplicht, anders start de applicatie niet (`ConfigValidatie`). De url moet https zijn,
+behalve op `localhost` en `127.0.0.1`, en de link een volledig adres. Url en token gaan via
+`quarkus.rest-client.chs.url` en `quarkus.openapi-generator.chs_api_yaml.auth.bearer.bearer-token`
+naar de gegenereerde client. `nmc.chs.callback-bearer-token`, het token van de CHS op de
+callback, is optioneel: zonder wordt elke terugmelding geweigerd.
+
 ## Configuratie met een default
 
 Deze waarden hebben een default in `application.properties` en worden alleen per
@@ -478,6 +503,7 @@ hierboven; de volledige lijst env-vars voor ZAD in [`zad-deploy.md`](zad-deploy.
 | `nmc.fsc.klokmarge`, `nmc.fsc.jwks-timeout`, `nmc.fsc.jwks-bewaartijd`, `nmc.fsc.jwks-storingstolerantie` | klokverschil bij `exp` en `nbf`, time-out voor het verbinden met en elke leesactie op de JWKS, hoe lang een opgehaalde JWKS wordt bewaard, en hoe lang bewaarde sleutels na de eerste mislukte ophaling een storing bij de Manager overbruggen |
 | `nmc.taak.*` | interval, batch, lease en max-pogingen van de worker-lus, en het uitstel na een storing |
 | `quarkus.rest-client.notify.connect-timeout`, `quarkus.rest-client.notify.read-timeout` | time-out voor het verbinden met en het lezen van NotifyNL, in milliseconden (2000 en 10000); samen de grens op een hele aanroep; zie "Time-outs en de lease" |
+| `quarkus.rest-client.chs.connect-timeout`, `quarkus.rest-client.chs.read-timeout` | time-out voor het verbinden met en het lezen van de CHS, in milliseconden (2000 en 10000); geen grens op een hele aanroep, zie "Time-outs en de lease" |
 | `nmc.navraag.*` | momenten en bewaartermijn van NotifyNL |
 | `nmc.vaststelling.*` | termijn en callback-venster |
 | `nmc.receipt.klokmarge` | hoe ver het tijdstip van een receipt na de eigen klok of vóór het verzenden van de poging mag liggen |

@@ -49,6 +49,10 @@ public class Dienstverlener {
         return id;
     }
 
+    public String getOin() {
+        return oin;
+    }
+
     public String getNaam() {
         return naam;
     }
