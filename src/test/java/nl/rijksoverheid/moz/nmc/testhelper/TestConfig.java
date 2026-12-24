@@ -7,6 +7,7 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.Optional;
 import nl.rijksoverheid.moz.nmc.config.AfleverbewijsConfig;
+import nl.rijksoverheid.moz.nmc.config.ChsConfig;
 import nl.rijksoverheid.moz.nmc.config.FeedConfig;
 import nl.rijksoverheid.moz.nmc.config.FscConfig;
 import nl.rijksoverheid.moz.nmc.config.NotifyClientConfig;
@@ -158,6 +159,19 @@ public final class TestConfig {
         NotifyClientConfig config = mock(NotifyClientConfig.class);
         when(config.connectTimeout()).thenReturn(connectTimeoutMs);
         when(config.readTimeout()).thenReturn(readTimeoutMs);
+
+        return config;
+    }
+
+    public static ChsConfig chsUit() {
+        return chs(null, null, null);
+    }
+
+    public static ChsConfig chs(URI url, String bearerToken, URI link) {
+        ChsConfig config = mock(ChsConfig.class);
+        when(config.url()).thenReturn(Optional.ofNullable(url));
+        when(config.bearerToken()).thenReturn(Optional.ofNullable(bearerToken));
+        when(config.link()).thenReturn(Optional.ofNullable(link));
 
         return config;
     }

@@ -27,6 +27,7 @@ import java.util.UUID;
 import java.util.logging.Level;
 import nl.rijksoverheid.moz.nmc.FscIngeschakeldProfiel;
 import nl.rijksoverheid.moz.nmc.repository.BevestigingRepository;
+import nl.rijksoverheid.moz.nmc.service.feed.Cursorondertekening;
 import nl.rijksoverheid.moz.nmc.service.toegang.FscSleutelsOnbereikbaarException;
 import nl.rijksoverheid.moz.nmc.service.toegang.FscTokenValidator;
 import nl.rijksoverheid.moz.nmc.testhelper.FscManagerStub;
@@ -53,6 +54,9 @@ class FscToegangFilterTest {
     private static final String FEED = "/api/nmc/v1/notificaties/events";
     private static final String JWKS = "/api/nmc/v1/.well-known/jwks.json";
     private static final String CONTACTHERSTEL = "/api/nmc/v1/contactherstellen/" + UUID.randomUUID();
+    private static final String CHS_CALLBACK = "/api/nmc/v1/chs-callback";
+    private static final String CHS_TERUGMELDING =
+            "{\"contactherstelId\": \"" + UUID.randomUUID() + "\", \"status\": \"afgerond\"}";
 
     private static final UUID DV_A = UUID.fromString("00000000-0000-4000-8000-00000000000a");
     private static final UUID DV_B = UUID.fromString("00000000-0000-4000-8000-00000000000b");
@@ -78,6 +82,9 @@ class FscToegangFilterTest {
 
     @Inject
     BevestigingRepository bevestigingRepository;
+
+    @Inject
+    Cursorondertekening cursorondertekening;
 
     @InjectSpy
     FscTokenValidator validator;
@@ -299,6 +306,38 @@ class FscToegangFilterTest {
         assertEquals(DV_A, LeesHelper.notificatie(vanA).getDvId());
     }
 
+    // De cursor is ondertekend voor het OIN uit het token: een andere dienstverlener kan er niets mee.
+    @Test
+    void cursorVanEenAndereDienstverlener_geeft400BijLezenEnBevestigen() {
+        neemAan(OIN_A);
+        neemAan(OIN_B);
+        String vanA = metToken(OIN_A)
+                .when()
+                .get(FEED)
+                .then()
+                .statusCode(200)
+                .extract()
+                .path("cursor");
+
+        metToken(OIN_B)
+                .queryParam("cursor", vanA)
+                .when()
+                .get(FEED)
+                .then()
+                .statusCode(400)
+                .body("detail", equalTo(EventfeedController.ONGELDIGE_CURSOR_DETAIL));
+        metToken(OIN_B)
+                .contentType(ContentType.JSON)
+                .body("{\"cursor\": \"" + vanA + "\"}")
+                .when()
+                .put(FEED + "/bevestiging")
+                .then()
+                .statusCode(400);
+
+        assertEquals(Optional.empty(), bevestigdeCursor(DV_B, OIN_B));
+        metToken(OIN_A).queryParam("cursor", vanA).when().get(FEED).then().statusCode(200);
+    }
+
     @Test
     void bevestiging_schrijftAlleenDePositieVanDeEigenDienstverlener() {
         neemAan(OIN_A);
@@ -319,13 +358,44 @@ class FscToegangFilterTest {
                 .then()
                 .statusCode(204);
 
-        assertEquals(cursor, bevestigdeCursor(DV_A).orElseThrow());
-        assertEquals(Optional.empty(), bevestigdeCursor(DV_B));
+        assertEquals(cursor, bevestigdeCursor(DV_A, OIN_A).orElseThrow());
+        assertEquals(Optional.empty(), bevestigdeCursor(DV_B, OIN_B));
     }
 
     @Test
     void contactherstel_metToken_bereiktDeController() {
         metToken(OIN_A).when().get(CONTACTHERSTEL).then().statusCode(501);
+    }
+
+    // De CHS komt net als NotifyNL niet over FSC; de callback toetst alleen het eigen bearer-token.
+    @Test
+    void chsCallback_zonderFscToken_wordtAlleenOpHetEigenTokenGetoetst() {
+        given().contentType(ContentType.JSON)
+                .body(CHS_TERUGMELDING)
+                .header("Authorization", "Bearer test-chs-callback-token-niet-voor-productie")
+                .when()
+                .post(CHS_CALLBACK)
+                .then()
+                .statusCode(501);
+        given().contentType(ContentType.JSON)
+                .body(CHS_TERUGMELDING)
+                .when()
+                .post(CHS_CALLBACK)
+                .then()
+                .statusCode(401)
+                .body("detail", equalTo("Geldig bearer token vereist"));
+    }
+
+    // Een geldig FSC-token van een dienstverlener vervangt het token van de CHS niet.
+    @Test
+    void chsCallback_fscTokenVanEenDienstverlener_geeft401() {
+        metToken(OIN_A)
+                .contentType(ContentType.JSON)
+                .body(CHS_TERUGMELDING)
+                .when()
+                .post(CHS_CALLBACK)
+                .then()
+                .statusCode(401);
     }
 
     @Test
@@ -441,10 +511,10 @@ class FscToegangFilterTest {
         return UUID.fromString(id);
     }
 
-    private Optional<String> bevestigdeCursor(UUID dvId) {
+    private Optional<String> bevestigdeCursor(UUID dvId, String oin) {
         return QuarkusTransaction.requiringNew()
                 .call(() -> bevestigingRepository.findByIdOptional(dvId))
-                .map(bevestiging -> bevestiging.getCursor().codeer());
+                .map(bevestiging -> cursorondertekening.codeer(bevestiging.getCursor(), oin));
     }
 
     private RequestSpecification metToken(String oin) {

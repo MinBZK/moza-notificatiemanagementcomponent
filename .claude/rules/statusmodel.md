@@ -39,10 +39,13 @@ de klassen. Dit zijn de invarianten die je bij een wijziging niet mag breken.
 - **Een lease moet langer zijn dan de langste stap**, of de handler verlengt hem vóór die stap.
   Anders claimt een tweede pod dezelfde taak.
 - **Onderscheid een externe fout van een eigen fout.** Een externe storing (5xx,
-  verbindingsfout, 429) stelt uit zonder poging te verbruiken; alleen een fout in het verzoek
-  van de NMC kost een poging. Een onverwachte exception telt als poging. Uitzondering: een 400
-  van de Profielservice stelt uit, omdat een gewijzigd contract anders elke centrale
-  notificatie op een eindstatus zet.
+  verbindingsfout, 429) en een geweigerde toegang (401, 403) stellen uit zonder poging te
+  verbruiken; bij het verzenden tellen die van NotifyNL mee voor `Verzendpauze`, net als een 4xx
+  zonder het foutformaat van NotifyNL, want die komt van een gateway ervoor. Een 4xx van NotifyNL
+  zelf op het versturen geeft alleen een eindstatus als de melding zeker over de notificatie
+  gaat; elke andere stelt uit zonder poging. Een onverwachte exception telt als poging. Een 400
+  van de Profielservice stelt uit, omdat een gewijzigd contract anders elke centrale notificatie
+  op een eindstatus zet.
 - **Een query op `taak` noemt de `soort`**: de tabel is per soort gepartitioneerd.
 
 ## Ontvangen en terugmelden

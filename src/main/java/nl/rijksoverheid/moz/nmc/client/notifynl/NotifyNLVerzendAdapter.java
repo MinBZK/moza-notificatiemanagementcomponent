@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
+import java.util.function.BiPredicate;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.api.GetMessageDataApi;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.api.SendAMessageApi;
 import nl.rijksoverheid.moz.nmc.client.notifynl.generated.model.GetMultipleMessagesResponse;
@@ -32,7 +33,7 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
  * De adapter naar NotifyNL: verstuurt een e-mail, zoekt een eerdere verzending op de eigen referentie
  * en vraagt een afleverstatus op. Elke aanroep krijgt een vers JWT: de adapter bouwt het met
  * {@link NotifyNLJwtFactory} en zet het in {@link NotifyNLAuthorizationHolder}, waarna
- * {@link NotifyNLCredentialsProvider} het als bearer token meegeeft.
+ * {@link nl.rijksoverheid.moz.nmc.client.ClientCredentialsProvider} het als bearer token meegeeft.
  * <p>
  * Een aanroep duurt in totaal ten hoogste de connect- plus de read-time-out van de client; daarna
  * geldt NotifyNL als niet bereikbaar.
@@ -117,10 +118,12 @@ public class NotifyNLVerzendAdapter {
                             .map(n -> UUID.fromString(n.getId()))
                             .findFirst();
         } catch (WebApplicationException e) {
-            throw new NotifyNLVerzendException(
-                    "NotifyNL gaf status " + e.getResponse().getStatus() + " terug bij het zoeken op referentie", e);
+            throw foutstatus(
+                    "NotifyNL gaf status " + e.getResponse().getStatus() + " terug bij het zoeken op referentie",
+                    e,
+                    NotifyNLFoutmelding.body(e.getResponse()));
         } catch (ProcessingException e) {
-            throw new NotifyNLVerzendException("NotifyNL was niet bereikbaar bij het zoeken op referentie", e);
+            throw NotifyNLVerzendException.systeemfout("NotifyNL was niet bereikbaar bij het zoeken op referentie", e);
         } catch (IllegalArgumentException e) {
             throw NotifyNLVerzendException.onbruikbaarAntwoord(
                     "NotifyNL gaf een ongeldig notificatie-ID terug bij het zoeken op referentie", e);
@@ -130,7 +133,7 @@ public class NotifyNLVerzendAdapter {
     /**
      * Vraagt de afleverstatus van een verzending op, voor de navraag als de receipt uitblijft.
      *
-     * @return leeg als NotifyNL de verzending niet (meer) kent (404)
+     * @return leeg als NotifyNL de verzending niet (meer) kent: een 404 in het foutformaat van NotifyNL
      */
     public Optional<NotifyNLAfleverstatus> vraagStatusOp(@NotNull UUID notifyId)
             throws NotifyNLConfiguratieException, NotifyNLVerzendException {
@@ -140,21 +143,24 @@ public class NotifyNLVerzendAdapter {
             GetOneMessageResponse antwoord = wacht(getMessageDataApi.getMessageData(notifyId.toString()));
 
             if (antwoord == null || antwoord.getStatus() == null) {
-                throw new NotifyNLVerzendException("NotifyNL gaf geen status terug voor " + notifyId);
+                throw NotifyNLVerzendException.onbruikbaarAntwoord(
+                        "NotifyNL gaf geen status terug voor " + notifyId, null);
             }
 
             return Optional.of(new NotifyNLAfleverstatus(
                     antwoord.getStatus(),
                     tijdstip(antwoord.getCompletedAt(), antwoord.getSentAt(), antwoord.getCreatedAt())));
         } catch (WebApplicationException e) {
-            if (e.getResponse().getStatus() == 404) {
+            String body = NotifyNLFoutmelding.body(e.getResponse());
+
+            // Een 404 van een gateway ervoor zegt niets over de verzending.
+            if (e.getResponse().getStatus() == 404 && NotifyNLFoutmelding.heeftFoutformaat(body)) {
                 return Optional.empty();
             }
 
-            throw new NotifyNLVerzendException(
-                    "NotifyNL gaf status " + e.getResponse().getStatus() + " terug bij de navraag", e);
+            throw foutstatus("NotifyNL gaf status " + e.getResponse().getStatus() + " terug bij de navraag", e, body);
         } catch (ProcessingException e) {
-            throw new NotifyNLVerzendException("NotifyNL was niet bereikbaar bij de navraag", e);
+            throw NotifyNLVerzendException.systeemfout("NotifyNL was niet bereikbaar bij de navraag", e);
         }
     }
 
@@ -229,34 +235,78 @@ public class NotifyNLVerzendAdapter {
         } catch (WebApplicationException e) {
             Response response = e.getResponse();
             String body = NotifyNLFoutmelding.body(response);
-            throw new NotifyNLVerzendException(
-                    "NotifyNL gaf status " + response.getStatus() + " terug: "
-                            + NotifyNLFoutmelding.beschrijf(response, body),
-                    e,
-                    isAdresAfwijzing(response.getStatus(), body));
+            String melding = "NotifyNL gaf status " + response.getStatus() + " terug: "
+                    + NotifyNLFoutmelding.beschrijf(response, body);
+
+            if (isAdresAfwijzing(response.getStatus(), body)) {
+                throw NotifyNLVerzendException.adresAfgewezen(melding, e);
+            }
+
+            if (heeftFout(response.getStatus(), body, NotifyNLVerzendAdapter::isNotificatieAfwijzing)) {
+                throw NotifyNLVerzendException.notificatieAfgewezen(melding, e);
+            }
+
+            throw foutstatus(melding, e, body);
         } catch (ProcessingException e) {
             // Verbindingsfout of time-out: geen antwoord, dus ook geen status.
-            throw new NotifyNLVerzendException("NotifyNL was niet bereikbaar", e);
+            throw NotifyNLVerzendException.systeemfout("NotifyNL was niet bereikbaar", e);
         }
     }
 
-    // NotifyNL geeft een 400 voor meer dan het adres (onbekend template, ontbrekende personalisatie,
-    // een ontvanger buiten de team-key). Alleen een ValidationError op email_address gaat over het adres.
+    /**
+     * Deelt een foutstatus in als afwijzing van het verzoek of als systeemfout. Een 4xx zonder het foutformaat
+     * van NotifyNL komt van een gateway ervoor en zegt niets over het verzoek.
+     */
+    private static NotifyNLVerzendException foutstatus(String melding, WebApplicationException fout, String body) {
+        int status = fout.getResponse().getStatus();
+        boolean overHetVerzoek = status / 100 == 4
+                && status != 401
+                && status != 403
+                && status != 429
+                && NotifyNLFoutmelding.heeftFoutformaat(body);
+
+        return overHetVerzoek
+                ? NotifyNLVerzendException.afgewezen(melding, fout)
+                : NotifyNLVerzendException.systeemfout(melding, fout);
+    }
+
+    /**
+     * Of NotifyNL het e-mailadres afwijst. Het geeft een 400 voor meer dan het adres (onbekend template,
+     * ontbrekende personalisation, een ontvanger buiten de team-key); alleen een {@code ValidationError} op
+     * {@code email_address} gaat over het adres.
+     */
     static boolean isAdresAfwijzing(Response response) {
         return isAdresAfwijzing(response.getStatus(), NotifyNLFoutmelding.body(response));
     }
 
     private static boolean isAdresAfwijzing(int status, String body) {
+        return heeftFout(
+                status,
+                body,
+                (soort, melding) -> "ValidationError".equals(soort) && melding.startsWith("email_address"));
+    }
+
+    /**
+     * Of NotifyNL de gegevens van de notificatie afwijst, herkend aan de tekst omdat een foutcode ontbreekt.
+     * Neem alleen teksten op die zeker over die gegevens gaan: de notificatie eindigt erop.
+     */
+    private static boolean isNotificatieAfwijzing(String soort, String melding) {
+        return melding.startsWith("Missing personalisation")
+                || melding.startsWith("Your message is too long")
+                || melding.startsWith("Emails cannot be longer than")
+                || melding.startsWith("Your message is empty");
+    }
+
+    /** Of een 400 een fout bevat waarvan de soort en de melding aan {@code voorwaarde} voldoen. */
+    private static boolean heeftFout(int status, String body, BiPredicate<String, String> voorwaarde) {
         if (status != 400 || body == null) {
             return false;
         }
 
         try {
-            JsonNode fouten = OBJECT_MAPPER.readTree(body).path("errors");
-
-            for (JsonNode fout : fouten) {
-                if ("ValidationError".equals(fout.path("error").asText())
-                        && fout.path("message").asText().startsWith("email_address")) {
+            for (JsonNode fout : OBJECT_MAPPER.readTree(body).path("errors")) {
+                if (voorwaarde.test(
+                        fout.path("error").asText(), fout.path("message").asText())) {
                     return true;
                 }
             }

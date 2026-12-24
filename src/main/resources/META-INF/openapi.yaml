@@ -184,7 +184,9 @@ paths:
         Elk antwoord bevat een cursor. Geef die ongewijzigd mee bij de volgende aanroep om
         verder te lezen waar het vorige antwoord ophield; zonder cursor begint de pagina bij
         het oudste beschikbare event. Een lege pagina betekent dat er op dit moment niets
-        nieuws is.
+        nieuws is. De cursor is ondertekend en geldt alleen voor de Dienstverlener aan wie hij
+        is uitgegeven: een aangepaste cursor of die van een andere Dienstverlener krijgt 400.
+        Krijgt een ongewijzigde cursor toch 400, lees dan opnieuw zonder cursor.
 
         Events van dezelfde notificatie komen niet gegarandeerd op volgorde: verwerk per
         `subject` op `sequence` en negeer een lager volgnummer na een hoger.
@@ -272,7 +274,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventsResponse'
         '400':
-          description: De cursor is niet te ontleden, of `limiet` is geen geheel getal of kleiner dan 1
+          description: >-
+            De cursor is niet door het NMC aan deze Dienstverlener uitgegeven of is aangepast, of
+            `limiet` is geen geheel getal of kleiner dan 1. Krijgt een ongewijzigde cursor toch
+            400, lees dan opnieuw zonder cursor.
           content:
             application/problem+json:
               schema:
@@ -284,7 +289,8 @@ paths:
         '410':
           description: >-
             De cursor is vervallen: een ander cluster-epoch, onder het oudste beschikbare
-            event of boven de jongste transactie. Lees opnieuw zonder cursor.
+            event, boven de jongste transactie of van vóór de ondertekening. Lees opnieuw zonder
+            cursor.
           content:
             application/problem+json:
               schema:
@@ -311,8 +317,10 @@ paths:
         Legt vast tot welke cursor de Dienstverlener de events heeft verwerkt. De NMC bewaart
         per Dienstverlener één bevestiging en zet die alleen vooruit: een cursor die ouder is
         dan de bewaarde bevestiging verandert niets en krijgt toch `204`. Een vervallen cursor
-        (ander cluster-epoch, onder het oudste beschikbare event of boven de jongste transactie)
-        krijgt `410`. Bevestigen telt mee voor dezelfde aanroeplimiet als het lezen van de events.
+        (ander cluster-epoch, onder het oudste beschikbare event, boven de jongste transactie of
+        van vóór de ondertekening) krijgt `410`; een aangepaste cursor of die van een andere
+        Dienstverlener krijgt `400`. Krijgt een ongewijzigde cursor toch `400`, lees dan de feed
+        opnieuw zonder cursor en bevestig de cursor uit dat antwoord. Bevestigen telt mee voor dezelfde aanroeplimiet als het lezen van de events.
       tags:
         - Events
       requestBody:
@@ -332,7 +340,10 @@ paths:
                 type: string
               description: Versie van de API
         '400':
-          description: De cursor ontbreekt of is niet te ontleden
+          description: >-
+            De cursor ontbreekt, is aangepast of is niet door het NMC aan deze Dienstverlener
+            uitgegeven. Krijgt een ongewijzigde cursor toch 400, lees dan de feed opnieuw zonder
+            cursor.
           content:
             application/problem+json:
               schema:
@@ -716,7 +727,7 @@ components:
         cursor:
           type: string
           description: De cursor voor de volgende pagina; ongewijzigd mee te geven bij de volgende aanroep
-          example: MTo0MjoxMDQy
+          example: MTo0MjoxMDQy.2Z6_a4xN5Yxo4oUSWoXG3fBitjz2PSGgZsSqPQfkCls
 
     BevestigingRequest:
       type: object
@@ -731,9 +742,10 @@ components:
 
     CursorVervallenProblem:
       description: >-
-        De cursor is vervallen: het cluster-epoch in de cursor is niet het huidige, of de
-        cursor wijst onder het oudste beschikbare event of boven de jongste transactie. Lees
-        de feed opnieuw zonder cursor.
+        De cursor is vervallen: het cluster-epoch in de cursor is niet het huidige, de cursor
+        wijst onder het oudste beschikbare event of boven de jongste transactie, of hij heeft
+        geen handtekening omdat hij van vóór de ondertekening is. Lees de feed opnieuw zonder
+        cursor.
       allOf:
         - $ref: '#/components/schemas/Problem'
         - type: object

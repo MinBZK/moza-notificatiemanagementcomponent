@@ -1,0 +1,98 @@
+openapi: 3.0.3
+info:
+  title: NotificatieManagementComponent - terugmelding van de Contactherstelservice
+  description: |
+    Endpoint waarop de Contactherstelservice (CHS) een statuswijziging van een contactherstel
+    terugmeldt. Losse specificatie, apart van openapi.yaml, omdat de CHS het aanroept en niet een
+    Dienstverlener. De vorm van de terugmelding is een aanname: het conceptcontract met de CHS
+    noemt de terugmelding, deze NMC verwerkt haar nog niet.
+  version: 0.1.0
+  contact:
+    name: MijnOverheid Zakelijk Team
+    email: moza@minbzk.nl
+    url: https://github.com/MinBZK/moza-notificatiemanagementcomponent
+
+servers:
+  - url: https://nmc.example.nl
+    description: Productie (placeholder — invullen bij deployment)
+  - url: http://localhost:8081
+    description: Lokale ontwikkeling
+
+paths:
+  /api/nmc/v1/chs-callback:
+    post:
+      operationId: verwerkTerugmelding
+      summary: Statuswijziging van een contactherstel verwerken
+      description: |
+        Meldt de nieuwe status van een contactherstel dat de NMC bij de CHS heeft gestart. De NMC
+        verwerkt de terugmelding nog niet en antwoordt 501.
+      tags:
+        - ChsCallback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactherstelTerugmelding'
+      responses:
+        '204':
+          description: Terugmelding verwerkt
+          headers:
+            API-Version:
+              schema:
+                type: string
+              description: Versie van de API
+        '400':
+          description: Ongeldige aanvraag
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Ontbrekend of ongeldig toegangstoken
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '501':
+          description: De NMC verwerkt de terugmelding nog niet
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+components:
+  schemas:
+    ContactherstelTerugmelding:
+      type: object
+      description: De nieuwe status van een contactherstel
+      required:
+        - contactherstelId
+        - status
+      properties:
+        contactherstelId:
+          type: string
+          format: uuid
+          description: Het contactherstelId dat de CHS bij het starten teruggaf
+        status:
+          type: string
+          description: De nieuwe status van het contactherstel
+          enum: [gestart, afgeleverd, afgerond, ingetrokken, gefaald]
+
+    Problem:
+      type: object
+      description: Problem Details (RFC 9457)
+      properties:
+        type:
+          type: string
+          format: uri
+          default: "about:blank"
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri

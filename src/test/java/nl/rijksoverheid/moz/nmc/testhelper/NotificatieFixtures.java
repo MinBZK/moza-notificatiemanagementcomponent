@@ -41,6 +41,9 @@ public final class NotificatieFixtures {
     /** De dienstverlener uit migratie V8 en {@code nmc.dienstverlener.id} onder {@code %test}. */
     public static final UUID DV_ID = UUID.fromString("00000000-0000-4000-8000-000000000001");
 
+    /** Het OIN van die dienstverlener in migratie V8; de cursors in de tests worden ervoor ondertekend. */
+    public static final String DV_OIN = "00000000000000000000";
+
     private NotificatieFixtures() {}
 
     /**

@@ -54,11 +54,17 @@ Benodigde env-vars op die deployment:
 | `NOTIFY_CALLBACK_BEARER_TOKEN` | Token dat NotifyNL meestuurt op de receipt-callback; gelijk aan het token in het dashboard van NotifyNL ("API integration" → "Callbacks"). Ontbreekt hij, dan start de app niet |
 | `QUARKUS_REST_CLIENT_NOTIFY_URL` | NotifyNL-endpoint; `application.properties` heeft geen default (leeg buiten `%test`), dus verplicht per deployomgeving |
 | `QUARKUS_REST_CLIENT_PROFIELSERVICE_URL` | Profielservice-endpoint; idem, geen default, verplicht per deployomgeving |
+| `NMC_CHS_URL` | Optioneel. Adres van de Contactherstelservice (CHS), met https en zonder pad. Zonder url stuurt de NMC niets naar de CHS en antwoordt `POST /api/nmc/v1/contactherstellen` 501; met een url zijn de twee hieronder verplicht en start de app zonder niet |
+| `NMC_CHS_BEARER_TOKEN` | Token dat de NMC als bearer meestuurt op elke aanroep van de CHS |
+| `NMC_CHS_LINK` | Volledig adres (met `https://`) dat de CHS bij elke start als `organisatie.link` meekrijgt |
+| `NMC_CHS_CALLBACK_BEARER_TOKEN` | Optioneel. Token dat de CHS als bearer meestuurt op `POST /api/nmc/v1/chs-callback`. Zonder token weigert de NMC elke terugmelding |
 | `HASH_PEPPER` | Keyed HMAC pepper (mag niet leeg in prod) |
 | `NMC_KEK_HUIDIGE_VERSIE` | Versie van de KEK waarmee `Sleutelbeheer` nieuwe sleutels per notificatie wrapt (geheel getal, 1 of hoger). Ontbreekt hij, dan start de app niet |
-| `NMC_KEK_VERSIE_<n>` | KEK van versie `<n>`: base64 van precies 32 random bytes (bijvoorbeeld `openssl rand -base64 32`). Die van de huidige versie is verplicht; ontbreekt hij of is hij geen 32 bytes, dan start de app niet. Een versie houdt altijd dezelfde waarde: bij het opstarten pakt `KekOpstartcontrole` van elke versie tot drie sleutels uit van notificaties zonder eindstatus. Ontbreekt de versie, of gaat geen van die sleutels open (opnieuw gegenereerd, verkeerd geplakt, verkeerde omgeving), dan start de app niet; is het er maar één, dan alleen bij de huidige versie. Gaat een enkele sleutel niet open terwijl de KEK klopt, dan start de app wel: de melding in het log noemt de notificatie, en de verzendtaak zet die op `technisch-mislukt`, zodat de Dienstverlener het hoort. Een pod die bij het opstarten nog geen rijen onder een nieuwe versie zag en voor die versie een andere waarde heeft, zet de rijen van andere pods onder die versie op `technisch-mislukt`; zet een versie daarom in alle pods uit hetzelfde secret. Een rotatie gaat in twee deploys: eerst `NMC_KEK_VERSIE_<n+1>` toevoegen met `NMC_KEK_HUIDIGE_VERSIE` ongewijzigd, en pas als die volledig is uitgerold `NMC_KEK_HUIDIGE_VERSIE` verhogen. Anders wrapt een nieuwe pod onder een versie die een oude pod niet kent; zo'n oude pod start na een herstart niet meer. De onderhoudstaak herwrapt daarna de sleutels onder de oude versie. Een KEK-versie haal je pas weg als `SELECT count(*) FROM notificatie WHERE kek_versie = <n>` nul geeft, en nooit bij een rollback: staan er onder die versie nog notificaties zonder eindstatus, dan start de app niet, en de sleutels van de andere zijn niet meer te herwrappen |
+| `NMC_KEK_VERSIE_<n>` | KEK van versie `<n>`: base64 van precies 32 random bytes (bijvoorbeeld `openssl rand -base64 32`). Die van de huidige versie is verplicht; ontbreekt hij of is hij geen 32 bytes, dan start de app niet. Een versie houdt altijd dezelfde waarde: bij het opstarten pakt `KekOpstartcontrole` van elke versie tot drie sleutels uit van notificaties zonder eindstatus. Ontbreekt de versie, of gaat geen van die sleutels open (opnieuw gegenereerd, verkeerd geplakt, verkeerde omgeving), dan start de app niet; is het er maar één, dan alleen bij de huidige versie. Gaat een enkele sleutel niet open terwijl de KEK klopt, dan start de app wel: de melding in het log noemt de notificatie, en de verzendtaak zet die op `technisch-mislukt` (of op `bezorgstatus-onbekend` als er al een poging gepland is), zodat de Dienstverlener het hoort. Een pod die bij het opstarten nog geen rijen onder een nieuwe versie zag en voor die versie een andere waarde heeft, zet de rijen van andere pods onder die versie op `technisch-mislukt`; zet een versie daarom in alle pods uit hetzelfde secret. Een rotatie gaat in twee deploys: eerst `NMC_KEK_VERSIE_<n+1>` toevoegen met `NMC_KEK_HUIDIGE_VERSIE` ongewijzigd, en pas als die volledig is uitgerold `NMC_KEK_HUIDIGE_VERSIE` verhogen. Anders wrapt een nieuwe pod onder een versie die een oude pod niet kent; zo'n oude pod start na een herstart niet meer. De onderhoudstaak herwrapt daarna de sleutels onder de oude versie. Een KEK-versie haal je pas weg als `SELECT count(*) FROM notificatie WHERE kek_versie = <n>` nul geeft, en nooit bij een rollback: staan er onder die versie nog notificaties zonder eindstatus, dan start de app niet, en de sleutels van de andere zijn niet meer te herwrappen |
 | `NMC_AFLEVERBEWIJS_BEWAARTERMIJN` | Optioneel, default `365d`. Bewaartermijn van het afleverbewijs: daarna verwijdert de onderhoudstaak notificaties, pogingen en eventpartities. De wettelijke termijn is nog niet vastgesteld, dus per omgeving te kiezen; niet korter dan `NMC_WISSEN_TERMIJN`, anders start de app niet |
 | `NMC_WISSEN_TERMIJN`, `NMC_FEED_MAX_CURSORLEEFTIJD` | Optioneel, default `7d` en `30d`. Wistermijn van de sleutel na de eindstatus, en de leeftijd waarna een bevestiging of leverpositie het opruimen van het eventlog niet meer tegenhoudt (per dienstverlener te overschrijven met `dienstverlener.max_cursorleeftijd`) |
+| `NMC_NOTIFY_MAX_SYSTEEMFOUTEN`, `NMC_NOTIFY_PAUZE_WACHTTIJD` | Optioneel, default `5` en `1m`. Na hoeveel systeemfouten op rij bij het verzenden alle pods stoppen met verzenden en navragen, en hoe lang de eerste pauze duurt; zie de toelichting onder deze tabel |
+| `NMC_NOTIFY_AFWIJZING_UITSTEL` | Optioneel, default `1h`. Hoe lang een verzending wacht nadat NotifyNL haar weigerde om iets dat niet aan de notificatie hoeft te liggen; zie de toelichting onder deze tabel |
 | `NMC_WEBHOOK_JWT_PRIVATE_KEY` | RSA-sleutel waarmee de NMC de JWT op elke webhook-aanroep ondertekent: PKCS#8-PEM van minstens 2048 bits (`openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`) |
 | `NMC_WEBHOOK_JWT_KEY_ID` | Sleutel-id (`kid`) in de JWT-header en in `GET /api/nmc/v1/.well-known/jwks.json`. Kies bij een nieuwe sleutel een nieuwe id |
 | `NMC_WEBHOOK_JWT_EXTRA_PUBLIC_KEY`, `NMC_WEBHOOK_JWT_EXTRA_KEY_ID` | Optioneel, alleen tijdens een sleutelwissel: een tweede publieke RSA-sleutel (X.509-PEM, `openssl pkey -in sleutel.pem -pubout`) en zijn sleutel-id, die de JWKS naast de eigen sleutel publiceert. Zet beide of geen van beide; de stappen staan in `docs/architectuur.md` |
@@ -69,6 +75,7 @@ Benodigde env-vars op die deployment:
 | `NMC_FSC_UITGEVER`, `NMC_FSC_GROEP`, `NMC_FSC_DIENST` | De verwachte `iss` (het PeerID van de peer die de NMC aanbiedt), `gid` (de FSC-groep) en `svc` (de naam waaronder de NMC op de inway staat) van het token |
 | `NMC_FSC_INWAY_ADRES` | De verwachte `aud` van het token: het adres van de inway waarop de NMC is gepubliceerd, letterlijk zoals de Manager het in het token zet (bijvoorbeeld `https://inway.example.nl:443`). Een token voor een andere inway wordt geweigerd |
 | `QUARKUS_TLS_FSC_TRUST_STORE_PEM_CERTS`, `QUARKUS_TLS_FSC_KEY_STORE_PEM_0_CERT`, `QUARKUS_TLS_FSC_KEY_STORE_PEM_0_KEY` | Optioneel. De CA waarmee het certificaat van de Manager is ondertekend, en een clientcertificaat met sleutel als de Manager mTLS eist, elk als pad naar een PEM-bestand. Zonder gelden de CA's van de JVM en gaat er geen clientcertificaat mee |
+| `NMC_FEED_CURSOR_SLEUTEL` | Sleutel waarmee de NMC de cursor van de eventfeed en de header `Nmc-Cursor` van de webhook ondertekent, gebonden aan het OIN van de dienstverlener: base64 van precies 32 random bytes (bijvoorbeeld `openssl rand -base64 32`). Ontbreekt hij of is hij geen 32 bytes, dan start de app niet. Zet hem in alle pods uit hetzelfde secret: een cursor van een pod met een andere sleutel krijgt 400. Een nieuwe sleutel maakt elke uitgegeven cursor ongeldig, net als een nieuw OIN van een dienstverlener in het register voor diens cursors: de dienstverlener krijgt dan 400 en moet zelf opnieuw beginnen zonder cursor. Bij de eerste uitrol krijgt een cursor van vóór de ondertekening 410 |
 | `NMC_FEED_CLUSTER_EPOCH` | Optioneel, default `1`. Epoch in de cursor van de eventfeed. Beheer verhoogt hem na een herstel uit back-up of een promotie waarbij de transactie-id-reeks niet doorloopt, op alle pods tegelijk; een cursor met een ander epoch krijgt 410 |
 | `LOGBOEKDATAVERWERKING_ENABLED` | Verwerkingenlogging (LDV). `%prod` laat 'm leeg, dus verplicht per deployomgeving. **Voorlopig `false`**; op `true` zetten zodra de ClickHouse-config hieronder werkt |
 | `LOGBOEKDATAVERWERKING_CLICKHOUSE_ENDPOINT`, `_USERNAME`, `_PASSWORD`, `_DATABASE`, `_TABLE` | ClickHouse-sink voor LDV. Alleen nodig zodra `LOGBOEKDATAVERWERKING_ENABLED=true`; nu leeg te laten |
@@ -76,8 +83,28 @@ Benodigde env-vars op die deployment:
 > **Eis aan de omgeving, nog niet ingericht of gecontroleerd:** met `NMC_FSC_INGESCHAKELD=true`
 > moeten de endpoints voor dienstverleners op netwerkniveau alleen vanaf de inway bereikbaar zijn.
 > De NMC toetst het token, maar niet of de aanroeper het certificaat heeft waaraan het token
-> gebonden is; dat doet alleen de inway. Publiek blijft alleen
-> `/api/nmc/v1/notifynl-callback`.
+> gebonden is; dat doet alleen de inway. Buiten de inway om blijven alleen
+> `/api/nmc/v1/notifynl-callback` (publiek, voor NotifyNL) en `/api/nmc/v1/chs-callback` (voor
+> de CHS) bereikbaar.
+
+> **Bij een storing van NotifyNL** (geen antwoord, 401, 403, 429, 5xx, een 4xx van een
+> gateway ervoor of een onbruikbare `NOTIFY_API_KEY`) blijft de NMC notificaties aannemen, receipts verwerken en events leveren,
+> maar pauzeert het verzenden. Na elke pauze gaat één taak door als proef; mislukt die, dan
+> verdubbelt de pauze, tot ten hoogste een dag. Een notificatie die tijdens de pauze haar
+> `geldig_tot` passeert, eindigt daarna in `verlopen`. De metriek `nmc.notify.pauze` is 1 zolang
+> er een pauze is, `nmc.notify.systeemfouten` telt de fouten per pod en
+> `nmc.profielservice.geweigerd` de 401 en 403 van de Profielservice. `nmc.notify.pauze` blijft
+> ook na de wachttijd 1 tot NotifyNL weer een verzending verwerkt, ook als het die weigert. Zonder
+> aanbod kan een alarm dus blijven staan terwijl NotifyNL al terug is. Is de oorzaak verholpen,
+> dan hervat het verzenden vanzelf bij de volgende proef. Eerder hervatten kan met
+> `UPDATE verzendpauze SET gepauzeerd_tot = now();`: de volgende claim is dan de proef.
+
+> **Weigert NotifyNL een verzending om iets anders dan het adres of de gegevens** (een team-only
+> key, een service in trial mode of zonder e-mailrecht, een onbekend of verwijderd template, of een
+> melding die de NMC niet kent), dan wacht die notificatie steeds `NMC_NOTIFY_AFWIJZING_UITSTEL`,
+> zonder pauze voor de rest. Na het herstel gaat ze dus binnen die tijd, zolang `geldig_tot` niet
+> verstreken is. Elke weigering geeft een ERROR-regel met de melding van NotifyNL en telt in
+> `nmc.notify.uitgestelde-afwijzingen`.
 
 > De drie `QUARKUS_DATASOURCE_*` zijn geen env-vars maar **aliassen** op component `nmcapi`
 > (`zadctl alias list nmcapi`). Ze vertalen de variabelen die de `postgresql-database`-service

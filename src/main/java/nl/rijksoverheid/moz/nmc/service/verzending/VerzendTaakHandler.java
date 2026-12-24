@@ -27,6 +27,7 @@ import nl.rijksoverheid.moz.nmc.service.sleutel.OntsleutelenMisluktException;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakClaimer;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakHandler;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakUitkomst;
+import nl.rijksoverheid.moz.nmc.service.taak.Verzendpauze;
 
 /**
  * Verstuurt een aangenomen notificatie. Drie stappen: in een eigen transactie de overgang naar
@@ -41,7 +42,8 @@ import nl.rijksoverheid.moz.nmc.service.taak.TaakUitkomst;
  * eindigt de notificatie in {@code verlopen}; een poging die al bij NotifyNL ligt loopt door.
  * <p>
  * De aanroepen van de Profielservice en NotifyNL, en welke fout uitstelt, een poging kost of een eindstatus
- * geeft, liggen bij {@link Aflevering}; deze klasse voert die uitkomst uit. Een herclaim na een verlopen lease
+ * geeft, liggen bij {@link Aflevering}; deze klasse voert die uitkomst uit en meldt aan {@link Verzendpauze}
+ * wat ze over de aansluiting op NotifyNL zegt. Een herclaim na een verlopen lease
  * hergebruikt de poging, zodat {@link Aflevering} haar eerst op {@code reference} kan zoeken.
  */
 @ApplicationScoped
@@ -56,6 +58,7 @@ public class VerzendTaakHandler implements TaakHandler {
     private final Duration uitstel;
     private final NotifyNLNavraagmomenten notifyNLNavraagmomenten;
     private final Verzendbeleid verzendbeleid;
+    private final Verzendpauze verzendpauze;
     private final Clock clock;
 
     public VerzendTaakHandler(
@@ -68,7 +71,8 @@ public class VerzendTaakHandler implements TaakHandler {
             NotifyNLNavraagmomenten notifyNLNavraagmomenten,
             Verzendbeleid verzendbeleid,
             Clock clock,
-            TaakConfig config) {
+            TaakConfig config,
+            Verzendpauze verzendpauze) {
         this.overgangsfunctie = overgangsfunctie;
         this.pogingRepository = pogingRepository;
         this.taakRepository = taakRepository;
@@ -78,6 +82,7 @@ public class VerzendTaakHandler implements TaakHandler {
         this.uitstel = config.uitstel();
         this.notifyNLNavraagmomenten = notifyNLNavraagmomenten;
         this.verzendbeleid = verzendbeleid;
+        this.verzendpauze = verzendpauze;
         this.clock = clock;
     }
 
@@ -87,11 +92,11 @@ public class VerzendTaakHandler implements TaakHandler {
     }
 
     /**
-     * Een uitgeputte verzendtaak eindigt in {@code technisch-mislukt} (ADR 0024, beslispunt 2), zodat de
-     * Dienstverlener een eindstatus krijgt. Vanuit {@code aangenomen} loopt dat via
-     * {@code in-verzending}, omdat er geen directe overgang is. Dat geldt ook voor een herverzending die
-     * haar poging nooit kon aanmaken, en voor {@code in-verzending} zonder poging; anders plant de
-     * controletaak de verzending elke ronde opnieuw. Een notificatie die al verder is, houdt haar status.
+     * Geeft de notificatie van een uitgeputte verzendtaak een eindstatus: {@code bezorgstatus-onbekend} met
+     * een geplande poging, want de e-mail kan al bij NotifyNL liggen en een latere receipt corrigeert die
+     * status nog, en anders {@code technisch-mislukt}. De taak houdt niet bij of NotifyNL bereikt is, dus dat
+     * geldt ook als elke poging vóór het versturen strandde. Een notificatie die al verder is, houdt haar
+     * status.
      */
     @Override
     public boolean handelUitputtingAf(Taak taak) {
@@ -100,11 +105,19 @@ public class VerzendTaakHandler implements TaakHandler {
         boolean inVerzendingZonderPoging =
                 laatste.isEmpty() && notificatie.getStatus() == NotificatieStatus.IN_VERZENDING;
 
+        if (laatste.filter(p -> isInVerzending(notificatie, p)).isPresent()) {
+            // De poging blijft gepland, zodat een receipt haar NotifyNL-id en uitkomst nog kan vastleggen.
+            overgangsfunctie.voerUit(notificatie.getId(), NotificatieStatus.BEZORGSTATUS_ONBEKEND, null);
+
+            return true;
+        }
+
+        // Zonder eindstatus plant de controletaak de verzending elke ronde opnieuw, ook bij een herverzending die
+        // haar poging nooit kon aanmaken. Van aangenomen naar technisch-mislukt is er geen directe overgang.
         if (notificatie.getStatus() == NotificatieStatus.AANGENOMEN) {
             overgangsfunctie.voerUit(notificatie.getId(), NotificatieStatus.IN_VERZENDING, null);
         } else if (!inVerzendingZonderPoging
-                && laatste.filter(p -> isInVerzending(notificatie, p) || isHerverzendbaar(notificatie, p))
-                        .isEmpty()) {
+                && laatste.filter(p -> isHerverzendbaar(notificatie, p)).isEmpty()) {
             Log.infof(
                     "Notificatie %s staat inmiddels op %s; uitgeputte verzendtaak afgerond zonder overgang",
                     notificatie.getId(), notificatie.getStatus());
@@ -117,8 +130,11 @@ public class VerzendTaakHandler implements TaakHandler {
         return true;
     }
 
-    // De LDV-registratie van de verzending ontbreekt nog: de @Logboek-interceptor leest de headers
-    // van een REST-aanroep en werkt niet in een worker. Dat vraagt een eigen registratie-API.
+    /**
+     * Biedt de e-mail van de notificatie aan bij NotifyNL. De LDV-registratie daarvan ontbreekt nog: de
+     * {@code @Logboek}-interceptor leest de headers van een REST-aanroep en werkt niet in een worker. Dat
+     * vraagt een eigen registratie-API.
+     */
     @Override
     public TaakUitkomst voerUit(Taak taak, Lease lease) {
         Verzending verzending;
@@ -127,7 +143,7 @@ public class VerzendTaakHandler implements TaakHandler {
             verzending = QuarkusTransaction.requiringNew().call(() -> bereidVoor(taak));
         } catch (OntsleutelenMisluktException e) {
             return switch (Aflevering.bijOntsleutelfout(e, taak.getNotificatieId())) {
-                case Aflevering.Uitstel u -> uitgesteld(u.kostPoging());
+                case Aflevering.Uitstel u -> uitgesteld(u);
                 case Aflevering.NietMeerTeVerzenden() -> nietMeerTeVerzenden(taak);
             };
         }
@@ -138,14 +154,24 @@ public class VerzendTaakHandler implements TaakHandler {
 
         lease.verleng();
 
-        return switch (aflevering.lever(verzending, lease)) {
-            case Aflevering.Aangeboden(UUID notifyId) -> {
+        Aflevering.Uitkomst uitkomst = aflevering.lever(verzending, lease);
+
+        switch (uitkomst.aansluiting()) {
+            case WERKT -> verzendpauze.registreerVerstuurd();
+            case FAALT -> verzendpauze.registreerSysteemfout(taak);
+            case ONBEKEND -> {}
+        }
+
+        return switch (uitkomst) {
+            case Aflevering.Aangeboden a -> {
+                UUID notifyId = a.notifyId();
+
                 QuarkusTransaction.requiringNew().run(() -> rondVerzendingAf(taak, verzending, notifyId));
 
                 yield TaakUitkomst.alAfgerond();
             }
-            case Aflevering.Eindstatus(NotificatieStatus naar, Reden reden) -> rondAfAls(taak, verzending, naar, reden);
-            case Aflevering.Uitstel u -> uitgesteld(u.kostPoging());
+            case Aflevering.Eindstatus e -> rondAfAls(taak, verzending, e.naar(), e.reden());
+            case Aflevering.Uitstel u -> uitgesteld(u);
         };
     }
 
@@ -323,8 +349,9 @@ public class VerzendTaakHandler implements TaakHandler {
                         || notificatie.getStatus() == NotificatieStatus.VERZONDEN);
     }
 
-    private TaakUitkomst uitgesteld(boolean teltAlsPoging) {
-        return TaakUitkomst.uitgesteld(OffsetDateTime.now(clock).plus(uitstel), teltAlsPoging);
+    private TaakUitkomst uitgesteld(Aflevering.Uitstel u) {
+        return TaakUitkomst.uitgesteld(
+                OffsetDateTime.now(clock).plus(u.wachttijd().orElse(uitstel)), u.kostPoging());
     }
 
     /**

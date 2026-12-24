@@ -25,12 +25,15 @@ import nl.rijksoverheid.moz.nmc.service.receipt.ReceiptVerwerker;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakClaimer;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakHandler;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakUitkomst;
+import nl.rijksoverheid.moz.nmc.service.taak.Verzendpauze;
 
 /**
  * De afleverstatus-navraag: vraagt bij NotifyNL de status op van een poging waarvoor de receipt
  * uitblijft. Een uitkomst gaat door {@link ReceiptVerwerker}, zoals een receipt. Zonder uitkomst volgt
- * de volgende navraag volgens {@link NotifyNLNavraagmomenten}; een 404 of het einde van de bewaartermijn van
- * NotifyNL brengt de poging naar {@code onbekend} en de notificatie naar {@code bezorgstatus-onbekend}.
+ * de volgende navraag volgens {@link NotifyNLNavraagmomenten}; een 404 van NotifyNL zelf of het einde van zijn
+ * bewaartermijn brengt de poging naar {@code onbekend} en de notificatie naar {@code bezorgstatus-onbekend}.
+ * Een systeemfout telt in de metriek van {@link Verzendpauze}, niet voor de pauze zelf; een fout kost de
+ * taak nooit een poging.
  */
 @ApplicationScoped
 public class NotifyNLNavraagTaakHandler implements TaakHandler {
@@ -41,6 +44,7 @@ public class NotifyNLNavraagTaakHandler implements TaakHandler {
     private final TaakClaimer taakClaimer;
     private final NotifyNLVerzendAdapter verzendAdapter;
     private final NotifyNLNavraagmomenten notifyNLNavraagmomenten;
+    private final Verzendpauze verzendpauze;
     private final Duration uitstel;
     private final Clock clock;
 
@@ -51,6 +55,7 @@ public class NotifyNLNavraagTaakHandler implements TaakHandler {
             TaakClaimer taakClaimer,
             NotifyNLVerzendAdapter verzendAdapter,
             NotifyNLNavraagmomenten notifyNLNavraagmomenten,
+            Verzendpauze verzendpauze,
             Clock clock,
             TaakConfig config) {
         this.pogingRepository = pogingRepository;
@@ -59,6 +64,7 @@ public class NotifyNLNavraagTaakHandler implements TaakHandler {
         this.taakClaimer = taakClaimer;
         this.verzendAdapter = verzendAdapter;
         this.notifyNLNavraagmomenten = notifyNLNavraagmomenten;
+        this.verzendpauze = verzendpauze;
         this.uitstel = config.uitstel();
         this.clock = clock;
     }
@@ -83,6 +89,10 @@ public class NotifyNLNavraagTaakHandler implements TaakHandler {
         try {
             afleverstatus = verzendAdapter.vraagStatusOp(navraag.notifyId());
         } catch (NotifyNLConfiguratieException | NotifyNLVerzendException e) {
+            if (!(e instanceof NotifyNLVerzendException v) || v.isSysteemfout()) {
+                verzendpauze.registreerSysteemfout(taak);
+            }
+
             // Ook een navraag die blijft mislukken houdt op bij het einde van de bewaartermijn van NotifyNL.
             if (notifyNLNavraagmomenten
                     .volgende(navraag.verzondenOp(), OffsetDateTime.now(clock))

@@ -79,6 +79,9 @@ class ConfigMappingTest {
         "nmc.taak.max-pogingen, 0",
         "nmc.taak.metriek-verversing, -1s",
         "nmc.taak.uitstel, 0s",
+        "nmc.notify.max-systeemfouten, 0",
+        "nmc.notify.pauze-wachttijd, 0s",
+        "nmc.notify.afwijzing-uitstel, 0s",
         "nmc.webhook.interval, 0s",
         "nmc.webhook.bundel, 0",
         "nmc.webhook.max-mislukkingen, 0",
@@ -162,6 +165,10 @@ class ConfigMappingTest {
         waarden.put("nmc.fsc.dienst", "nmc");
         SmallRyeConfig config = bouw("prod", waarden);
 
+        NotifyConfig notify = config.getConfigMapping(NotifyConfig.class);
+        assertEquals(5, notify.maxSysteemfouten());
+        assertEquals(Duration.ofMinutes(1), notify.pauzeWachttijd());
+        assertEquals(Duration.ofHours(1), notify.afwijzingUitstel());
         FscConfig fsc = config.getConfigMapping(FscConfig.class);
         assertTrue(fsc.ingeschakeld(), "buiten dev en test staat de controle van het token aan");
         assertEquals(Duration.ofSeconds(30), fsc.klokmarge());
@@ -210,7 +217,43 @@ class ConfigMappingTest {
                 config.getConfigMapping(WissenConfig.class),
                 config.getConfigMapping(AfleverbewijsConfig.class),
                 config.getConfigMapping(FscConfig.class),
-                config.getConfigMapping(NotifyClientConfig.class));
+                config.getConfigMapping(NotifyClientConfig.class),
+                config.getConfigMapping(ChsConfig.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"nmc.chs.bearer-token", "nmc.chs.link"})
+    void chsUrlZonderVerplichteWaarde_weigertOpTeStarten(String sleutel) {
+        Map<String, String> waarden = new HashMap<>(SLEUTEL);
+        waarden.put(sleutel, "");
+        SmallRyeConfig config = bouw(waarden);
+
+        IllegalStateException fout = assertThrows(IllegalStateException.class, () -> validatie(config));
+
+        assertTrue(fout.getMessage().contains(sleutel), fout.getMessage());
+    }
+
+    // De REST-client en de credentials van de gegenereerde client lezen de waarden onder nmc.chs mee.
+    @Test
+    void chsWaarden_gaanNaarDeClient() {
+        SmallRyeConfig config = bouw(SLEUTEL);
+
+        assertEquals("https://chs.example.invalid", config.getValue("quarkus.rest-client.chs.url", String.class));
+        assertEquals(
+                "test-chs-token-niet-voor-productie",
+                config.getValue("quarkus.openapi-generator.chs_api_yaml.auth.bearer.bearer-token", String.class));
+    }
+
+    @Test
+    void chsZonderWaarden_laatDeClientLeeg() {
+        SmallRyeConfig config = bouw("dev", SLEUTEL);
+
+        assertTrue(config.getConfigMapping(ChsConfig.class).url().isEmpty());
+        assertTrue(config.getOptionalValue("quarkus.rest-client.chs.url", String.class)
+                .isEmpty());
+        assertTrue(
+                config.getOptionalValue("quarkus.openapi-generator.chs_api_yaml.auth.bearer.bearer-token", String.class)
+                        .isEmpty());
     }
 
     @Test
@@ -232,6 +275,7 @@ class ConfigMappingTest {
             return ConfigUtils.emptyConfigBuilder()
                     .withProfile(profiel)
                     .withMapping(TaakConfig.class)
+                    .withMapping(NotifyConfig.class)
                     .withMapping(WebhookConfig.class)
                     .withMapping(ControleConfig.class)
                     .withMapping(FeedConfig.class)
@@ -241,6 +285,7 @@ class ConfigMappingTest {
                     .withMapping(AfleverbewijsConfig.class)
                     .withMapping(FscConfig.class)
                     .withMapping(NotifyClientConfig.class)
+                    .withMapping(ChsConfig.class)
                     .withValidator(new BeanValidationConfigValidatorImpl())
                     .withSources(
                             new PropertiesConfigSource(ConfigMappingTest.class.getResource("/application.properties")))

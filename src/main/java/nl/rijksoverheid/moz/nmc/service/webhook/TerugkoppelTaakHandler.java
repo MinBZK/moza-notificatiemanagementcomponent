@@ -133,7 +133,7 @@ public class TerugkoppelTaakHandler implements TaakHandler {
         lease.verleng();
 
         try {
-            webhookDispatcher.lever(levering.url(), levering.events(), levering.cursor());
+            webhookDispatcher.lever(levering.url(), levering.events(), levering.cursor(), levering.oin());
         } catch (WebhookLeveringException e) {
             Log.warnf(
                     e,
@@ -175,7 +175,7 @@ public class TerugkoppelTaakHandler implements TaakHandler {
             webhookpositieRepository.bewaar(positie, nu());
             Log.infof(
                     "Webhook van dienstverlener %s geregistreerd; de levering begint na positie %s",
-                    dvId, positie.getPositie().codeer());
+                    dvId, positie.getPositie());
         }
 
         String url;
@@ -195,7 +195,7 @@ public class TerugkoppelTaakHandler implements TaakHandler {
                 .map(event -> NotificatieStatusEvent.of(event, eventfeed.source()))
                 .toList();
 
-        return new Levering(url, events, pagina.cursor(), max);
+        return new Levering(url, events, pagina.cursor(), dienstverlener.get().getOin(), max);
     }
 
     // Direct weer aan de beurt: er kunnen meer events klaarstaan dan in één bundel pasten.
@@ -248,6 +248,7 @@ public class TerugkoppelTaakHandler implements TaakHandler {
 
     private record OngeldigeUrl(String reden, int maxMislukkingen) implements Ronde {}
 
-    private record Levering(String url, List<NotificatieStatusEvent> events, Cursor cursor, int maxMislukkingen)
+    private record Levering(
+            String url, List<NotificatieStatusEvent> events, Cursor cursor, String oin, int maxMislukkingen)
             implements Ronde {}
 }

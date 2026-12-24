@@ -7,14 +7,22 @@ import nl.mijnoverheidzakelijk.ldv.logboekdataverwerking.Logboek;
 import nl.mijnoverheidzakelijk.ldv.logboekdataverwerking.LogboekContext;
 import nl.rijksoverheid.moz.nmc.api.contactherstel.ContactherstelApi;
 import nl.rijksoverheid.moz.nmc.api.contactherstel.model.ContactherstelStartRequest;
+import nl.rijksoverheid.moz.nmc.api.contactherstel.model.ContactherstelStartResponse;
 import nl.rijksoverheid.moz.nmc.api.contactherstel.model.ContactherstelWijzigingRequest;
 import nl.rijksoverheid.moz.nmc.helper.HashHelper;
 import nl.rijksoverheid.moz.nmc.helper.Problems;
 import nl.rijksoverheid.moz.nmc.service.DvProvider;
+import nl.rijksoverheid.moz.nmc.service.NotificatieNietGevondenException;
+import nl.rijksoverheid.moz.nmc.service.contactherstel.ChsAfwijzingException;
+import nl.rijksoverheid.moz.nmc.service.contactherstel.ChsStoringException;
+import nl.rijksoverheid.moz.nmc.service.contactherstel.ContactherstelNietBeschikbaarException;
+import nl.rijksoverheid.moz.nmc.service.contactherstel.ContactherstelService;
 
 /**
- * Contactherstel starten, opvragen en afronden of intrekken. Het contract staat vast, de uitvoering
- * is er nog niet: elke operatie antwoordt 501, na het zetten van de betrokkene voor het logboek.
+ * Contactherstel starten, opvragen en afronden of intrekken. Starten zet de aanvraag voor een eigen
+ * notificatie door naar de Contactherstelservice (CHS) en antwoordt met het antwoord van de CHS; is er
+ * geen CHS ingesteld, dan antwoordt het 501. Opvragen en bijwerken zijn er nog niet en antwoorden altijd
+ * 501. Elke operatie zet eerst de betrokkene voor het logboek.
  */
 public class ContactherstelController implements ContactherstelApi {
 
@@ -23,11 +31,17 @@ public class ContactherstelController implements ContactherstelApi {
     private final LogboekContext logboekContext;
     private final HashHelper hashHelper;
     private final DvProvider dvProvider;
+    private final ContactherstelService contactherstelService;
 
-    public ContactherstelController(LogboekContext logboekContext, HashHelper hashHelper, DvProvider dvProvider) {
+    public ContactherstelController(
+            LogboekContext logboekContext,
+            HashHelper hashHelper,
+            DvProvider dvProvider,
+            ContactherstelService contactherstelService) {
         this.logboekContext = logboekContext;
         this.hashHelper = hashHelper;
         this.dvProvider = dvProvider;
+        this.contactherstelService = contactherstelService;
     }
 
     @Override
@@ -36,7 +50,25 @@ public class ContactherstelController implements ContactherstelApi {
         logboekContext.setDataSubjectId(hashHelper.hashIdentifier(contactherstelStartRequest.getIdentificatieNummer()));
         logboekContext.setDataSubjectType(String.valueOf(contactherstelStartRequest.getIdentificatieType()));
 
-        throw nietGeimplementeerd("Contactherstel starten");
+        try {
+            ContactherstelService.Uitkomst uitkomst = contactherstelService.start(contactherstelStartRequest);
+
+            return Response.accepted(new ContactherstelStartResponse()
+                            .contactherstelId(uitkomst.contactherstelId())
+                            .alLopend(uitkomst.alLopend()))
+                    .build();
+        } catch (ContactherstelNietBeschikbaarException e) {
+            throw nietGeimplementeerd("Contactherstel starten");
+        } catch (NotificatieNietGevondenException e) {
+            throw Problems.badRequest("Contactherstel niet gestart", "Het notificatieId is onbekend");
+        } catch (ChsAfwijzingException e) {
+            throw Problems.badRequest(
+                    "Contactherstel niet gestart", "De Contactherstelservice heeft de aanvraag afgewezen");
+        } catch (ChsStoringException e) {
+            throw Problems.serviceUnavailable(
+                    "Contactherstel niet gestart",
+                    "De Contactherstelservice is tijdelijk niet beschikbaar; probeer het later opnieuw");
+        }
     }
 
     @Override

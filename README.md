@@ -19,8 +19,13 @@ asynchrone bezorgstatus:
 4. Is er geen partij of geen e-mailadres, of weigert NotifyNL het adres, dan eindigt
    de notificatie in `niet-bezorgbaar`. Een storing bij de Profielservice of NotifyNL, ook
    een geweigerde key of toegang (401, 403) of een 400 van de Profielservice, stelt de taak
-   uit; een fout in het verzoek van de NMC aan NotifyNL kost een poging, en na
-   `nmc.taak.max-pogingen` eindigt de notificatie in `technisch-mislukt`.
+   uit; na `nmc.notify.max-systeemfouten` systeemfouten op rij bij het verzenden pauzeert de
+   NMC alle aanroepen van NotifyNL. Keurt NotifyNL de gegevens van de notificatie af, zoals een
+   ontbrekende personalisation, dan eindigt ze direct in `technisch-mislukt`. Elke andere 4xx van
+   NotifyNL op het versturen kan aan de configuratie van de NMC liggen (API-key, service of
+   template) en stelt de taak uit met `nmc.notify.afwijzing-uitstel`. Een antwoord zonder
+   bruikbaar id kost een poging, en na `nmc.taak.max-pogingen` eindigt de notificatie in
+   `bezorgstatus-onbekend`, omdat de e-mail al bij NotifyNL kan liggen.
 5. NotifyNL roept asynchroon `POST /api/nmc/v1/notifynl-callback` aan met de
    bezorgstatus (delivery receipt).
 6. De NMC legt de uitkomst op de verzendpoging vast en voert de bijbehorende
@@ -148,7 +153,7 @@ Geïmplementeerde componenten zijn vetgedrukt; de rest is toekomstig ontwerp.
 | **Webhook-adapter** | Webhook-client (CloudEvents NL GOV) | Doet de POST naar de webhook: één poging, zonder herhaling. |
 | **Verzendverwerker** | Worker (`TaakWorker`, `TaakClaimer`) | Claimt taken uit de takentabel met `SKIP LOCKED`, verdeeld over dienstverleners en binnen het verzendbudget, en geeft ze aan de handler per soort. |
 | **Wistaak en onderhoudstaak** | Taakhandlers (`WisTaakHandler`, `OnderhoudTaakHandler`, `EventlogPartitiebeheer`) | Wissen de sleutel per notificatie na de wistermijn; maken en verwijderen eventpartities, herwrappen sleutels na een KEK-rotatie en verwijderen notificaties na de bewaartermijn van het afleverbewijs. |
-| **notificatiedatabase** | PostgreSQL | Slaat notificaties met hun status, de verzendpogingen, het eventlog, de takentabel, het verzendbudget en het dienstverlenerregister op. |
+| **notificatiedatabase** | PostgreSQL | Slaat notificaties met hun status, de verzendpogingen, het eventlog, de takentabel, het verzendbudget, de verzendpauze en het dienstverlenerregister op. |
 | **Decentrale-regie-API** | REST (controller) | Inbound endpoint voor het decentraal profiel: intake op het meegegeven e-mailadres, zonder Profielservice-lookup. |
 | **Eventfeed-API** | REST (controller) | `GET /notificaties/events`, de bevestiging en de JWKS. |
 | Adres-adapter | Client | Haalt een postadres op bij KvK Handelsregister of BRP als fallback bij contactherstel. |
@@ -198,6 +203,8 @@ Het datamodel volgt ADR 0024 (georkestreerde state machine met eventlog):
   tokens; het verzenden en de navraag claimen ertegen. Elk heeft een reservering
   (`verzend_tokens`, `navraag_tokens`) die de ander laat staan; de rest is voor wie
   het eerst claimt.
+- **`verzendpauze`** is een rij per Notify-service met het aantal systeemfouten op rij en
+  tot wanneer de aanroepen van NotifyNL gepauzeerd zijn. Elke pod leest hem bij het claimen.
 - **`bevestiging`** is per dienstverlener de feedcursor die hij zelf terugschrijft;
   hij gaat alleen vooruit.
 - **`webhookpositie`** is per dienstverlener het laatst aan de webhook geleverde
@@ -272,7 +279,8 @@ een OIN dat niet is aangesloten `403`. Lokaal en in de tests staat die controle 
   met het bestaande `notificatieId` en maakt geen tweede notificatie.
 - **`GET /notificaties/events?cursor=&limiet=`**: de events van de eigen
   notificaties als CloudEvents, in commitvolgorde, met de cursor voor de volgende
-  pagina. Zonder cursor vanaf het oudste beschikbare event. `400` bij een ongeldige
+  pagina. Zonder cursor vanaf het oudste beschikbare event. De cursor is ondertekend en
+  geldt alleen voor de eigen Dienstverlener: `400` bij een aangepaste of andermans
   cursor, `410` bij een vervallen cursor (begin dan zonder cursor), `429` met `Retry-After`
   bij de aanroeplimiet. Verwerk per `subject` op `sequence`: de feed garandeert geen
   volgorde binnen één notificatie. Het onderhoud spaart alleen oude events waar een
@@ -342,7 +350,7 @@ daar niet in staat.
 
 ## OpenAPI-specificatie & codegen
 
-Het contract van `/api/nmc/v1` is **spec-first** en bestaat uit drie losse
+Het contract van `/api/nmc/v1` is **spec-first** en bestaat uit vier losse
 specificaties:
 
 - `src/main/resources/META-INF/openapi.yaml`: `POST /centraal/notificaties`,
@@ -351,9 +359,13 @@ specificaties:
 - `src/main/resources/openapi-callback/notifynl-callback-openapi.yaml`: `POST
   /notifynl-callback`, in een eigen bestand omdat NotifyNL hier de aanroeper is in
   plaats van een Dienstverlener.
+- `src/main/resources/openapi-callback/chs-callback-openapi.yaml`: `POST /chs-callback`, waarop
+  de Contactherstelservice (CHS) een statuswijziging terugmeldt; om dezelfde reden een eigen
+  bestand. Het endpoint is net als dat van NotifyNL met een eigen bearer token beveiligd en
+  antwoordt nog 501.
 - `src/main/resources/META-INF/contactherstel-openapi.json`: `POST /contactherstellen` en
-  `GET` en `PATCH /contactherstellen/{contactherstelId}`. Een conceptcontract; de endpoints
-  antwoorden nog 501.
+  `GET` en `PATCH /contactherstellen/{contactherstelId}`. Een conceptcontract; starten zet de
+  aanvraag door naar de CHS, opvragen en bijwerken antwoorden nog 501.
 
 - Quarkus serveert `openapi.yaml` via `/q/openapi` en
   `/q/swagger-ui` (SmallRye OpenAPI pikt automatisch een bestand met die naam
@@ -365,25 +377,28 @@ specificaties:
   Het document is zonder token en vanaf elk domein te lezen (`Access-Control-Allow-Origin: *`);
   hoe de NMC zich tot de API Design Rules en het CloudEvents-profiel verhoudt, staat in
   [`docs/standaarden.md`](docs/standaarden.md).
-  `notifynl-callback-openapi.yaml` staat bewust buiten `META-INF/` en wordt dus **niet**
-  via swagger-ui getoond; die is alleen input voor de codegen hieronder.
-- Bij elke build genereert de `openapi-generator-maven-plugin` (drie losse
+  De contracten in `openapi-callback/` staan bewust buiten `META-INF/` en worden dus **niet**
+  via swagger-ui getoond; ze zijn alleen input voor de codegen hieronder.
+- Bij elke build genereert de `openapi-generator-maven-plugin` (vier losse
   `<execution>`s, één per spec) hieruit de JAX-RS-interfaces
   (`nl.rijksoverheid.moz.nmc.api.CentraleNotificatiesApi`, `DecentraleNotificatiesApi`,
   `EventsApi` en `SleutelsApi`,
   `nl.rijksoverheid.moz.nmc.notifynlcallback.api.NotifyNlCallbackApi`,
+  `nl.rijksoverheid.moz.nmc.chscallback.api.ChsCallbackApi`,
   `nl.rijksoverheid.moz.nmc.api.contactherstel.ContactherstelApi`) en de
   request/response-modellen (`nl.rijksoverheid.moz.nmc.api.model.*`,
   `nl.rijksoverheid.moz.nmc.notifynlcallback.api.model.*`,
+  `nl.rijksoverheid.moz.nmc.chscallback.api.model.*`,
   `nl.rijksoverheid.moz.nmc.api.contactherstel.model.*`) in
   `target/generated-sources/openapi` (niet ingecheckt).
   `CentraleNotificatieController`, `DecentraleNotificatieController`,
-  `EventfeedController`, `SleutelsController` en `ContactherstelController` (package `controller`) en `NotifyNLCallbackController` (package
-  `notifynlcallback.controller`) implementeren de gegenereerde interfaces.
+  `EventfeedController`, `SleutelsController` en `ContactherstelController` (package `controller`),
+  `NotifyNLCallbackController` (package `notifynlcallback.controller`) en `ChsCallbackController`
+  (package `chscallback.controller`) implementeren de gegenereerde interfaces.
 
 Om een contract aan te passen: wijzig `META-INF/openapi.yaml`,
-`META-INF/contactherstel-openapi.json` of
-`openapi-callback/notifynl-callback-openapi.yaml` en draai een build (`./mvnw compile`,
+`META-INF/contactherstel-openapi.json` of een contract in `openapi-callback/` en draai een
+build (`./mvnw compile`,
 `test` of `quarkus:dev`); de gegenereerde interfaces/modellen worden
 automatisch bijgewerkt (en, voor `openapi.yaml` en het contactherstelcontract, ook de swagger-ui).
 
@@ -410,7 +425,7 @@ draait de migratie niet automatisch bij opstarten
 > `docker-compose.yml`, dan claimen beide standaard hostpoort 5432; start ze niet
 > gelijktijdig op dezelfde poort.
 
-De applicatie roept de Profielservice en NotifyNL aan via gegenereerde REST
+De applicatie roept de Profielservice, NotifyNL en de CHS aan via gegenereerde REST
 clients (zie "OpenAPI-specificatie & codegen" hierboven), geconfigureerd in
 `src/main/resources/application.properties`:
 
@@ -427,6 +442,15 @@ clients (zie "OpenAPI-specificatie & codegen" hierboven), geconfigureerd in
   Die som moet korter zijn dan `nmc.taak.lease`, anders start de applicatie niet; zie
   "Time-outs en de lease" in
   [`docs/architectuur.md`](docs/architectuur.md).
+- `nmc.chs.url`, `nmc.chs.bearer-token` en `nmc.chs.link`: adres van en token voor de
+  Contactherstelservice, en de `organisatie.link` die bij elke start meegaat. Zonder url start
+  de NMC geen contactherstel; met een url zijn token en link verplicht. De url moet https zijn,
+  behalve op `localhost` en `127.0.0.1`, en de link een volledig adres. Lokaal kan de url naar de
+  CHS-mock in `../moza-mock` wijzen (`mappings/chs.json`), die een token eist maar niet
+  controleert welk.
+- `nmc.chs.callback-bearer-token`: het bearer token waarmee de CHS zich
+  authenticeert op het `/chs-callback`-endpoint. Zonder waarde wordt elke
+  terugmelding geweigerd.
 - `notify.callback.bearer-token`: het bearer token waarmee NotifyNL zich
   authenticeert op het `/notifynl-callback`-endpoint. Staat leeg in de
   repository; zonder waarde start de applicatie niet op. Lokaal in te vullen
@@ -450,6 +474,10 @@ clients (zie "OpenAPI-specificatie & codegen" hierboven), geconfigureerd in
   en de sleutel-id in de JWKS. Leeg in de repository; zonder waarde start de
   applicatie niet op. Lokaal een sleutel maken met
   `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`.
+- `nmc.feed.cursor-sleutel`: de sleutel waarmee de NMC de cursor van de feed en de webhook
+  ondertekent, als base64 van 32 bytes. Leeg in de repository; zonder waarde start de
+  applicatie niet op. Lokaal een sleutel maken met `openssl rand -base64 32`. Een andere sleutel
+  maakt de uitgegeven cursors ongeldig.
 
 Start de applicatie in dev mode:
 
@@ -457,14 +485,17 @@ Start de applicatie in dev mode:
 ./mvnw quarkus:dev
 ```
 
-Voor `./mvnw test` worden de Profielservice- en NotifyNL-clients gemockt en levert
-de webhook aan een testendpoint in de applicatie zelf; hiervoor is geen draaiende
-externe service nodig.
+Voor `./mvnw test` worden de Profielservice-, NotifyNL- en CHS-clients gemockt, praat
+`ChsClientIntegratieTest` met een nep-CHS die de test zelf start, en levert de webhook aan
+een testendpoint in de applicatie zelf; hiervoor is geen draaiende externe service nodig.
 
 Bovenstaande draait de app in **dev-mode** (`%dev`-profiel: Postgres uit
 `podman compose`, Flyway migreert automatisch). Wil je in plaats daarvan de
 **container-image** lokaal bouwen en draaien (prod-profiel, zoals op ZAD), zie
 [`docs/lokaal-testen.md`](docs/lokaal-testen.md).
+
+De Helm-chart en de instellingen voor Kubernetes (**Fundament**) staan in een eigen repo:
+[`moza-nmc-fundament`](https://code.digitaledienst.overheid.nl/moza/moza-nmc-fundament).
 
 ## Status & vervolgstappen
 
@@ -472,7 +503,7 @@ De NMC implementeert de centraal- en decentraal-profiel happy-flows inclusief de
 asynchrone bezorgstatus, de eventfeed en de webhook, zoals beschreven onder
 "Geïmplementeerde functionaliteit". De aanname is asynchroon (202) met een
 verzendtaak. Blijft de receipt uit, dan vraagt de navraag de status op bij NotifyNL
-(na 1, 6 en 24 uur, daarna dagelijks tot de bewaartermijn van NotifyNL; een 404 of het
+(na 1, 6 en 24 uur, daarna dagelijks tot de bewaartermijn van NotifyNL; een 404 van NotifyNL zelf of het
 einde van die termijn geeft `bezorgstatus-onbekend`). Een `bezorgd` wordt na de
 vaststellingstermijn (7 dagen plus het callback-venster) `definitief-bezorgd`. Een
 tijdelijke of technische fout geeft een herverzending na `nmc.beleid.herverzend-wachttijd`

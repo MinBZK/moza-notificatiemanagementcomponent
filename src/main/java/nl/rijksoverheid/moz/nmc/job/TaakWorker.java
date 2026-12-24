@@ -202,15 +202,25 @@ public class TaakWorker {
 
         for (Taak taak : taken) {
             voerUit(handler, taak);
+            taakClaimer.sluitProefAf(taak);
         }
 
         return taken.size();
     }
 
-    // Alleen een fout in de handler kost een poging. Een fout in de boekhouding ervoor of erna laat de
-    // taak staan; hij komt terug zodra zijn lease verloopt.
+    /**
+     * Voert één geclaimde taak uit, tenzij ze op een pauze van NotifyNL moet wachten. Alleen een fout in de
+     * handler kost een poging; na een fout in de boekhouding komt de taak terug zodra haar lease verloopt.
+     */
     private void voerUit(TaakHandler handler, Taak taak) {
         try {
+            // NotifyNL werd gepauzeerd terwijl deze batch liep: de taak houdt haar due en dus haar plaats.
+            if (taakClaimer.moetWachten(taak)) {
+                taakClaimer.stelUit(taak, taak.getDue(), false);
+
+                return;
+            }
+
             // De batch deelt één lease; een taak waar de worker pas laat aan toekomt, kan intussen door
             // een andere worker geclaimd zijn en wordt dan overgeslagen.
             taakClaimer.verleng(taak);
@@ -219,7 +229,7 @@ public class TaakWorker {
 
             return;
         } catch (RuntimeException e) {
-            Log.warnf(e, "Lease van taak %s/%s kon niet worden verlengd", taak.getTaakSoort(), taak.getId());
+            Log.warnf(e, "Uitvoering van taak %s/%s kon niet worden voorbereid", taak.getTaakSoort(), taak.getId());
 
             return;
         }

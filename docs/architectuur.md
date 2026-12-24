@@ -136,11 +136,24 @@ ook alleen een identificatie doorgeven en de NMC de regie laten.
   eventfeed, zie hieronder.
 - `GET /api/nmc/v1/.well-known/jwks.json`: de publieke sleutel van de webhook-JWT, en tijdens
   een sleutelwissel een tweede.
-- `POST /api/nmc/v1/contactherstellen` en `GET` en `PATCH .../contactherstellen/{contactherstelId}`:
-  alleen het contract en `ContactherstelController`. Elke operatie antwoordt 501
-  (`Problems.notImplemented`), na de bodyvalidatie uit het contract. Alle drie hebben `@Logboek`:
-  het starten met de gehashte ontvanger als betrokkene, de andere twee met de dienstverlener,
-  omdat het contactherstel niet wordt opgeslagen en de ontvanger dus niet op te zoeken is.
+- `POST /api/nmc/v1/contactherstellen`: `ContactherstelService` zet de aanvraag ongewijzigd door
+  naar de Contactherstelservice (CHS), met het OIN en de naam van de dienstverlener als
+  organisatie, en de controller antwoordt 202 met het antwoord van de CHS. Dat kan alleen voor een
+  notificatie die de dienstverlener zelf aanbood: een onbekend `notificatieId` en dat van een
+  andere dienstverlener geven dezelfde 400, zodat niet te zien is of het bestaat. Verder toetst en
+  bewaart de NMC niets. Een 404 van de CHS met Content-Type `application/problem+json` (geen profiel)
+  is een afwijzing (`ChsAfwijzingException`) en wordt 400, zonder de reden in het antwoord; elke
+  andere fout, ook een 404 met een andere Content-Type en een antwoord zonder
+  `contactherstelId` of `alLopend`, wordt 503 met "probeer het later opnieuw". Zonder
+  `nmc.chs.url` antwoordt het 501. `GET` en `PATCH .../contactherstellen/{contactherstelId}` antwoorden 501
+  (`Problems.notImplemented`), na de bodyvalidatie uit het contract. Alle drie hebben
+  `@Logboek`: het starten met de gehashte ontvanger als betrokkene, de andere twee voorlopig met
+  de dienstverlener.
+- `POST /api/nmc/v1/chs-callback`: het endpoint voor de terugmelding van de CHS
+  (`ChsCallbackController`). Het antwoordt 501, na de bodyvalidatie uit het contract. De CHS komt
+  net als NotifyNL niet over FSC: het endpoint heeft `@BuitenFsc`, en `ChsCallbackAuthFilter` laat
+  alleen een aanroep met het bearer token uit `nmc.chs.callback-bearer-token` door; zonder
+  ingesteld token wordt elke aanroep geweigerd.
 
 **Logboek Dataverwerkingen.** Elk endpoint behalve de JWKS heeft `@Logboek` met een
 verwerkingsactiviteit uit `Verwerkingsactiviteiten`: een URN die in het register van
@@ -195,8 +208,8 @@ die grens geldt voor elk endpoint.
 
 **De dienstverlener komt uit het FSC-toegangstoken.** Een dienstverlener roept het NMC aan
 over FSC; de inway geeft het toegangstoken door in de header `Fsc-Authorization`.
-`FscToegangFilter` eist dat token op elke controller zonder `@BuitenFsc` (alleen de
-NotifyNL-callback heeft die annotatie). `FscTokenValidator` toetst
+`FscToegangFilter` eist dat token op elke controller zonder `@BuitenFsc` (alleen de callbacks
+van NotifyNL en de CHS hebben die annotatie). `FscTokenValidator` toetst
 de handtekening aan de JWKS van de Manager (`nmc.fsc.jwks-url`), `exp` en `nbf`, en of `iss`,
 `aud`, `gid` en `svc` de geconfigureerde uitgever, inway, groep en dienst zijn; een token voor
 een gedelegeerde verbinding (`act` met een ingevulde `sub`; OpenFSC laat die anders leeg) wordt
@@ -252,7 +265,8 @@ eigen sleutel per notificatie, gewrapt met de KEK): bij decentrale regie het
 e-mailadres van de aanroeper, bij centrale regie het identificerend nummer, nooit het
 adres uit de Profielservice. Bij het opstarten toetst `KekOpstartcontrole` de geconfigureerde
 KEK's aan de sleutels die al in de database staan; een notificatie waarvan de sleutel daarna toch
-niet opengaat, eindigt bij het verzenden in `technisch-mislukt`.
+niet opengaat, eindigt bij het verzenden in `technisch-mislukt`, of in `bezorgstatus-onbekend` als
+er al een poging gepland is.
 
 ### Statusmodel en eventlog
 
@@ -311,6 +325,9 @@ NotifyNL samen, of die van de webhook, niet korter zijn dan de lease. Wie de lea
 een time-out verhoogt, ziet dat dus bij het starten. De client van de Profielservice heeft nog
 geen eigen time-outs, geen grens op de hele aanroep en geen eigen verlenging van de lease, en
 valt buiten die controle; daar gelden de Quarkus-standaarden van 15 s verbinden en 30 s lezen.
+De CHS wordt niet vanuit een taak aangeroepen maar synchroon, terwijl de dienstverlener wacht, en
+valt dus buiten de lease. Haar client heeft wel time-outs (2 s verbinden, 10 s lezen), maar geen
+grens op de hele aanroep: een CHS die haar antwoord rekt, houdt de aanvraag langer open.
 
 Een time-out bij NotifyNL geldt als storing: de verzendtaak en de navraagtaak stellen uit met
 `nmc.taak.uitstel` zonder dat het een taakpoging kost.
@@ -320,11 +337,26 @@ Een time-out bij NotifyNL geldt als storing: de verzendtaak en de navraagtaak st
 `VerzendTaakHandler` zet een notificatie in een eerste transactie op `in-verzending` met een
 geplande poging, laat daarbuiten `Aflevering` de Profielservice (bij centrale regie, via
 `Adresbepaling`) en NotifyNL aanroepen met het poging-id als `reference`, en zet haar in een
-tweede transactie op `verzonden` met een navraagtaak. Een fout over het adres of de partij
-geeft een eindstatus; een fout in het verzoek aan NotifyNL kost de taak een poging; een storing
-en elke andere fout van de Profielservice stellen uit zonder dat het een taakpoging kost. Welke
-fout waar valt, staat in de javadoc van `Aflevering`; welk adres uit de Profielservice gekozen
-wordt in die van `ProfielServiceAdapter`.
+tweede transactie op `verzonden` met een navraagtaak. Een fout over het adres, de partij of de
+gegevens van de notificatie geeft een eindstatus. Een storing, elke andere fout van de
+Profielservice en elke andere 4xx van NotifyNL op het versturen stellen uit zonder dat het een
+taakpoging kost; die laatste kan aan de configuratie van de NMC liggen (API-key, service of
+template) en wacht `nmc.notify.afwijzing-uitstel`. Een antwoord zonder bruikbaar id kost een
+poging. Een uitgeputte taak met een geplande poging geeft `bezorgstatus-onbekend`, omdat de
+e-mail al bij NotifyNL kan liggen. Welke fout waar valt, staat in de javadoc van `Aflevering`;
+welk adres uit de Profielservice gekozen wordt in die van `ProfielServiceAdapter`.
+
+**Pauze bij een storing van NotifyNL.** Een systeemfout (geen antwoord, 401, 403, 429, 5xx, een
+4xx van een gateway vóór NotifyNL of een onbruikbare API-key) gaat over de aansluiting, niet over
+de notificatie. Na `nmc.notify.max-systeemfouten` op rij zet `Verzendpauze` een pauze op de rij in
+`verzendpauze`, en claimt geen pod nog `VERZENDEN` of `RECONCILIEREN`; de andere taaksoorten, de
+aanname en de feed lopen door. Na de pauze gaat één taak door als proef: slaagt de verzending, dan
+is de pauze voorbij, en een systeemfout verdubbelt haar, tot ten hoogste een dag. Alleen
+verzendtaken beginnen en beëindigen de pauze; een navraag wacht erop en heft haar niet op. Een
+wachtende verzending gaat daarom voor als proef. Is een navraag de proef en eindigt die op een
+systeemfout, dan verdubbelt de pauze net zo. `TaakClaimer` leest en vergrendelt de
+rij in dezelfde transactie als het verzendbudget, zodat twee pods niet allebei een proef starten.
+Fouten van de Profielservice tellen niet mee.
 
 De verzendtaak schrijft nog geen LDV-registratie: de `@Logboek`-interceptor werkt alleen
 binnen een REST-aanroep.
@@ -370,7 +402,9 @@ push per overgang.
 
 - **Eventfeed** (`Eventfeed`): de Dienstverlener haalt de events op met een cursor en schrijft
   die terug als bevestiging. De feed leest onder een watermerk, zodat een cursor nooit een
-  event overslaat dat later committet. Een vervallen cursor geeft 410. De aanroeplimiet
+  event overslaat dat later committet. De cursor is ondertekend en gebonden aan het OIN van de
+  dienstverlener (`Cursorondertekening`): een aangepaste cursor of die van een ander geeft 400,
+  een vervallen cursor 410. De aanroeplimiet
   (`Aanroeplimiet`) telt per pod.
 - **Webhook** (`TerugkoppelTaakHandler`, `WebhookDispatcher`): heeft een dienstverlener een
   `webhook_url`, dan levert één terugkoppeltaak per dienstverlener de events na zijn
@@ -417,8 +451,8 @@ Wissen is een wistaak, verwijderen een onderhoudstaak.
 ### Nog niet gebouwd
 
 - een endpoint om de status van één notificatie op te vragen;
-- contactherstel (alleen het contract staat er), en dus ook de keuze tussen herverzending en
-  contactherstel. Laat daar
+- contactherstel zelf: alleen het doorzetten van een start naar de CHS staat er, niet de status,
+  de verwerking van de terugmelding of de keuze tussen herverzending en contactherstel. Laat daar
   een uitbreidingspunt voor open en bouw het niet zonder afstemming;
 - de handler voor `ONGELDIG_MELDEN` (wacht op een operatie in het Profielservice-contract);
 - de Templating Service-koppeling: templates staan als vaste NotifyNL-template-IDs in
@@ -430,9 +464,10 @@ Wissen is een wistaak, verwijderen een onderhoudstaak.
 ## Technische stack
 
 - **Runtime:** Quarkus 3.40.1, Java 25; één Maven-module met wrapper `./mvnw`
-- **API:** contract-first uit `META-INF/openapi.yaml`, `META-INF/contactherstel-openapi.json`
-  en `openapi-callback/notifynl-callback-openapi.yaml`, Quarkus REST + Jackson
-- **Uitgaande clients:** quarkus-openapi-generator voor Profielservice en NotifyNL; één
+- **API:** contract-first uit `META-INF/openapi.yaml`, `META-INF/contactherstel-openapi.json`,
+  `openapi-callback/notifynl-callback-openapi.yaml` en `openapi-callback/chs-callback-openapi.yaml`,
+  Quarkus REST + Jackson
+- **Uitgaande clients:** quarkus-openapi-generator voor Profielservice, NotifyNL en CHS; één
   REST-client voor de webhooks van de dienstverleners, met de URL per aanroep (`@Url`)
 - **Persistentie:** PostgreSQL 18 + Hibernate ORM Panache + Flyway; in tests een embedded
   PostgreSQL (Zonky)
@@ -458,7 +493,7 @@ Wissen is een wistaak, verwijderen een onderhoudstaak.
 ## Verplichte configuratie
 
 Deze waarden staan leeg in `application.properties` en zijn **verplicht**. Zonder `nmc.kek.*`,
-`nmc.webhook.jwt.*`, `notify.callback.bearer-token` of (buiten dev en test) `nmc.fsc.*` start de
+`nmc.webhook.jwt.*`, `nmc.feed.cursor-sleutel`, `notify.callback.bearer-token` of (buiten dev en test) `nmc.fsc.*` start de
 applicatie niet; `notify.api-key` en `hash.pepper` falen pas bij het eerste gebruik. Lokaal horen
 ze in een niet-ingecheckte `src/main/resources/application-dev.properties`; onder `%test` staan
 dummywaarden.
@@ -470,6 +505,7 @@ dummywaarden.
 | `hash.pepper` | `HashHelper`: HMAC-SHA-256 om BSN/KVK/RSIN en e-mailadressen te pseudonimiseren voor het logboek, en voor de HMAC's van `dvRef` en de inhoud waaraan de aanname een herhaalde aanvraag herkent |
 | `nmc.kek.huidige-versie` | `ConfigKekProvider`: KEK-versie waarmee `Sleutelbeheer` nieuwe sleutels wrapt |
 | `nmc.kek.versie.<n>` | `ConfigKekProvider`: KEK per versie, base64 van 32 bytes; oudere versies zolang er rijen mee bestaan. `KekOpstartcontrole` laat de applicatie niet starten als een versie ontbreekt of de bestaande sleutels niet opent (tot drie geprobeerd, van notificaties zonder eindstatus). Heeft een versie maar één zo'n sleutel, dan houdt die alleen bij de huidige versie het opstarten tegen |
+| `nmc.feed.cursor-sleutel` | `Cursorondertekening`: HMAC-SHA-256 over de cursor van de feed en de webhook, met het OIN van de dienstverlener erin; base64 van 32 bytes, op alle pods gelijk |
 | `nmc.webhook.jwt.private-key` | `WebhookSleutel`: RSA-sleutel (PKCS#8-PEM, minstens 2048 bits) voor de webhook-JWT |
 | `nmc.webhook.jwt.key-id` | `WebhookSleutel`: `kid` in de JWT-header en de JWKS |
 | `nmc.fsc.jwks-url` | `FscTokenValidator`: de JWKS van de Manager die de FSC-toegangstokens uitgeeft |
@@ -477,6 +513,14 @@ dummywaarden.
 
 Ook `quarkus.rest-client.profielservice.url` en `quarkus.rest-client.notify.url` hebben buiten
 `%test` geen default. Prod-config loopt via env-vars: zie [`zad-deploy.md`](zad-deploy.md).
+
+`nmc.chs.url` is optioneel: zonder url start de NMC geen contactherstel. Met een url zijn
+`nmc.chs.bearer-token` (het token naar de CHS) en `nmc.chs.link` (de `organisatie.link` bij elke
+start) verplicht, anders start de applicatie niet (`ConfigValidatie`). De url moet https zijn,
+behalve op `localhost` en `127.0.0.1`, en de link een volledig adres. Url en token gaan via
+`quarkus.rest-client.chs.url` en `quarkus.openapi-generator.chs_api_yaml.auth.bearer.bearer-token`
+naar de gegenereerde client. `nmc.chs.callback-bearer-token`, het token van de CHS op de
+callback, is optioneel: zonder wordt elke terugmelding geweigerd.
 
 ## Configuratie met een default
 
@@ -489,7 +533,9 @@ hierboven; de volledige lijst env-vars voor ZAD in [`zad-deploy.md`](zad-deploy.
 | `nmc.dienstverlener.id` | de rij uit V8; alleen in gebruik als `nmc.fsc.ingeschakeld` uit staat |
 | `nmc.fsc.klokmarge`, `nmc.fsc.jwks-timeout`, `nmc.fsc.jwks-bewaartijd`, `nmc.fsc.jwks-storingstolerantie` | klokverschil bij `exp` en `nbf`, time-out voor het verbinden met en elke leesactie op de JWKS, hoe lang een opgehaalde JWKS wordt bewaard, en hoe lang bewaarde sleutels na de eerste mislukte ophaling een storing bij de Manager overbruggen |
 | `nmc.taak.*` | interval, batch, lease en max-pogingen van de worker-lus, en het uitstel na een storing |
+| `nmc.notify.*` | max-systeemfouten op rij voordat de aanroepen van NotifyNL pauzeren, de wachttijd van de eerste pauze, en het uitstel na een weigering die niet aan de notificatie hoeft te liggen |
 | `quarkus.rest-client.notify.connect-timeout`, `quarkus.rest-client.notify.read-timeout` | time-out voor het verbinden met en het lezen van NotifyNL, in milliseconden (2000 en 10000); samen de grens op een hele aanroep; zie "Time-outs en de lease" |
+| `quarkus.rest-client.chs.connect-timeout`, `quarkus.rest-client.chs.read-timeout` | time-out voor het verbinden met en het lezen van de CHS, in milliseconden (2000 en 10000); geen grens op een hele aanroep, zie "Time-outs en de lease" |
 | `nmc.navraag.*` | momenten en bewaartermijn van NotifyNL |
 | `nmc.vaststelling.*` | termijn en callback-venster |
 | `nmc.receipt.klokmarge` | hoe ver het tijdstip van een receipt na de eigen klok of vóór het verzenden van de poging mag liggen |
