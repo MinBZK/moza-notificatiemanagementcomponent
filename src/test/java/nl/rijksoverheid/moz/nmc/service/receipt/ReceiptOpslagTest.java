@@ -59,7 +59,7 @@ class ReceiptOpslagTest {
 
         assertEquals(
                 new ReceiptOpslag.Resultaat(ReceiptOpslag.Uitkomst.GEEN_POGING, null, false),
-                receiptOpslag.slaOp(notifyId, null, "delivered", null));
+                receiptOpslag.slaOp(notifyId, null, "delivered", null, true));
 
         assertEquals(1.0, meterRegistry.counter("nmc.receipts.afgewezen").count());
         verifyNoInteractions(taakRepository, sleutelbeheer);
@@ -75,7 +75,7 @@ class ReceiptOpslagTest {
 
         assertEquals(
                 new ReceiptOpslag.Resultaat(ReceiptOpslag.Uitkomst.OPGESLAGEN, ontvanger, false),
-                receiptOpslag.slaOp(notifyId, null, "delivered", null));
+                receiptOpslag.slaOp(notifyId, null, "delivered", null, true));
     }
 
     @Test
@@ -88,7 +88,7 @@ class ReceiptOpslagTest {
 
         assertEquals(
                 new ReceiptOpslag.Resultaat(ReceiptOpslag.Uitkomst.HERHALING, ontvanger, false),
-                receiptOpslag.slaOp(notifyId, null, "delivered", null));
+                receiptOpslag.slaOp(notifyId, null, "delivered", null, true));
     }
 
     // Een ontbrekende KEK mag de receipt niet kosten: NotifyNL herhaalt hem maar een beperkt aantal keer.
@@ -105,7 +105,7 @@ class ReceiptOpslagTest {
         assertEquals(
                 new ReceiptOpslag.Resultaat(
                         nieuw ? ReceiptOpslag.Uitkomst.OPGESLAGEN : ReceiptOpslag.Uitkomst.HERHALING, null, true),
-                receiptOpslag.slaOp(notifyId, null, "delivered", null));
+                receiptOpslag.slaOp(notifyId, null, "delivered", null, true));
     }
 
     // Een gewiste sleutel of een defecte rij komt met herhalen niet terug.
@@ -119,7 +119,23 @@ class ReceiptOpslagTest {
 
         assertEquals(
                 new ReceiptOpslag.Resultaat(ReceiptOpslag.Uitkomst.OPGESLAGEN, null, false),
-                receiptOpslag.slaOp(notifyId, null, "delivered", null));
+                receiptOpslag.slaOp(notifyId, null, "delivered", null, true));
+    }
+
+    // Zonder logregel is er geen reden om de ontvanger te ontsleutelen, ook niet om te melden dat de KEK ontbreekt.
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void slaOp_zonderOntvanger_slaatDeReceiptOpEnOntsleuteltNiet(boolean nieuw) {
+        UUID notifyId = UUID.randomUUID();
+        notificatieMetPoging(notifyId);
+        when(taakRepository.planReceipt(any(), any(), any(), any())).thenReturn(nieuw);
+
+        assertEquals(
+                new ReceiptOpslag.Resultaat(
+                        nieuw ? ReceiptOpslag.Uitkomst.OPGESLAGEN : ReceiptOpslag.Uitkomst.HERHALING, null, false),
+                receiptOpslag.slaOp(notifyId, null, "delivered", null, false));
+
+        verifyNoInteractions(sleutelbeheer);
     }
 
     static Stream<OntsleutelenMisluktException> blijvendeOntsleutelfouten() {

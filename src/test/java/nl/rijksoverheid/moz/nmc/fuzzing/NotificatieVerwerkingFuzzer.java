@@ -28,6 +28,7 @@ import javax.crypto.spec.SecretKeySpec;
 import nl.mijnoverheidzakelijk.ldv.logboekdataverwerking.LogboekContext;
 import nl.rijksoverheid.moz.nmc.api.model.DecentraleNotificatieAanvraagRequest;
 import nl.rijksoverheid.moz.nmc.api.model.NotificatieAanvraagRequest;
+import nl.rijksoverheid.moz.nmc.config.LogboekInstelling;
 import nl.rijksoverheid.moz.nmc.controller.CentraleNotificatieController;
 import nl.rijksoverheid.moz.nmc.controller.DecentraleNotificatieController;
 import nl.rijksoverheid.moz.nmc.domain.Dienstverlener;
@@ -161,7 +162,8 @@ public class NotificatieVerwerkingFuzzer {
                 new ReceiptOpslag(
                         pogingen, repository, taken, sleutelbeheer, new SimpleMeterRegistry(), Clock.systemUTC()),
                 logboekContext,
-                hashHelper);
+                hashHelper,
+                new LogboekInstelling(true));
     }
 
     public static void fuzzerTestOneInput(FuzzedDataProvider data) {

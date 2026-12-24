@@ -58,8 +58,8 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '503':
           description: >-
-            Receipt opgeslagen, maar de verwerking kan nu niet in het Logboek Dataverwerkingen worden
-            geregistreerd; een herhaling van dezelfde receipt is veilig
+            Receipt opgeslagen, maar de verwerking kan nu niet met de juiste betrokkene in het Logboek
+            Dataverwerkingen worden geregistreerd; een herhaling van dezelfde receipt is veilig
           content:
             application/problem+json:
               schema:

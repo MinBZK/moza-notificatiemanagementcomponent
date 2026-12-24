@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -29,6 +30,7 @@ import nl.rijksoverheid.moz.nmc.client.notifynl.generated.model.SendEmailRespons
 import nl.rijksoverheid.moz.nmc.client.profielservice.generated.api.ProfielApi;
 import nl.rijksoverheid.moz.nmc.client.profielservice.generated.model.ContactgegevenResponse;
 import nl.rijksoverheid.moz.nmc.client.profielservice.generated.model.PartijResponse;
+import nl.rijksoverheid.moz.nmc.config.LogboekInstelling;
 import nl.rijksoverheid.moz.nmc.domain.NotificatieStatus;
 import nl.rijksoverheid.moz.nmc.domain.Poging;
 import nl.rijksoverheid.moz.nmc.domain.PogingStatus;
@@ -125,11 +127,16 @@ class NotifyNLCallbackControllerTest {
     @Inject
     HashHelper hashHelper;
 
+    // Het logboek staat in dit testprofiel uit; de tests op de betrokkene hebben het aan nodig.
+    @InjectMock
+    LogboekInstelling logboekInstelling;
+
     @BeforeEach
     void setUp() {
         TestDatabase.leeg();
 
         NotifyNLFixtures.stubJwt(notifyNLJwtFactory);
+        Mockito.when(logboekInstelling.aan()).thenReturn(true);
         Mockito.when(profielApi.apiProfielserviceV1PartijPost(any())).thenReturn(partijMetEmail("test@example.nl"));
     }
 
@@ -206,13 +213,31 @@ class NotifyNLCallbackControllerTest {
         assertEquals(1L, LeesHelper.aantalTaken(TaakSoort.RECEIPT_VERWERKEN));
     }
 
+    // Staat het logboek uit, dan is er geen logregel waarvoor de ontvanger ontsleuteld moet worden, en dus ook geen
+    // 503 om een herhaling af te dwingen.
+    @Test
+    void verwerkAfleverstatus_logboekUitEnKekOntbreekt_retourneert204ZonderTeOntsleutelen() {
+        UUID notifyNlId = verstuurNotificatie();
+        Mockito.when(logboekInstelling.aan()).thenReturn(false);
+        Mockito.doThrow(new KekOntbreektException("KEK-versie 2 is niet geconfigureerd"))
+                .when(sleutelbeheer)
+                .ontsleutelOntvanger(any(), any());
+        Mockito.clearInvocations(sleutelbeheer, logboekContext);
+
+        stuurDeliveryReceiptZonderVerwerking(deliveryReceipt(notifyNlId, "delivered"));
+
+        verify(sleutelbeheer, never()).ontsleutelOntvanger(any(), any());
+        verify(logboekContext, never()).setDataSubjectType("KVK");
+        assertEquals(1L, LeesHelper.aantalTaken(TaakSoort.RECEIPT_VERWERKEN), "de receipt ligt vast");
+    }
+
     // Het adres uit de receipt staat er al vóór het opslaan, zodat ook een mislukte aanroep een betrokkene
     // in de logregel heeft.
     @Test
     void verwerkAfleverstatus_opslaanMislukt_retourneert500MetHetGehashteAdresUitDeReceiptAlsBetrokkene() {
         Mockito.doThrow(new IllegalStateException("gesimuleerde storing"))
                 .when(receiptOpslag)
-                .slaOp(any(), any(), any(), any());
+                .slaOp(any(), any(), any(), any(), anyBoolean());
 
         stuurDeliveryReceiptMetFout(deliveryReceipt(UUID.randomUUID(), "delivered"), 500);
 

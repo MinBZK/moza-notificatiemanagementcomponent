@@ -27,8 +27,8 @@ import nl.rijksoverheid.moz.nmc.service.taak.TaakHandler;
 /**
  * Slaat een binnengekomen delivery receipt op als receipttaak, zodat de callback pas 2xx antwoordt als
  * de receipt duurzaam vastligt en een fout in de verwerking geen receipt kost. Het e-mailadres uit de
- * receipt wordt niet opgeslagen. De aanroeper krijgt de ontsleutelde ontvanger van de notificatie terug,
- * als betrokkene voor het logboek. Een ontvanger die niet te ontsleutelen is, kost de receipt niet: de
+ * receipt wordt niet opgeslagen. De aanroeper krijgt op verzoek de ontsleutelde ontvanger van de notificatie
+ * terug, als betrokkene voor het logboek. Een ontvanger die niet te ontsleutelen is, kost de receipt niet: de
  * taak ligt dan al vast en het resultaat meldt of het aan een ontbrekende KEK ligt.
  */
 @ApplicationScoped
@@ -71,8 +71,8 @@ public class ReceiptOpslag {
 
     /**
      * @param uitkomst     wat er met de receipt is gebeurd
-     * @param ontvanger    de ontvanger van de notificatie; null als de receipt bij geen poging hoort of de
-     *                     ontvanger niet te ontsleutelen is
+     * @param ontvanger    de ontvanger van de notificatie; null als de receipt bij geen poging hoort, de
+     *                     ontvanger niet te ontsleutelen is of er niet om gevraagd is
      * @param kekOntbreekt of de ontvanger ontbreekt doordat deze pod de KEK-versie van de notificatie niet
      *                     kent; een herhaling kan dan wel slagen
      */
@@ -88,9 +88,11 @@ public class ReceiptOpslag {
      * @param reference de eigen referentie uit de receipt: het poging-id; mag null zijn
      * @param status    de afleverstatus volgens NotifyNL
      * @param tijdstip  het tijdstip van de status volgens NotifyNL; mag null zijn
+     * @param metOntvanger of de ontvanger ontsleuteld moet worden; alleen nodig voor een logregel
      */
     @Transactional
-    public Resultaat slaOp(UUID notifyId, String reference, String status, OffsetDateTime tijdstip) {
+    public Resultaat slaOp(
+            UUID notifyId, String reference, String status, OffsetDateTime tijdstip, boolean metOntvanger) {
         Optional<Poging> poging = pogingRepository.zoekVoorReceipt(notifyId, reference);
 
         if (poging.isEmpty()) {
@@ -128,10 +130,16 @@ public class ReceiptOpslag {
                     status, poging.get().getId());
         }
 
-        return metOntvanger(nieuw ? Uitkomst.OPGESLAGEN : Uitkomst.HERHALING, notificatie);
+        Uitkomst uitkomst = nieuw ? Uitkomst.OPGESLAGEN : Uitkomst.HERHALING;
+
+        if (!metOntvanger) {
+            return new Resultaat(uitkomst, null, false);
+        }
+
+        return ontsleuteld(uitkomst, notificatie);
     }
 
-    private Resultaat metOntvanger(Uitkomst uitkomst, Notificatie notificatie) {
+    private Resultaat ontsleuteld(Uitkomst uitkomst, Notificatie notificatie) {
         try {
             return new Resultaat(
                     uitkomst,

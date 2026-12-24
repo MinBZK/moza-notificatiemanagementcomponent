@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.stream.Stream;
 import nl.mijnoverheidzakelijk.ldv.logboekdataverwerking.Logboek;
 import nl.mijnoverheidzakelijk.ldv.logboekdataverwerking.LogboekContext;
+import nl.rijksoverheid.moz.nmc.config.LogboekInstelling;
 import nl.rijksoverheid.moz.nmc.controller.BuitenFsc;
 import nl.rijksoverheid.moz.nmc.controller.Verwerkingsactiviteiten;
 import nl.rijksoverheid.moz.nmc.domain.Ontvanger;
@@ -26,7 +27,8 @@ import nl.rijksoverheid.moz.nmc.service.receipt.ReceiptOpslag;
  * 503 nadat de receipt is opgeslagen: NotifyNL herhaalt de receipt, en de herhaling registreert de juiste
  * betrokkene. Is de ontvanger er blijvend niet, omdat de receipt bij geen poging hoort, de sleutel gewist
  * is of de rij defect is, dan is de betrokkene het gehashte e-mailadres uit de receipt, en zonder dat adres
- * {@code onbekend}.
+ * {@code onbekend}. Staat het logboek uit, dan ontsleutelt de callback de ontvanger niet en antwoordt hij
+ * ook geen 503: er is geen logregel om goed te krijgen.
  * <p>
  * Kan het logboek de regel niet schrijven, dan faalt de aanroep (fail-closed) en krijgt NotifyNL een 500,
  * ook al ligt de receipt dan vast. De herhaling van NotifyNL schrijft de regel alsnog; blijft het logboek
@@ -43,12 +45,17 @@ public class NotifyNLCallbackController implements NotifyNlCallbackApi {
     private final ReceiptOpslag receiptOpslag;
     private final LogboekContext logboekContext;
     private final HashHelper hashHelper;
+    private final LogboekInstelling logboekInstelling;
 
     public NotifyNLCallbackController(
-            ReceiptOpslag receiptOpslag, LogboekContext logboekContext, HashHelper hashHelper) {
+            ReceiptOpslag receiptOpslag,
+            LogboekContext logboekContext,
+            HashHelper hashHelper,
+            LogboekInstelling logboekInstelling) {
         this.receiptOpslag = receiptOpslag;
         this.logboekContext = logboekContext;
         this.hashHelper = hashHelper;
+        this.logboekInstelling = logboekInstelling;
     }
 
     @Override
@@ -64,12 +71,14 @@ public class NotifyNLCallbackController implements NotifyNlCallbackApi {
                 afleverstatusRequest.getId(),
                 afleverstatusRequest.getReference(),
                 afleverstatusRequest.getStatus(),
-                gebeurtenisTijdstip(afleverstatusRequest));
+                gebeurtenisTijdstip(afleverstatusRequest),
+                logboekInstelling.aan());
 
         if (resultaat.kekOntbreekt()) {
             throw Problems.serviceUnavailable(
                     "Tijdelijk niet beschikbaar",
-                    "De receipt is opgeslagen, maar kan nu niet worden geregistreerd; probeer het later opnieuw");
+                    "De receipt is opgeslagen, maar kan nu niet met de juiste betrokkene worden geregistreerd;"
+                            + " probeer het later opnieuw");
         }
 
         Ontvanger ontvanger = resultaat.ontvanger();
