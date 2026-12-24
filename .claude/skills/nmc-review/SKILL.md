@@ -31,9 +31,11 @@ mergen en een korte lijst met wat bewust níet is aangepast, geen stapel comment
    `git worktree add ../<repo>-review-<nummer> -b <headRefName>-review pr-<nummer>`.
    De branchnaam begint zo met hetzelfde issuenummer als de PR. Bestaat die branch al van een
    eerdere run, kies dan een volgnummer (`-review-2`).
-2. Laat de agent `nmc-reviewer` de wijziging `origin/<baseRefName>...pr-<nummer>` reviewen, met
-   de worktree als werkmap. Beoordeel zijn rapport kritisch: een bevinding zonder scenario of
-   regelnummer valt af.
+2. Laat de agent `nmc-reviewer` de wijziging `origin/<baseRefName>...pr-<nummer>` reviewen. Zet
+   het absolute pad van de worktree in de opdracht, met de vraag daar alle bestanden te lezen en
+   elk `git`-commando te draaien (`git -C <pad>`): de agent start in de map van de sessie en
+   leest anders de regels uit de eigen checkout in plaats van uit de PR. Beoordeel zijn rapport
+   kritisch: een bevinding zonder scenario of regelnummer valt af.
 3. Haal de open reviewcomments van anderen op:
    `gh api repos/{owner}/{repo}/pulls/<nummer>/comments --paginate` en de reviews zelf
    (`.../reviews`). Neem alleen comments mee waar nog niet op gereageerd is of die nog niet

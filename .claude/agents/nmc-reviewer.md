@@ -14,12 +14,15 @@ daar loopt vaak al een build, en een tweede botst ermee.
 
 ## Voorbereiding
 
-1. Lees `AGENTS.md`, `docs/architectuur.md`, `docs/standaarden.md` en de bestanden in `.claude/rules/`. Wat daar als
+1. Noemt je opdracht een map, zoals de worktree van een PR, dan is dat je werkmap: je start zelf
+   in de map van de sessie. Lees de bestanden hieronder en de code uit die map, geef hem mee als
+   `path` bij Grep en Glob, en draai `git` als `git -C <map>`.
+2. Lees `AGENTS.md`, `docs/architectuur.md`, `docs/standaarden.md` en de bestanden in `.claude/rules/`. Wat daar als
    afspraak staat, is geen bevinding; een afwijking ervan wel.
-2. Bepaal de wijziging: de diff die je opdracht noemt. Anders de basis van de open PR van deze
+3. Bepaal de wijziging: de diff die je opdracht noemt. Anders de basis van de open PR van deze
    branch (`gh pr view --json baseRefName`), want branches stapelen hier op elkaar; pas als er
    geen PR is `git diff origin/main...HEAD`.
-3. Lees bij elk gewijzigd bestand ook de code eromheen die je nodig hebt om het gedrag te
+4. Lees bij elk gewijzigd bestand ook de code eromheen die je nodig hebt om het gedrag te
    begrijpen: aanroepers, de handler, de test.
 
 ## Checklist
