@@ -169,9 +169,12 @@ ontsleutelt de callback de ontvanger niet en antwoordt hij geen 503. Hoort de
 receipt bij geen poging, is de sleutel gewist of is de rij defect, dan is de betrokkene het gehashte
 e-mailadres uit de receipt, en zonder dat adres `onbekend`. Het logboek is fail-closed: kan de
 regel niet worden geschreven, dan faalt de aanroep, ook als het werk al vastligt. De eventfeed
-registreert met `onbekend`. Dat wijkt af van de standaard, die bij meerdere betrokkenen een logregel per
-betrokkene vraagt (LDV §3.3.1.1): één aanroep raakt events van meerdere ontvangers. De bevestiging
-registreert ook met `onbekend`: zij verwerkt alleen een cursor en geen persoonsgegevens. De callback van de CHS
+registreert elke ontvanger van een notificatie op de pagina als betrokkene, elk één keer: de standaard vraagt
+bij meerdere betrokkenen een logregel per betrokkene (LDV §3.3.1.1), en de wrapper schrijft die onder de
+regel van de aanroep. Een ontvanger waarvan de sleutel gewist is of de rij defect is, telt als `onbekend`,
+net als een lege pagina. Kent de pod de KEK-versie van een notificatie niet, dan antwoordt de feed 503,
+zodat de herhaling de juiste betrokkenen registreert. Staat het logboek uit, dan zoekt de feed de ontvangers
+niet op. De bevestiging registreert met `onbekend`: zij verwerkt alleen een cursor en geen persoonsgegevens. De callback van de CHS
 registreert ook met `onbekend`: de NMC slaat het `contactherstelId` niet op en kan de ontvanger er niet mee opzoeken.
 
 **Security headers.** Elk antwoord op de app-poort, ook een foutantwoord dat Quarkus zelf maakt

@@ -12,6 +12,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import nl.rijksoverheid.moz.nmc.controller.Verwerkingsactiviteiten;
 import nl.rijksoverheid.moz.nmc.helper.HashHelper;
 import nl.rijksoverheid.moz.nmc.testhelper.LeesHelper;
@@ -44,6 +45,40 @@ class LogboekdataverwerkingTest {
         assertEquals(
                 List.of(new Logregel(Verwerkingsactiviteiten.AFLEVERSTATUS_TERUGKOPPELEN, "onbekend", "ONBEKEND")),
                 logregels("eventsLezen"));
+    }
+
+    /** De actie zelf krijgt een regel zonder betrokkene; elke ontvanger op de pagina een eigen regel eronder. */
+    @Test
+    void eventsLezen_meerdereOntvangers_schrijftEenLogregelPerBetrokkene() throws SQLException {
+        given().contentType(ContentType.JSON)
+                .body(centraleAanvraag("12345678"))
+                .when()
+                .post("/api/nmc/v1/centraal/notificaties")
+                .then()
+                .statusCode(202);
+        given().contentType(ContentType.JSON)
+                .body(decentraleAanvraag("burger@example.nl"))
+                .when()
+                .post("/api/nmc/v1/decentraal/notificaties")
+                .then()
+                .statusCode(202);
+
+        given().when().get("/api/nmc/v1/notificaties/events").then().statusCode(200);
+
+        List<Logregel> regels = logregels("eventsLezen");
+        assertEquals(3, regels.size());
+        assertEquals(
+                Set.of(
+                        new Logregel(Verwerkingsactiviteiten.AFLEVERSTATUS_TERUGKOPPELEN, null, null),
+                        new Logregel(
+                                Verwerkingsactiviteiten.AFLEVERSTATUS_TERUGKOPPELEN,
+                                hashHelper.hashIdentifier("12345678"),
+                                "KVK"),
+                        new Logregel(
+                                Verwerkingsactiviteiten.AFLEVERSTATUS_TERUGKOPPELEN,
+                                hashHelper.hashIdentifier("burger@example.nl"),
+                                "EMAIL")),
+                Set.copyOf(regels));
     }
 
     @Test

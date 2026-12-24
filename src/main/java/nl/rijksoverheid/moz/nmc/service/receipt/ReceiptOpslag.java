@@ -18,10 +18,7 @@ import nl.rijksoverheid.moz.nmc.domain.Poging;
 import nl.rijksoverheid.moz.nmc.repository.NotificatieRepository;
 import nl.rijksoverheid.moz.nmc.repository.PogingRepository;
 import nl.rijksoverheid.moz.nmc.repository.TaakRepository;
-import nl.rijksoverheid.moz.nmc.service.sleutel.KekOntbreektException;
-import nl.rijksoverheid.moz.nmc.service.sleutel.OntsleutelenMisluktException;
-import nl.rijksoverheid.moz.nmc.service.sleutel.SleutelGewistException;
-import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
+import nl.rijksoverheid.moz.nmc.service.sleutel.Ontvangers;
 import nl.rijksoverheid.moz.nmc.service.taak.TaakHandler;
 
 /**
@@ -41,7 +38,7 @@ public class ReceiptOpslag {
     private final PogingRepository pogingRepository;
     private final NotificatieRepository notificatieRepository;
     private final TaakRepository taakRepository;
-    private final Sleutelbeheer sleutelbeheer;
+    private final Ontvangers ontvangers;
     private final Counter afgewezen;
     private final Clock clock;
 
@@ -49,13 +46,13 @@ public class ReceiptOpslag {
             PogingRepository pogingRepository,
             NotificatieRepository notificatieRepository,
             TaakRepository taakRepository,
-            Sleutelbeheer sleutelbeheer,
+            Ontvangers ontvangers,
             MeterRegistry meterRegistry,
             Clock clock) {
         this.pogingRepository = pogingRepository;
         this.notificatieRepository = notificatieRepository;
         this.taakRepository = taakRepository;
-        this.sleutelbeheer = sleutelbeheer;
+        this.ontvangers = ontvangers;
         this.afgewezen = Counter.builder("nmc.receipts.afgewezen")
                 .description("Receipts die bij geen poging horen en niet zijn opgeslagen")
                 .register(meterRegistry);
@@ -136,30 +133,9 @@ public class ReceiptOpslag {
             return new Resultaat(uitkomst, null, false);
         }
 
-        return ontsleuteld(uitkomst, notificatie);
-    }
+        Ontvangers.Resultaat resultaat = ontvangers.van(notificatie);
 
-    private Resultaat ontsleuteld(Uitkomst uitkomst, Notificatie notificatie) {
-        try {
-            return new Resultaat(
-                    uitkomst,
-                    sleutelbeheer.ontsleutelOntvanger(notificatie.getId(), notificatie.getVersleuteldeGegevens()),
-                    false);
-        } catch (KekOntbreektException e) {
-            // Tijdens een uitrol kent een oude pod de nieuwe KEK-versie nog niet.
-            Log.errorf(
-                    "%s; ontvanger van notificatie %s is nu niet te ontsleutelen", e.getMessage(), notificatie.getId());
-
-            return new Resultaat(uitkomst, null, true);
-        } catch (SleutelGewistException e) {
-            Log.debugf("Sleutel van notificatie %s is gewist; receipt zonder ontvanger", notificatie.getId());
-
-            return new Resultaat(uitkomst, null, false);
-        } catch (OntsleutelenMisluktException e) {
-            // Een defect van deze rij: herhalen helpt niet.
-            Log.errorf("%s; ontvanger van notificatie %s is niet te ontsleutelen", e.getMessage(), notificatie.getId());
-
-            return new Resultaat(uitkomst, null, false);
-        }
+        return new Resultaat(
+                uitkomst, resultaat.ontvangers().stream().findFirst().orElse(null), resultaat.kekOntbreekt());
     }
 }

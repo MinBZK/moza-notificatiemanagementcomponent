@@ -10,7 +10,11 @@ import nl.rijksoverheid.moz.nmc.api.EventsApi;
 import nl.rijksoverheid.moz.nmc.api.model.BevestigingRequest;
 import nl.rijksoverheid.moz.nmc.api.model.EventsResponse;
 import nl.rijksoverheid.moz.nmc.client.webhook.NotificatieStatusEvent;
+import nl.rijksoverheid.moz.nmc.config.LogboekInstelling;
 import nl.rijksoverheid.moz.nmc.domain.Cursor;
+import nl.rijksoverheid.moz.nmc.domain.Event;
+import nl.rijksoverheid.moz.nmc.domain.Ontvanger;
+import nl.rijksoverheid.moz.nmc.helper.HashHelper;
 import nl.rijksoverheid.moz.nmc.helper.Problems;
 import nl.rijksoverheid.moz.nmc.service.DvProvider;
 import nl.rijksoverheid.moz.nmc.service.feed.Aanroeplimiet;
@@ -19,13 +23,19 @@ import nl.rijksoverheid.moz.nmc.service.feed.Cursorondertekening;
 import nl.rijksoverheid.moz.nmc.service.feed.EventPagina;
 import nl.rijksoverheid.moz.nmc.service.feed.Eventfeed;
 import nl.rijksoverheid.moz.nmc.service.feed.OngeldigeCursorException;
+import nl.rijksoverheid.moz.nmc.service.sleutel.Ontvangers;
 
 /**
  * De eventfeed en de bevestiging, binnen de dienstverlener uit {@link DvProvider}.
+ * <p>
+ * Het lezen registreert in het logboek elke ontvanger van een notificatie op de pagina als betrokkene, elk één
+ * keer. Een ontvanger die niet meer te achterhalen is, omdat de sleutel gewist is of de rij defect is, telt als
+ * {@code onbekend}; een lege pagina ook. Kent deze pod de KEK-versie van een notificatie niet, dan antwoordt het
+ * lezen 503: de herhaling registreert de juiste betrokkenen. Staat het logboek uit, dan zoekt het lezen de
+ * ontvangers niet op. De bevestiging verwerkt alleen een cursor en registreert met {@code onbekend}.
  */
 public class EventfeedController implements EventsApi {
 
-    // TODO vervang door een registratie per event met de ontvanger van de notificatie als betrokkene.
     private static final String BETROKKENE_ONBEKEND = "onbekend";
     private static final String BETROKKENE_TYPE_ONBEKEND = "ONBEKEND";
 
@@ -40,18 +50,27 @@ public class EventfeedController implements EventsApi {
     private final DvProvider dvProvider;
     private final Cursorondertekening cursorondertekening;
     private final LogboekContext logboekContext;
+    private final LogboekInstelling logboekInstelling;
+    private final Ontvangers ontvangers;
+    private final HashHelper hashHelper;
 
     public EventfeedController(
             Eventfeed eventfeed,
             Aanroeplimiet aanroeplimiet,
             DvProvider dvProvider,
             Cursorondertekening cursorondertekening,
-            LogboekContext logboekContext) {
+            LogboekContext logboekContext,
+            LogboekInstelling logboekInstelling,
+            Ontvangers ontvangers,
+            HashHelper hashHelper) {
         this.eventfeed = eventfeed;
         this.aanroeplimiet = aanroeplimiet;
         this.dvProvider = dvProvider;
         this.cursorondertekening = cursorondertekening;
         this.logboekContext = logboekContext;
+        this.logboekInstelling = logboekInstelling;
+        this.ontvangers = ontvangers;
+        this.hashHelper = hashHelper;
     }
 
     @Override
@@ -69,6 +88,8 @@ public class EventfeedController implements EventsApi {
         } catch (CursorVervallenException e) {
             throw cursorVervallen(dvId, e);
         }
+
+        zetBetrokkenen(pagina.events());
 
         List<NotificatieStatusEvent> events = pagina.events().stream()
                 .map(event -> NotificatieStatusEvent.of(event, eventfeed.source()))
@@ -101,6 +122,36 @@ public class EventfeedController implements EventsApi {
         }
 
         return Response.noContent().build();
+    }
+
+    /**
+     * Zet de ontvangers van de notificaties op de pagina als betrokkenen. De wrapper schrijft een logregel per
+     * betrokkene; zonder betrokkene blijft {@code onbekend} staan.
+     */
+    private void zetBetrokkenen(List<Event> events) {
+        if (!logboekInstelling.aan()) {
+            return;
+        }
+
+        Ontvangers.Resultaat resultaat =
+                ontvangers.van(events.stream().map(Event::getNotificatieId).toList());
+
+        if (resultaat.kekOntbreekt()) {
+            throw Problems.serviceUnavailable(
+                    "Tijdelijk niet beschikbaar",
+                    "De events kunnen nu niet met de juiste betrokkenen worden geregistreerd; probeer het later"
+                            + " opnieuw");
+        }
+
+        for (Ontvanger ontvanger : resultaat.ontvangers()) {
+            logboekContext.addSubject(
+                    hashHelper.hashIdentifier(ontvanger.waarde()),
+                    ontvanger.soort().name());
+        }
+
+        if (resultaat.onbekend() && !resultaat.ontvangers().isEmpty()) {
+            logboekContext.addSubject(BETROKKENE_ONBEKEND, BETROKKENE_TYPE_ONBEKEND);
+        }
     }
 
     private void zetBetrokkeneOnbekend() {

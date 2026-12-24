@@ -54,6 +54,7 @@ import nl.rijksoverheid.moz.nmc.service.receipt.ReceiptOpslag;
 import nl.rijksoverheid.moz.nmc.service.receipt.ReceiptVerwerker;
 import nl.rijksoverheid.moz.nmc.service.receipt.Vaststellingstermijn;
 import nl.rijksoverheid.moz.nmc.service.sleutel.KekProvider;
+import nl.rijksoverheid.moz.nmc.service.sleutel.Ontvangers;
 import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
 import nl.rijksoverheid.moz.nmc.testhelper.NotificatieFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.TestConfig;
@@ -160,7 +161,12 @@ public class NotificatieVerwerkingFuzzer {
         decentraleController = new DecentraleNotificatieController(aannameService, logboekContext, hashHelper);
         callbackController = new NotifyNLCallbackController(
                 new ReceiptOpslag(
-                        pogingen, repository, taken, sleutelbeheer, new SimpleMeterRegistry(), Clock.systemUTC()),
+                        pogingen,
+                        repository,
+                        taken,
+                        new Ontvangers(repository, sleutelbeheer),
+                        new SimpleMeterRegistry(),
+                        Clock.systemUTC()),
                 logboekContext,
                 hashHelper,
                 new LogboekInstelling(true));

@@ -23,6 +23,7 @@ import nl.rijksoverheid.moz.nmc.repository.PogingRepository;
 import nl.rijksoverheid.moz.nmc.repository.TaakRepository;
 import nl.rijksoverheid.moz.nmc.service.sleutel.KekOntbreektException;
 import nl.rijksoverheid.moz.nmc.service.sleutel.OntsleutelenMisluktException;
+import nl.rijksoverheid.moz.nmc.service.sleutel.Ontvangers;
 import nl.rijksoverheid.moz.nmc.service.sleutel.SleutelGewistException;
 import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
 import nl.rijksoverheid.moz.nmc.testhelper.NotificatieFixtures;
@@ -46,7 +47,7 @@ class ReceiptOpslagTest {
             pogingRepository,
             notificatieRepository,
             taakRepository,
-            sleutelbeheer,
+            new Ontvangers(notificatieRepository, sleutelbeheer),
             meterRegistry,
             Clock.fixed(Instant.parse("2026-01-15T10:00:00Z"), ZoneOffset.UTC));
 
@@ -122,7 +123,7 @@ class ReceiptOpslagTest {
                 receiptOpslag.slaOp(notifyId, null, "delivered", null, true));
     }
 
-    // Zonder logregel is er geen reden om de ontvanger te ontsleutelen, ook niet om te melden dat de KEK ontbreekt.
+    /** Zonder logregel is er geen reden om de ontvanger te ontsleutelen, ook niet om te melden dat de KEK ontbreekt. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void slaOp_zonderOntvanger_slaatDeReceiptOpEnOntsleuteltNiet(boolean nieuw) {

@@ -127,7 +127,7 @@ class NotifyNLCallbackControllerTest {
     @Inject
     HashHelper hashHelper;
 
-    // Het logboek staat in dit testprofiel uit; de tests op de betrokkene hebben het aan nodig.
+    /** Het logboek staat in dit testprofiel uit; de tests op de betrokkene hebben het aan nodig. */
     @InjectMock
     LogboekInstelling logboekInstelling;
 
@@ -213,8 +213,10 @@ class NotifyNLCallbackControllerTest {
         assertEquals(1L, LeesHelper.aantalTaken(TaakSoort.RECEIPT_VERWERKEN));
     }
 
-    // Staat het logboek uit, dan is er geen logregel waarvoor de ontvanger ontsleuteld moet worden, en dus ook geen
-    // 503 om een herhaling af te dwingen.
+    /**
+     * Staat het logboek uit, dan is er geen logregel waarvoor de ontvanger ontsleuteld moet worden, en dus ook geen
+     * 503 om een herhaling af te dwingen.
+     */
     @Test
     void verwerkAfleverstatus_logboekUitEnKekOntbreekt_retourneert204ZonderTeOntsleutelen() {
         UUID notifyNlId = verstuurNotificatie();
