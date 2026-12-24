@@ -4,7 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
- * Of het Logboek Dataverwerkingen aan staat. Werk dat alleen de logregel dient, zoals het ontsleutelen
+ * Instelling die zegt of het Logboek Dataverwerkingen aan staat. Werk dat alleen de logregel dient, zoals het ontsleutelen
  * van de betrokkene, blijft achterwege als het uit staat. Een eigen bean en geen {@code @ConfigMapping}:
  * de prefix {@code logboekdataverwerking} is van de wrapper, en een mapping moet elke property eronder kennen.
  */

@@ -38,10 +38,10 @@ class LogboekdataverwerkingTest {
     }
 
     @Test
-    void eventsLezen_schrijftEenLogregelInHetLogboek() throws SQLException {
+    void eventsLezen_legePagina_schrijftEenLogregelMetOnbekend() throws SQLException {
         given().when().get("/api/nmc/v1/notificaties/events").then().statusCode(200);
 
-        // De feed hoort bij geen betrokkene; de controller zet daarvoor een vaste waarde.
+        // Een lege pagina heeft geen betrokkene; de controller zet daarvoor een vaste waarde.
         assertEquals(
                 List.of(new Logregel(Verwerkingsactiviteiten.AFLEVERSTATUS_TERUGKOPPELEN, "onbekend", "ONBEKEND")),
                 logregels("eventsLezen"));

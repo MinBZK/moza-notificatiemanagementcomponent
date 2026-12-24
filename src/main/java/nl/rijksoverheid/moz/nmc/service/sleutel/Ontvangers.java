@@ -16,7 +16,7 @@ import nl.rijksoverheid.moz.nmc.domain.Ontvanger;
 import nl.rijksoverheid.moz.nmc.repository.NotificatieRepository;
 
 /**
- * Zoekt de ontvangers van een reeks notificaties op, als betrokkenen voor het logboek. Elke ontvanger komt
+ * Service die de ontvangers van notificaties opzoekt, als betrokkenen voor het logboek. Elke ontvanger komt
  * één keer terug, ook als meerdere notificaties aan hem gericht zijn. Een notificatie waarvan de sleutel
  * gewist is, de rij defect is of die intussen verwijderd is, levert geen ontvanger; het resultaat meldt dat.
  * Kent deze pod de KEK-versie van een notificatie niet, dan stopt het opzoeken: een herhaling kan dan wel
