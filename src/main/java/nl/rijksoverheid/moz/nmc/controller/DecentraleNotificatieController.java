@@ -37,14 +37,12 @@ public class DecentraleNotificatieController implements DecentraleNotificatiesAp
     }
 
     @Override
-    // TODO #754 (LDV Logboek annotaties hebben placeholder URL)
-    // processingActivityId is een placeholder, vervang door de echte URL uit het privacy-register.
+    // TODO: processingActivityId is een placeholder; vervang hem door de echte URL uit het privacyregister.
     @Logboek(
             name = "decentraleNotificatieAannemen",
             processingActivityId = "https://mijnoverheidzakelijk.nl/verwerkingsactiviteiten/TODO-NMC")
     public Response decentraleNotificatieVersturen(DecentraleNotificatieAanvraagRequest request) {
-        // TODO #758 (Logboek context setten via annotatie ipv in method body)
-        // Betrokkene-id eerst zetten: de @Logboek-interceptor eist een niet-lege data_subject_id.
+        // TODO: de logboekcontext via de annotatie zetten in plaats van in de methode.
         logboekContext.setDataSubjectId(hashHelper.hashIdentifier(request.getEmailAdres()));
         logboekContext.setDataSubjectType(BETROKKENE_TYPE_EMAIL);
 
