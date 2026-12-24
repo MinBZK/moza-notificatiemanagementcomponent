@@ -8,7 +8,8 @@ package nl.rijksoverheid.moz.nmc.controller;
  */
 public final class Verwerkingsactiviteiten {
 
-    private static final String NAMESPACE = "urn:nl:moz:nmc:verwerkingsactiviteit:";
+    // Het OIN is dat van Logius, de verwerkingsverantwoordelijke.
+    private static final String NAMESPACE = "urn:nld:oin:00000001822477348000:systeem:nmc:verwerkingsactiviteit:";
 
     /** Een notificatie van een dienstverlener aannemen en naar de ontvanger verzenden. */
     public static final String NOTIFICATIE_VERSTUREN = NAMESPACE + "notificatie-versturen";
@@ -16,7 +17,7 @@ public final class Verwerkingsactiviteiten {
     /** De afleverstatus van een notificatie verwerken en aan de dienstverlener leveren. */
     public static final String AFLEVERSTATUS_TERUGKOPPELEN = NAMESPACE + "afleverstatus-terugkoppelen";
 
-    /** Een contactherstel starten, opvragen en afronden of intrekken. */
+    /** Een contactherstel starten, opvragen en afronden of intrekken, en de terugmelding erover ontvangen. */
     public static final String CONTACTHERSTEL = NAMESPACE + "contactherstel";
 
     private Verwerkingsactiviteiten() {}

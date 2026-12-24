@@ -158,14 +158,15 @@ ook alleen een identificatie doorgeven en de NMC de regie laten.
 **Logboek Dataverwerkingen.** Elk endpoint behalve de JWKS heeft `@Logboek` met een
 verwerkingsactiviteit uit `Verwerkingsactiviteiten`: een URN die in het register van
 verwerkingsactiviteiten (ADR 0036) is omschreven. De JWKS bevat alleen publieke sleutels en
-schrijft geen logregel. De callback registreert met dezelfde betrokkene als de aanname: de gehashte ontvanger
+schrijft geen logregel. De callback van NotifyNL registreert met dezelfde betrokkene als de aanname: de gehashte ontvanger
 van de notificatie (het identificerend nummer bij centrale regie, het e-mailadres bij decentrale
 regie). Kent de pod de KEK-versie van de notificatie niet, dan antwoordt de callback 503 nadat de
 receipt is opgeslagen, zodat de herhaling van NotifyNL de juiste betrokkene registreert. Hoort de
 receipt bij geen poging, is de sleutel gewist of is de rij defect, dan is het het gehashte
 e-mailadres uit de receipt, en zonder dat adres `onbekend`. Het logboek is fail-closed: kan de
 regel niet worden geschreven, dan faalt de aanroep, ook als het werk al vastligt. De eventfeed en de bevestiging
-registreren met `onbekend`, omdat één aanroep events van meerdere ontvangers raakt.
+registreren met `onbekend`, omdat één aanroep events van meerdere ontvangers raakt. De callback van de CHS
+registreert ook met `onbekend`: de NMC slaat het `contactherstelId` niet op en kan de ontvanger er niet mee opzoeken.
 
 **Security headers.** Elk antwoord op de app-poort, ook een foutantwoord dat Quarkus zelf maakt
 (zoals de 413), draagt de headers uit de API Design Rules (transport security): `Strict-Transport-Security`, `X-Content-Type-Options`,
