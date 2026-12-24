@@ -78,9 +78,10 @@ Benodigde env-vars op die deployment:
 | `NMC_FEED_CURSOR_SLEUTEL` | Sleutel waarmee de NMC de cursor van de eventfeed en de header `Nmc-Cursor` van de webhook ondertekent, gebonden aan het OIN van de dienstverlener: base64 van precies 32 random bytes (bijvoorbeeld `openssl rand -base64 32`). Ontbreekt hij of is hij geen 32 bytes, dan start de app niet. Zet hem in alle pods uit hetzelfde secret: een cursor van een pod met een andere sleutel krijgt 400. Een nieuwe sleutel maakt elke uitgegeven cursor ongeldig, net als een nieuw OIN van een dienstverlener in het register voor diens cursors: de dienstverlener krijgt dan 400 en moet zelf opnieuw beginnen zonder cursor. Bij de eerste uitrol krijgt een cursor van vóór de ondertekening 410 |
 | `NMC_FEED_CLUSTER_EPOCH` | Optioneel, default `1`. Epoch in de cursor van de eventfeed. Beheer verhoogt hem na een herstel uit back-up of een promotie waarbij de transactie-id-reeks niet doorloopt, op alle pods tegelijk; een cursor met een ander epoch krijgt 410 |
 | `LOGBOEKDATAVERWERKING_ENABLED` | Logboek Dataverwerkingen (LDV). `%prod` laat 'm leeg, dus verplicht per deployomgeving. Met `true` legt de NMC elke verwerking met `@Logboek` vast in het logboek en zijn de url, gebruiker en het wachtwoord hieronder verplicht. Ontbreekt er een, of is het logboek bij het opstarten niet bereikbaar, dan start de app niet. Elke verwerking wacht op de bevestiging van het logboek en faalt als die uitblijft (`simple` en `fail-closed`): is het logboek niet bereikbaar, dan geven die endpoints een fout. Met `false` is er geen logboek nodig |
-| `LOGBOEKDATAVERWERKING_POSTGRESQL_URL` | JDBC-url van het logboek (`jdbc:postgresql://<host>:5432/<database>?currentSchema=<schema>&connectTimeout=5&socketTimeout=10`). Voorlopig de database van de NMC, met een eigen schema voor het logboek in `currentSchema`; zonder komt de tabel in `public`, tussen die van de NMC. Het schema moet al bestaan: de wrapper maakt alleen de tabel aan, en zonder schema start de app niet. Op ZAD maakt `zadctl db schema add logboek` het schema aan; de naam staat dan in `DATABASE_SCHEMA_LOGBOEK`. Zet de time-outs erbij: de wrapper schrijft per pod over één verbinding, met één verwerking tegelijk, en zonder `socketTimeout` wacht een insert op een logboek dat niet meer antwoordt oneindig lang, en daarmee elke verwerking met `@Logboek` op die pod |
+| `LOGBOEKDATAVERWERKING_POSTGRESQL_URL` | JDBC-url van het logboek (`jdbc:postgresql://<host>:5432/<database>?currentSchema=<schema>&connectTimeout=5&socketTimeout=10`). Voorlopig de database van de NMC, met een eigen schema voor het logboek in `currentSchema`; zonder komt de tabel in `public`, tussen die van de NMC. Het schema moet al bestaan: de wrapper maakt alleen de tabel aan, en zonder schema start de app niet. Op ZAD maakt `zadctl db schema add logboek` het schema aan; de naam staat dan in `DATABASE_SCHEMA_LOGBOEK` (zie "LDV inrichten op ZAD" hieronder). Zet de time-outs erbij: de wrapper schrijft per pod over één verbinding, met één verwerking tegelijk, en zonder `socketTimeout` wacht een insert op een logboek dat niet meer antwoordt oneindig lang, en daarmee elke verwerking met `@Logboek` op die pod |
 | `LOGBOEKDATAVERWERKING_POSTGRESQL_USERNAME`, `LOGBOEKDATAVERWERKING_POSTGRESQL_PASSWORD` | Databaserol voor het logboek. De rol moet in het schema van het logboek een tabel mogen aanmaken: de wrapper maakt bij het opstarten zelf de tabel aan |
 | `LOGBOEKDATAVERWERKING_POSTGRESQL_TABLE` | Optioneel, default `spans`. De tabel in het schema van het logboek |
+| `QUARKUS_DATASOURCE_JDBC_MAX_SIZE` | Optioneel, default `20`. Het maximale aantal verbindingen van de datasource per pod. ZAD staat per databasegebruiker per deployment 20 verbindingen toe, en met LDV aan opent de wrapper er per pod één extra onder dezelfde gebruiker. Met `15` blijft er ruimte voor die verbinding en voor een tweede pod tijdens een rolling deploy, zolang de pools niet allebei vol zijn: de pool opent een verbinding pas als hij nodig is |
 
 > **Eis aan de omgeving, nog niet ingericht of gecontroleerd:** met `NMC_FSC_INGESCHAKELD=true`
 > moeten de endpoints voor dienstverleners op netwerkniveau alleen vanaf de inway bereikbaar zijn.
@@ -114,6 +115,29 @@ Benodigde env-vars op die deployment:
 > `QUARKUS_DATASOURCE_PASSWORD=$APP_DATABASE_PASSWORD` en
 > `QUARKUS_DATASOURCE_JDBC_URL=jdbc:postgresql://$APP_DATABASE_SERVER_HOST:$APP_DATABASE_PORT/$APP_DATABASE_DB`.
 > Ontbreken ze, dan probeert de app `localhost:5432` en faalt Flyway bij het starten.
+
+> **LDV inrichten op ZAD**, per project (`-p <project>`):
+>
+> 1. `zadctl db schema add logboek --description "Logboek Dataverwerkingen van de NMC"`. Elke
+>    deployment krijgt dan in zijn database het schema `<project>_<deployment>_logboek` (met `_` voor `-`, bijvoorbeeld `nd_j7s_latest_logboek`), met de naam
+>    in `DATABASE_SCHEMA_LOGBOEK` (`zadctl -o json db schema list` toont ze per deployment).
+> 2. Gebruiker en wachtwoord als aliassen:
+>    `zadctl alias add nmcapi 'LOGBOEKDATAVERWERKING_POSTGRESQL_USERNAME=$APP_DATABASE_USER' 'LOGBOEKDATAVERWERKING_POSTGRESQL_PASSWORD=$APP_DATABASE_PASSWORD'`.
+> 3. De url als gewone env-var, niet als alias:
+>    `zadctl env add nmcapi 'LOGBOEKDATAVERWERKING_POSTGRESQL_URL=jdbc:postgresql://${APP_DATABASE_SERVER_HOST}:${APP_DATABASE_PORT}/${APP_DATABASE_DB}?currentSchema=${DATABASE_SCHEMA_LOGBOEK}&connectTimeout=5&socketTimeout=10'`.
+>    Een alias met `$DATABASE_SCHEMA_LOGBOEK` weigert ZAD (422), omdat de controle van aliassen de
+>    variabelen van een extra schema niet kent; de pod krijgt de variabele wel. ZAD geeft een env-var
+>    ongewijzigd door, en Quarkus vult de `${...}` bij het opstarten in uit de omgeving van de pod.
+>    Een alias kan niet per deployment, dus de aliassen en de url gelden voor het hele component.
+> 4. `zadctl env add nmcapi 'QUARKUS_DATASOURCE_JDBC_MAX_SIZE=15'`.
+> 5. `zadctl env add nmcapi --deployment latest 'LOGBOEKDATAVERWERKING_ENABLED=true'`. Alleen op
+>    de deployment zelf, zodat de bestaande PR-previews LDV niet aan hebben. Een nieuwe preview
+>    kloont de config van `latest` (`clone-from`); of hij deze waarde meeneemt, is niet gecontroleerd.
+>
+> Zet de waarden tussen enkele aanhalingstekens, in PowerShell en in bash, anders vult de shell de `$` zelf in. Controle na
+> het opstarten: het log toont `Initializing LDV OpenTelemetry`, en na een aanroep met `@Logboek`
+> staat er in `<schema>.spans` een rij met alleen een hash in `dpl.core.data_subject_id`.
+> `start_time` en `end_time` staan in milliseconden.
 
 > Quarkus mapt env-vars naar properties via name-mangling (uppercase, niet-alfanumeriek
 > → `_`): `QUARKUS_DATASOURCE_USERNAME`/`_PASSWORD`/`_JDBC_URL` vullen de datasource-config,
