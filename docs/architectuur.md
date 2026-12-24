@@ -168,8 +168,10 @@ receipt is opgeslagen, zodat de herhaling van NotifyNL de juiste betrokkene regi
 ontsleutelt de callback de ontvanger niet en antwoordt hij geen 503. Hoort de
 receipt bij geen poging, is de sleutel gewist of is de rij defect, dan is de betrokkene het gehashte
 e-mailadres uit de receipt, en zonder dat adres `onbekend`. Het logboek is fail-closed: kan de
-regel niet worden geschreven, dan faalt de aanroep, ook als het werk al vastligt. De eventfeed en de bevestiging
-registreren met `onbekend`, omdat één aanroep events van meerdere ontvangers raakt. De callback van de CHS
+regel niet worden geschreven, dan faalt de aanroep, ook als het werk al vastligt. De eventfeed
+registreert met `onbekend`. Dat wijkt af van de standaard, die bij meerdere betrokkenen een logregel per
+betrokkene vraagt (LDV §3.3.1.1): één aanroep raakt events van meerdere ontvangers. De bevestiging
+registreert ook met `onbekend`: zij verwerkt alleen een cursor en geen persoonsgegevens. De callback van de CHS
 registreert ook met `onbekend`: de NMC slaat het `contactherstelId` niet op en kan de ontvanger er niet mee opzoeken.
 
 **Security headers.** Elk antwoord op de app-poort, ook een foutantwoord dat Quarkus zelf maakt
