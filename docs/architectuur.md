@@ -448,7 +448,7 @@ Wissen is een wistaak, verwijderen een onderhoudstaak.
   PostgreSQL (Zonky)
 - **Test:** JUnit 5, REST-assured, Mockito, Jazzer (fuzzing)
 - **Fouten:** RFC 9457 `application/problem+json` via quarkus-http-problem
-- **Audit:** LDV-wrapper (`logboekdataverwerking`) met een eigen PostgreSQL-database als logboek, `simple` en `fail-closed`; standaard uitgeschakeld, per omgeving aan te zetten
+- **Audit:** LDV-wrapper (`logboekdataverwerking`) met het logboek voorlopig in een eigen schema in de database van de NMC, `simple` en `fail-closed`; standaard uitgeschakeld, per omgeving aan te zetten
 - **Image:** jib, `eclipse-temurin:25-jre`, draait als uid 1001
 - **Health:** smallrye-health op `/q/health`; readiness bevat een datasource-check
 

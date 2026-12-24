@@ -19,13 +19,15 @@ import org.junit.jupiter.api.Test;
 class LogboekOpstartTest {
 
     @Test
-    void opstarten_maaktDeTabelVanHetLogboekAanZonderVerwerking() throws SQLException {
+    void opstarten_maaktDeTabelVanHetLogboekAanInHetEigenSchemaZonderVerwerking() throws SQLException {
         try (Connection verbinding = LdvIngeschakeldProfiel.logboek();
                 var query = verbinding.createStatement();
-                ResultSet rij = query.executeQuery("SELECT to_regclass('spans') IS NOT NULL")) {
+                ResultSet rij = query.executeQuery("SELECT to_regclass('" + LdvIngeschakeldProfiel.SCHEMA
+                        + ".spans') IS NOT NULL, to_regclass('public.spans') IS NULL")) {
             rij.next();
 
-            assertTrue(rij.getBoolean(1));
+            assertTrue(rij.getBoolean(1), "de tabel staat niet in het schema van het logboek");
+            assertTrue(rij.getBoolean(2), "de tabel staat in public");
         }
     }
 }

@@ -13,13 +13,16 @@ import java.util.Map;
 import org.eclipse.microprofile.config.ConfigProvider;
 
 /**
- * Testprofiel met het Logboek Dataverwerkingen aan, op een eigen embedded PostgreSQL naast die van de NMC,
- * zoals het logboek ook in productie een eigen database heeft.
+ * Testprofiel met het Logboek Dataverwerkingen aan, met het logboek in een eigen schema, zoals in productie. Het
+ * schema staat op een eigen embedded PostgreSQL naast die van de NMC.
  */
 public class LdvIngeschakeldProfiel implements QuarkusTestProfile {
 
     /** De configuratiesleutel waaronder de test de JDBC-url van het logboek vindt. */
     static final String URL = "logboekdataverwerking.postgresql.url";
+
+    /** Het schema van het logboek; de test controleert dat de tabel daarin komt. */
+    static final String SCHEMA = "logboek";
 
     @Override
     public Map<String, String> getConfigOverrides() {
@@ -48,7 +51,10 @@ public class LdvIngeschakeldProfiel implements QuarkusTestProfile {
     /** Hetzelfde profiel onder een eigen naam, zodat Quarkus er opnieuw voor start, met een leeg logboek. */
     public static class Opstart extends LdvIngeschakeldProfiel {}
 
-    /** Start de database van het logboek; de wrapper maakt de tabel bij het opstarten zelf aan. */
+    /**
+     * Start de database van het logboek en maakt het schema aan; de wrapper maakt alleen de tabel aan, bij het
+     * opstarten.
+     */
     public static class LogboekResource implements QuarkusTestResourceLifecycleManager {
 
         private EmbeddedPostgres postgres;
@@ -61,9 +67,18 @@ public class LdvIngeschakeldProfiel implements QuarkusTestProfile {
                 throw new UncheckedIOException("Embedded PostgreSQL voor het logboek kon niet starten", e);
             }
 
+            String database = "jdbc:postgresql://localhost:" + postgres.getPort() + "/postgres";
+
+            try (Connection verbinding = DriverManager.getConnection(database, "postgres", "postgres");
+                    var statement = verbinding.createStatement()) {
+                statement.execute("CREATE SCHEMA " + SCHEMA);
+            } catch (SQLException e) {
+                throw new IllegalStateException("Het schema van het logboek kon niet worden aangemaakt", e);
+            }
+
             return Map.of(
                     URL,
-                    "jdbc:postgresql://localhost:" + postgres.getPort() + "/postgres",
+                    database + "?currentSchema=" + SCHEMA,
                     "logboekdataverwerking.postgresql.username",
                     "postgres",
                     "logboekdataverwerking.postgresql.password",
