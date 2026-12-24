@@ -157,7 +157,10 @@ ook alleen een identificatie doorgeven en de NMC de regie laten.
 
 **Logboek Dataverwerkingen.** Elk endpoint behalve de JWKS heeft `@Logboek` met een
 verwerkingsactiviteit uit `Verwerkingsactiviteiten`: een URN die in het register van
-verwerkingsactiviteiten (ADR 0036) is omschreven. De JWKS bevat alleen publieke sleutels en
+verwerkingsactiviteiten
+([ADR 0036](https://github.com/MinBZK/MijnOverheidZakelijk/blob/main/Docs/structurizr/decisions/0036-verwerkingsactiviteiten-in-het-logboek-dataverwerkingen.md))
+is omschreven. Die ADR is ook het register volgens AVG artikel 30, met per verwerkingsactiviteit de
+persoonsgegevens, de ontvangers en de bewaartermijn. De JWKS bevat alleen publieke sleutels en
 schrijft geen logregel. De callback van NotifyNL registreert met dezelfde betrokkene als de aanname: de gehashte ontvanger
 van de notificatie (het identificerend nummer bij centrale regie, het e-mailadres bij decentrale
 regie). Kent de pod de KEK-versie van de notificatie niet, dan antwoordt de callback 503 nadat de

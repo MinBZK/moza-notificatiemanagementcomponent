@@ -4,7 +4,7 @@ package nl.rijksoverheid.moz.nmc.controller;
  * De verwerkingsactiviteiten waaronder de NMC in het Logboek Dataverwerkingen registreert. Elke
  * waarde is de URN die als {@code dpl.core.processing_activity_id} in de logregel komt en staat met
  * haar omschrijving in het register van verwerkingsactiviteiten (ADR 0036). Een waarde verandert
- * niet van betekenis en wordt niet hergebruikt.
+ * niet van betekenis en wordt niet hergebruikt. Een nieuwe waarde of operatie komt eerst in de ADR.
  */
 public final class Verwerkingsactiviteiten {
 
