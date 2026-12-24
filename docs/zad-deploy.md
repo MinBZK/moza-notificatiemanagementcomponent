@@ -130,14 +130,15 @@ Benodigde env-vars op die deployment:
 >    ongewijzigd door, en Quarkus vult de `${...}` bij het opstarten in uit de omgeving van de pod.
 >    Een alias kan niet per deployment, dus de aliassen en de url gelden voor het hele component.
 > 4. `zadctl env add nmcapi 'QUARKUS_DATASOURCE_JDBC_MAX_SIZE=15'`.
-> 5. `zadctl env add nmcapi --deployment latest 'LOGBOEKDATAVERWERKING_ENABLED=true'`. Alleen op
->    de deployment zelf, zodat de bestaande PR-previews LDV niet aan hebben. Een nieuwe preview
->    kloont de config van `latest` (`clone-from`); of hij deze waarde meeneemt, is niet gecontroleerd.
+> 5. `zadctl env add nmcapi --deployment latest 'LOGBOEKDATAVERWERKING_ENABLED=true'`. Op de
+>    deployment zelf: de previews die er al staan, houden LDV uit. Een nieuwe preview kloont de
+>    config van `latest` (`clone-from`), neemt deze waarde mee en heeft LDV dus aan, met een eigen
+>    `<project>_pr_<nummer>_logboek` in zijn eigen database.
 >
-> Zet de waarden tussen enkele aanhalingstekens, in PowerShell en in bash, anders vult de shell de `$` zelf in. Controle na
-> het opstarten: het log toont `Initializing LDV OpenTelemetry`, en na een aanroep met `@Logboek`
-> staat er in `<schema>.spans` een rij met alleen een hash in `dpl.core.data_subject_id`.
-> `start_time` en `end_time` staan in milliseconden.
+> Zet de waarden tussen enkele aanhalingstekens, in PowerShell en in bash, anders vult de shell de
+> `$` zelf in. Controle na het opstarten: het log toont `Initializing LDV OpenTelemetry`, en na een
+> aanroep met `@Logboek` staat er in `<schema>.spans` een rij met alleen een hash in
+> `dpl.core.data_subject_id`. `start_time` en `end_time` staan in milliseconden.
 
 > Quarkus mapt env-vars naar properties via name-mangling (uppercase, niet-alfanumeriek
 > → `_`): `QUARKUS_DATASOURCE_USERNAME`/`_PASSWORD`/`_JDBC_URL` vullen de datasource-config,
