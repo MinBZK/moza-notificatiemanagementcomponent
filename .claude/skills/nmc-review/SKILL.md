@@ -33,10 +33,9 @@ mergen en een korte lijst met wat bewust níet is aangepast, geen stapel comment
    eerdere run, kies dan een volgnummer (`-review-2`).
 2. Laat de agent `nmc-reviewer` de wijziging `origin/<baseRefName>...pr-<nummer>` reviewen. Zet
    het absolute pad van de worktree in de opdracht, met de vraag daar alle bestanden te lezen en
-   elk `git`-commando te draaien (`git -C <pad>`). De agent start namelijk in de map van de
-   sessie, niet in de worktree: zonder pad leest hij `AGENTS.md` en `.claude/rules/` uit de
-   eigen checkout en niet uit de PR, en mist hij een wijziging in die regels. Beoordeel zijn
-   rapport kritisch: een bevinding zonder scenario of regelnummer valt af.
+   elk `git`-commando te draaien (`git -C <pad>`): de agent start in de map van de sessie en
+   leest anders de regels uit de eigen checkout in plaats van uit de PR. Beoordeel zijn rapport
+   kritisch: een bevinding zonder scenario of regelnummer valt af.
 3. Haal de open reviewcomments van anderen op:
    `gh api repos/{owner}/{repo}/pulls/<nummer>/comments --paginate` en de reviews zelf
    (`.../reviews`). Neem alleen comments mee waar nog niet op gereageerd is of die nog niet
