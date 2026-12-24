@@ -8,11 +8,17 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.mockito.InjectSpy;
 import io.restassured.http.ContentType;
 import jakarta.inject.Inject;
 import java.nio.charset.StandardCharsets;
@@ -20,12 +26,17 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.UUID;
+import nl.mijnoverheidzakelijk.ldv.logboekdataverwerking.LogboekContext;
+import nl.rijksoverheid.moz.nmc.config.LogboekInstelling;
 import nl.rijksoverheid.moz.nmc.domain.Bevestiging;
 import nl.rijksoverheid.moz.nmc.domain.Cursor;
+import nl.rijksoverheid.moz.nmc.helper.HashHelper;
 import nl.rijksoverheid.moz.nmc.helper.Problems;
 import nl.rijksoverheid.moz.nmc.repository.BevestigingRepository;
 import nl.rijksoverheid.moz.nmc.service.feed.Aanroeplimiet;
 import nl.rijksoverheid.moz.nmc.service.feed.Cursorondertekening;
+import nl.rijksoverheid.moz.nmc.service.sleutel.KekOntbreektException;
+import nl.rijksoverheid.moz.nmc.service.sleutel.Sleutelbeheer;
 import nl.rijksoverheid.moz.nmc.testhelper.NotificatieFixtures;
 import nl.rijksoverheid.moz.nmc.testhelper.TestDatabase;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,8 +57,21 @@ class EventfeedControllerTest {
     @Inject
     BevestigingRepository bevestigingRepository;
 
+    @InjectSpy
+    LogboekContext logboekContext;
+
     @Inject
     Cursorondertekening cursorondertekening;
+
+    /** Het logboek staat in dit testprofiel uit; de tests op de betrokkenen zetten het aan. */
+    @InjectMock
+    LogboekInstelling logboekInstelling;
+
+    @InjectSpy
+    Sleutelbeheer sleutelbeheer;
+
+    @Inject
+    HashHelper hashHelper;
 
     @BeforeEach
     void setUp() {
@@ -206,6 +230,101 @@ class EventfeedControllerTest {
     }
 
     @Test
+    void events_zetBetrokkeneOnbekendVoorHetLogboek() {
+        given().when().get(FEED).then().statusCode(200);
+
+        verify(logboekContext).setDataSubjectId("onbekend");
+        verify(logboekContext).setDataSubjectType("ONBEKEND");
+    }
+
+    /** Twee notificaties aan hetzelfde bedrijf en een aan een burger: twee betrokkenen, elk één keer. */
+    @Test
+    void events_logboekAan_registreertElkeOntvangerEenKeerAlsBetrokkene() {
+        when(logboekInstelling.aan()).thenReturn(true);
+        neemCentraalAan("12345678");
+        neemCentraalAan("12345678");
+        neemDecentraalAan("burger@example.nl");
+        clearInvocations(logboekContext);
+
+        given().when().get(FEED).then().statusCode(200).body("events", hasSize(3));
+
+        verify(logboekContext).addSubject(hashHelper.hashIdentifier("12345678"), "KVK");
+        verify(logboekContext).addSubject(hashHelper.hashIdentifier("burger@example.nl"), "EMAIL");
+        verify(logboekContext, times(2)).addSubject(any(), any());
+    }
+
+    /** De notificatie uit de fixture heeft geen sleutel, zoals een notificatie na de wistermijn. */
+    @Test
+    void events_ontvangerNietMeerTeAchterhalen_registreertOnbekendNaastDeAndere() {
+        when(logboekInstelling.aan()).thenReturn(true);
+        neemCentraalAan("12345678");
+        verzondenNotificatie();
+        clearInvocations(logboekContext);
+
+        given().when().get(FEED).then().statusCode(200);
+
+        verify(logboekContext).addSubject(hashHelper.hashIdentifier("12345678"), "KVK");
+        verify(logboekContext).addSubject("onbekend", "ONBEKEND");
+        verify(logboekContext, times(2)).addSubject(any(), any());
+    }
+
+    @Test
+    void events_geenOntvangerTeAchterhalen_registreertAlleenOnbekend() {
+        when(logboekInstelling.aan()).thenReturn(true);
+        verzondenNotificatie();
+
+        given().when().get(FEED).then().statusCode(200);
+
+        verify(logboekContext).setDataSubjectId("onbekend");
+        verify(logboekContext, never()).addSubject(any(), any());
+    }
+
+    /** De herhaling komt op een pod die de KEK-versie wel kent en registreert dan de juiste betrokkenen. */
+    @Test
+    void events_kekOntbreekt_geeft503ZonderBetrokkenen() {
+        when(logboekInstelling.aan()).thenReturn(true);
+        neemCentraalAan("12345678");
+        doThrow(new KekOntbreektException("KEK-versie 2 is niet geconfigureerd"))
+                .when(sleutelbeheer)
+                .ontsleutelOntvanger(any(), any());
+        clearInvocations(logboekContext);
+
+        given().when().get(FEED).then().statusCode(503).contentType("application/problem+json");
+
+        verify(logboekContext, never()).addSubject(any(), any());
+    }
+
+    /** Zonder logboek is er geen logregel waarvoor de ontvangers ontsleuteld moeten worden. */
+    @Test
+    void events_logboekUit_ontsleuteltGeenOntvangers() {
+        neemCentraalAan("12345678");
+        clearInvocations(logboekContext);
+
+        given().when().get(FEED).then().statusCode(200).body("events", hasSize(1));
+
+        verify(sleutelbeheer, never()).ontsleutelOntvanger(any(), any());
+        verify(logboekContext, never()).addSubject(any(), any());
+    }
+
+    // Het lezen van de cursor en de bevestiging zetten elk de betrokkene.
+    @Test
+    void bevestiging_zetBetrokkeneOnbekendVoorHetLogboek() {
+        verzondenNotificatie();
+        String cursor =
+                given().when().get(FEED).then().statusCode(200).extract().path("cursor");
+
+        given().contentType(ContentType.JSON)
+                .body("{\"cursor\": \"" + cursor + "\"}")
+                .when()
+                .put(BEVESTIGING)
+                .then()
+                .statusCode(204);
+
+        verify(logboekContext, times(2)).setDataSubjectId("onbekend");
+        verify(logboekContext, times(2)).setDataSubjectType("ONBEKEND");
+    }
+
+    @Test
     void bevestiging_schrijftDeCursor() {
         verzondenNotificatie();
         String cursor =
@@ -318,6 +437,37 @@ class EventfeedControllerTest {
 
     private static String base64(String tekst) {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(tekst.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void neemCentraalAan(String kvkNummer) {
+        given().contentType(ContentType.JSON)
+                .body("""
+                        {
+                          "identificatieType": "KVK",
+                          "identificatieNummer": "%s",
+                          "berichtType": "Stuurgroep Agenda",
+                          "berichtgegevens": { "naam": "Voorbeeld BV" }
+                        }
+                        """.formatted(kvkNummer))
+                .when()
+                .post("/api/nmc/v1/centraal/notificaties")
+                .then()
+                .statusCode(202);
+    }
+
+    private static void neemDecentraalAan(String emailAdres) {
+        given().contentType(ContentType.JSON)
+                .body("""
+                        {
+                          "emailAdres": "%s",
+                          "berichtType": "Stuurgroep Agenda",
+                          "berichtgegevens": { "naam": "Voorbeeld BV" }
+                        }
+                        """.formatted(emailAdres))
+                .when()
+                .post("/api/nmc/v1/decentraal/notificaties")
+                .then()
+                .statusCode(202);
     }
 
     private UUID verzondenNotificatie() {

@@ -26,10 +26,6 @@ import nl.rijksoverheid.moz.nmc.service.contactherstel.ContactherstelService;
  */
 public class ContactherstelController implements ContactherstelApi {
 
-    // TODO placeholder; vervang door de URL van de verwerkingsactiviteit uit het register van
-    // verwerkingsactiviteiten zodra die er is.
-    private static final String VERWERKINGSACTIVITEIT =
-            "https://mijnoverheidzakelijk.nl/verwerkingsactiviteiten/TODO-NMC";
     private static final String BETROKKENE_TYPE_DIENSTVERLENER = "DIENSTVERLENER";
 
     private final LogboekContext logboekContext;
@@ -49,7 +45,7 @@ public class ContactherstelController implements ContactherstelApi {
     }
 
     @Override
-    @Logboek(name = "contactherstelStarten", processingActivityId = VERWERKINGSACTIVITEIT)
+    @Logboek(name = "contactherstelStarten", processingActivityId = Verwerkingsactiviteiten.CONTACTHERSTEL)
     public Response contactherstelStarten(ContactherstelStartRequest contactherstelStartRequest) {
         logboekContext.setDataSubjectId(hashHelper.hashIdentifier(contactherstelStartRequest.getIdentificatieNummer()));
         logboekContext.setDataSubjectType(String.valueOf(contactherstelStartRequest.getIdentificatieType()));
@@ -76,7 +72,7 @@ public class ContactherstelController implements ContactherstelApi {
     }
 
     @Override
-    @Logboek(name = "contactherstelOpvragen", processingActivityId = VERWERKINGSACTIVITEIT)
+    @Logboek(name = "contactherstelOpvragen", processingActivityId = Verwerkingsactiviteiten.CONTACTHERSTEL)
     public Response contactherstelOpvragen(UUID contactherstelId) {
         zetDienstverlenerAlsBetrokkene();
 
@@ -84,7 +80,7 @@ public class ContactherstelController implements ContactherstelApi {
     }
 
     @Override
-    @Logboek(name = "contactherstelBijwerken", processingActivityId = VERWERKINGSACTIVITEIT)
+    @Logboek(name = "contactherstelBijwerken", processingActivityId = Verwerkingsactiviteiten.CONTACTHERSTEL)
     public Response contactherstelBijwerken(
             UUID contactherstelId, ContactherstelWijzigingRequest contactherstelWijzigingRequest) {
         zetDienstverlenerAlsBetrokkene();

@@ -26,6 +26,8 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
 @ApplicationScoped
 public class ChsAdapter {
 
+    // TODO geef de trace van het logboek mee (traceparent, via LogboekClientRequestFilter): LDV §3.3.1 vereist dat
+    // bij een aanroep van een andere applicatie. Controleer dan ook de andere uitgaande clients.
     private final ContactherstellenApi chsApi;
 
     public ChsAdapter(@RestClient ContactherstellenApi chsApi) {

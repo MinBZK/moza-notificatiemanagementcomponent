@@ -132,7 +132,9 @@ class ReceiptReferentieTest {
 
         assertEquals(
                 ReceiptOpslag.Uitkomst.OPGESLAGEN,
-                receiptOpslag.slaOp(notifyId, pogingId.toString(), "delivered", OffsetDateTime.now(ZoneOffset.UTC)));
+                receiptOpslag
+                        .slaOp(notifyId, pogingId.toString(), "delivered", OffsetDateTime.now(ZoneOffset.UTC), true)
+                        .uitkomst());
         TaakRonde.draai(taakWorker, TaakSoort.RECEIPT_VERWERKEN);
 
         Poging poging = poging(pogingId);
@@ -152,7 +154,7 @@ class ReceiptReferentieTest {
     @Test
     void receipttaakVoorEenVerwijderdePoging_rondtAf() {
         UUID pogingId = geplandePoging();
-        receiptOpslag.slaOp(UUID.randomUUID(), pogingId.toString(), "delivered", null);
+        receiptOpslag.slaOp(UUID.randomUUID(), pogingId.toString(), "delivered", null, true);
         QuarkusTransaction.requiringNew().run(() -> {
             eventRepository.deleteAll();
             notificatieRepository.deleteAll();

@@ -37,10 +37,9 @@ public class DecentraleNotificatieController implements DecentraleNotificatiesAp
     }
 
     @Override
-    // TODO: processingActivityId is een placeholder; vervang hem door de echte URL uit het privacyregister.
     @Logboek(
             name = "decentraleNotificatieAannemen",
-            processingActivityId = "https://mijnoverheidzakelijk.nl/verwerkingsactiviteiten/TODO-NMC")
+            processingActivityId = Verwerkingsactiviteiten.NOTIFICATIE_VERSTUREN)
     public Response decentraleNotificatieVersturen(DecentraleNotificatieAanvraagRequest request) {
         // TODO: de logboekcontext via de annotatie zetten in plaats van in de methode.
         logboekContext.setDataSubjectId(hashHelper.hashIdentifier(request.getEmailAdres()));

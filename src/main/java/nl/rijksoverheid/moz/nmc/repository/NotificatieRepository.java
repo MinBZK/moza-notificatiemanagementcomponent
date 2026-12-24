@@ -187,6 +187,11 @@ public class NotificatieRepository implements PanacheRepositoryBase<Notificatie,
                 .executeUpdate();
     }
 
+    /** De notificaties met deze id's; een id zonder rij ontbreekt in het resultaat. */
+    public List<Notificatie> metIds(Collection<UUID> ids) {
+        return list(Notificatie_.ID + " IN ?1", ids);
+    }
+
     /** Of de notificatie bestaat en door deze dienstverlener is aangeboden. */
     public boolean isVanDienstverlener(UUID id, UUID dvId) {
         return count(Notificatie_.ID + " = ?1 AND " + Notificatie_.DV_ID + " = ?2", id, dvId) > 0;

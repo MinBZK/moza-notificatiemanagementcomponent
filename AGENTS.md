@@ -85,6 +85,11 @@ Leg een voorstel voor, met de gevolgen, voordat je:
 - **Zet een ruw BSN/KVK/RSIN of e-mailadres nooit in een log, foutmelding, metric of trace.**
 - **Logboek**: een controllermethode met `@Logboek` zet `logboekContext.setDataSubjectId(...)`
   met een waarde uit `HashHelper`, nooit het ruwe BSN/KVK/RSIN of e-mailadres.
+- **Register**: [ADR 0036](https://github.com/MinBZK/MijnOverheidZakelijk/blob/main/Docs/structurizr/decisions/0036-verwerkingsactiviteiten-in-het-logboek-dataverwerkingen.md)
+  is het register van de verwerkingsactiviteiten van de NMC, ook volgens AVG artikel 30. Een
+  nieuwe operatie met `@Logboek`, een nieuwe verwerkingsactiviteit, of een wijziging in de
+  persoonsgegevens, de ontvangers, een bewaartermijn of de beveiliging vraagt een wijziging van
+  die ADR. Een nieuwe of gewijzigde URN gaat pas naar een omgeving nadat die wijziging is gemerged.
 - **Gebruik in tests en voorbeelden alleen fictieve gegevens**, met e-mailadressen op een
   voorbeelddomein zoals `example.nl`.
 - **Een nieuwe controller is alleen met een FSC-toegangstoken te bereiken.** `FscToegangFilter`

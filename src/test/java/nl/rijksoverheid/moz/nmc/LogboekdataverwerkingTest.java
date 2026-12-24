@@ -12,6 +12,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import nl.rijksoverheid.moz.nmc.controller.Verwerkingsactiviteiten;
 import nl.rijksoverheid.moz.nmc.helper.HashHelper;
 import nl.rijksoverheid.moz.nmc.testhelper.LeesHelper;
 import nl.rijksoverheid.moz.nmc.testhelper.TestDatabase;
@@ -26,10 +28,6 @@ import org.junit.jupiter.api.Test;
 @TestProfile(LdvIngeschakeldProfiel.class)
 class LogboekdataverwerkingTest {
 
-    // Zolang het privacyregister er geen heeft, delen alle verwerkingen deze placeholder.
-    private static final String VERWERKINGSACTIVITEIT =
-            "https://mijnoverheidzakelijk.nl/verwerkingsactiviteiten/TODO-NMC";
-
     @Inject
     HashHelper hashHelper;
 
@@ -40,11 +38,47 @@ class LogboekdataverwerkingTest {
     }
 
     @Test
-    void eventsLezen_schrijftEenLogregelInHetLogboek() throws SQLException {
+    void eventsLezen_legePagina_schrijftEenLogregelMetOnbekend() throws SQLException {
         given().when().get("/api/nmc/v1/notificaties/events").then().statusCode(200);
 
-        // De feed hoort bij geen betrokkene; de controller zet daarvoor een vaste waarde.
-        assertEquals(List.of(new Logregel(VERWERKINGSACTIVITEIT, "onbekend", "ONBEKEND")), logregels("eventsLezen"));
+        // Een lege pagina heeft geen betrokkene; de controller zet daarvoor een vaste waarde.
+        assertEquals(
+                List.of(new Logregel(Verwerkingsactiviteiten.AFLEVERSTATUS_TERUGKOPPELEN, "onbekend", "ONBEKEND")),
+                logregels("eventsLezen"));
+    }
+
+    /** De actie zelf krijgt een regel zonder betrokkene; elke ontvanger op de pagina een eigen regel eronder. */
+    @Test
+    void eventsLezen_meerdereOntvangers_schrijftEenLogregelPerBetrokkene() throws SQLException {
+        given().contentType(ContentType.JSON)
+                .body(centraleAanvraag("12345678"))
+                .when()
+                .post("/api/nmc/v1/centraal/notificaties")
+                .then()
+                .statusCode(202);
+        given().contentType(ContentType.JSON)
+                .body(decentraleAanvraag("burger@example.nl"))
+                .when()
+                .post("/api/nmc/v1/decentraal/notificaties")
+                .then()
+                .statusCode(202);
+
+        given().when().get("/api/nmc/v1/notificaties/events").then().statusCode(200);
+
+        List<Logregel> regels = logregels("eventsLezen");
+        assertEquals(3, regels.size());
+        assertEquals(
+                Set.of(
+                        new Logregel(Verwerkingsactiviteiten.AFLEVERSTATUS_TERUGKOPPELEN, null, null),
+                        new Logregel(
+                                Verwerkingsactiviteiten.AFLEVERSTATUS_TERUGKOPPELEN,
+                                hashHelper.hashIdentifier("12345678"),
+                                "KVK"),
+                        new Logregel(
+                                Verwerkingsactiviteiten.AFLEVERSTATUS_TERUGKOPPELEN,
+                                hashHelper.hashIdentifier("burger@example.nl"),
+                                "EMAIL")),
+                Set.copyOf(regels));
     }
 
     @Test
@@ -63,10 +97,14 @@ class LogboekdataverwerkingTest {
                 .statusCode(202);
 
         assertEquals(
-                List.of(new Logregel(VERWERKINGSACTIVITEIT, hashHelper.hashIdentifier("12345678"), "KVK")),
+                List.of(new Logregel(
+                        Verwerkingsactiviteiten.NOTIFICATIE_VERSTUREN, hashHelper.hashIdentifier("12345678"), "KVK")),
                 logregels("notificatieAannemen"));
         assertEquals(
-                List.of(new Logregel(VERWERKINGSACTIVITEIT, hashHelper.hashIdentifier("burger@example.nl"), "EMAIL")),
+                List.of(new Logregel(
+                        Verwerkingsactiviteiten.NOTIFICATIE_VERSTUREN,
+                        hashHelper.hashIdentifier("burger@example.nl"),
+                        "EMAIL")),
                 logregels("decentraleNotificatieAannemen"));
     }
 

@@ -155,6 +155,28 @@ ook alleen een identificatie doorgeven en de NMC de regie laten.
   alleen een aanroep met het bearer token uit `nmc.chs.callback-bearer-token` door; zonder
   ingesteld token wordt elke aanroep geweigerd.
 
+**Logboek Dataverwerkingen.** Elk endpoint behalve de JWKS heeft `@Logboek` met een
+verwerkingsactiviteit uit `Verwerkingsactiviteiten`: een URN die in het register van
+verwerkingsactiviteiten
+([ADR 0036](https://github.com/MinBZK/MijnOverheidZakelijk/blob/main/Docs/structurizr/decisions/0036-verwerkingsactiviteiten-in-het-logboek-dataverwerkingen.md))
+is omschreven. Die ADR is ook het register volgens AVG artikel 30, met per verwerkingsactiviteit de
+persoonsgegevens, de ontvangers en de bewaartermijn. De JWKS bevat alleen publieke sleutels en
+schrijft geen logregel. De callback van NotifyNL registreert met dezelfde betrokkene als de aanname: de gehashte ontvanger
+van de notificatie (het identificerend nummer bij centrale regie, het e-mailadres bij decentrale
+regie). Kent de pod de KEK-versie van de notificatie niet, dan antwoordt de callback 503 nadat de
+receipt is opgeslagen, zodat de herhaling van NotifyNL de juiste betrokkene registreert. Staat het logboek uit, dan
+ontsleutelt de callback de ontvanger niet en antwoordt hij geen 503. Hoort de
+receipt bij geen poging, is de sleutel gewist of is de rij defect, dan is de betrokkene het gehashte
+e-mailadres uit de receipt, en zonder dat adres `onbekend`. Het logboek is fail-closed: kan de
+regel niet worden geschreven, dan faalt de aanroep, ook als het werk al vastligt. De eventfeed
+registreert elke ontvanger van een notificatie op de pagina als betrokkene, elk één keer: de standaard vraagt
+bij meerdere betrokkenen een logregel per betrokkene (LDV §3.3.1.1), en de wrapper schrijft die onder de
+regel van de aanroep. Een ontvanger waarvan de sleutel gewist is of de rij defect is, telt als `onbekend`,
+net als een lege pagina. Kent de pod de KEK-versie van een notificatie niet, dan antwoordt de feed 503,
+zodat de herhaling de juiste betrokkenen registreert. Staat het logboek uit, dan zoekt de feed de ontvangers
+niet op. De bevestiging registreert met `onbekend`: zij verwerkt alleen een cursor en geen persoonsgegevens. De callback van de CHS
+registreert ook met `onbekend`: de NMC slaat het `contactherstelId` niet op en kan de ontvanger er niet mee opzoeken.
+
 **Security headers.** Elk antwoord op de app-poort, ook een foutantwoord dat Quarkus zelf maakt
 (zoals de 413), draagt de headers uit de API Design Rules (transport security): `Strict-Transport-Security`, `X-Content-Type-Options`,
 `X-Frame-Options` en `Content-Security-Policy: frame-ancestors 'none'` via `quarkus.http.header`,
