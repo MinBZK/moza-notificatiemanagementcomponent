@@ -1,0 +1,129 @@
+# DAST: actieve OWASP ZAP API-scan tegen een deployment op ZAD, aangestuurd door de
+# OpenAPI-contracten in deze repo: GitHub is de publieke plek van de spec, niet de deployment.
+# Tegen 'latest' in nd-j7s na elke geslaagde deploy vanuit main en 's nachts; op een PR die de
+# scan zelf wijzigt tegen de preview van die PR.
+#
+# De scan stuurt per endpoint honderden aanvalsachtige verzoeken, ook naar de endpoints die
+# een notificatie versturen. Richt deze scan niet op een omgeving die naar het echte NotifyNL
+# wijst: 'latest' (waar een preview van erft) hoort op een NotifyNL-mock te staan. Het
+# tst-project nt-8bl, met 'pentest', valt buiten deze scan.
+#
+# Een rode run buiten een PR wordt gemeld in Mattermost, via een incoming webhook in het secret
+# MATTERMOST_WEBHOOK_URL.
+
+name: ZAP API-scan
+
+on:
+  workflow_run:
+    workflows: ["ZAD Deploy"]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '30 1 * * *' # elke nacht om 01:30 UTC
+  workflow_dispatch:
+  # Een PR die de scan wijzigt, draait hem direct tegen de eigen preview.
+  pull_request:
+    paths:
+      - .github/workflows/zap.yml
+      - .zap/**
+
+permissions: read-all
+
+# Twee scans tegelijk tegen dezelfde omgeving verstoren elkaars resultaat.
+concurrency:
+  group: zap-api-scan-${{ github.event.pull_request.number || 'latest' }}
+  cancel-in-progress: false
+
+env:
+  DOEL_URL: >-
+    ${{ github.event_name == 'pull_request'
+    && format('https://nmcapi-pr-{0}-nd-j7s.rig.prd1.gn2.quattro.rijksapps.nl', github.event.pull_request.number)
+    || 'https://nmcapi-latest-nd-j7s.rig.prd1.gn2.quattro.rijksapps.nl' }}
+
+jobs:
+  scan:
+    # 'ZAD Deploy' draait ook voor PR's; alleen een geslaagde push-deploy naar main telt.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read # de status van de preview-deploy lezen
+    # Elk contract een eigen scan en rapport. Na elkaar, om dezelfde reden als de concurrency
+    # hierboven; een bevinding in het ene contract stopt de scan van het andere niet.
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        contract: [openapi.yaml, contactherstel-openapi.json]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # 'ZAD Deploy' start tegelijk met deze workflow; zonder wachten scant ZAP het vorige image.
+      - name: Wacht op de preview-deploy
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for poging in $(seq 90); do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?check_name=deploy-preview" \
+              --jq '.check_runs[0] | "\(.status) \(.conclusion)"')
+            case "$status" in
+              "completed success") exit 0 ;;
+              completed*) echo "De preview-deploy is niet geslaagd: $status"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "De preview-deploy was na een kwartier nog niet klaar."
+          exit 1
+      # Met de FSC-controle aan krijgt elk verzoek zonder token een 401 en blijft de scan groen
+      # terwijl hij bijna niets test. Een lege POST geeft zonder controle 400 en verstuurt niets.
+      - name: Controleer dat de scan voorbij de toegangscontrole komt
+        run: |
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 30 \
+            --request POST --header 'Content-Type: application/json' \
+            "$DOEL_URL/api/nmc/v1/decentraal/notificaties")
+          if [ "$status" = 401 ]; then
+            echo "De deployment eist een FSC-toegangstoken; de scan komt niet voorbij de toegangscontrole."
+            exit 1
+          fi
+      - name: ZAP API-scan
+        uses: zaproxy/action-api-scan@5158fe4d9d8fcc75ea204db81317cce7f9e5453d # v0.10.0
+        with:
+          target: src/main/resources/META-INF/${{ matrix.contract }}
+          format: openapi
+          # Het contract noemt geen servers; -O zet de deployment als doel.
+          cmd_options: -O ${{ env.DOEL_URL }}
+          rules_file_name: .zap/rules.tsv
+          # Het rapport (HTML/JSON/Markdown) komt als artifact bij de run; bevindingen
+          # worden opgevolgd in MinBZK/MijnOverheidZakelijk, niet als issue in deze repo.
+          artifact_name: zap-rapport-${{ matrix.contract }}
+          allow_issue_writing: false
+          fail_action: true
+      # Alleen bij rood en niet op een PR: daar ziet de auteur de run zelf. Een geplande run mailt
+      # GitHub naar één persoon.
+      #
+      # De controle op een leeg secret staat in de shell en niet in een `if`, zodat de URL alleen
+      # in deze stap in de omgeving staat.
+      - name: Meld een gefaalde run in Mattermost
+        if: failure() && github.event_name != 'pull_request'
+        env:
+          MM_WEBHOOK: ${{ secrets.MATTERMOST_WEBHOOK_URL }}
+          CONTRACT: ${{ matrix.contract }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$MM_WEBHOOK" ]; then
+            echo "::warning::Secret MATTERMOST_WEBHOOK_URL is niet ingesteld; melding in Mattermost overgeslagen."
+            exit 0
+          fi
+          tekst=$(printf '#### ZAP API-scan van het NMC rood\n\nContract: `%s`\n\n[Bekijk de run en het rapport](%s)' \
+            "$CONTRACT" "$RUN_URL")
+          jq -n --arg text "$tekst" '{text: $text}' |
+            curl --silent --show-error --fail-with-body \
+              --header 'Content-Type: application/json' \
+              --data @- "$MM_WEBHOOK"

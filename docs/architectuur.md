@@ -560,3 +560,31 @@ De workflow bepaalt alleen wélk container-image draait, en deployt op digest.
 Applicatieconfiguratie (datasource, NotifyNL-keys, pepper) staat in de deployment
 zelf, in de ZAD Operations Manager, niet in de workflow en niet in deze repo.
 Details en debugroutes: [`zad-deploy.md`](zad-deploy.md).
+
+### DAST
+
+`.github/workflows/zap.yml` draait een actieve OWASP ZAP API-scan tegen de
+`latest`-deployment in `nd-j7s`: na elke geslaagde deploy vanuit `main`, elke nacht
+en handmatig via `workflow_dispatch`. Een PR die `zap.yml` of `.zap/` wijzigt, draait
+de scan tegen de eigen preview. De scan leest de contracten `META-INF/openapi.yaml`
+en `META-INF/contactherstel-openapi.json` uit de repo, niet `/q/openapi` van de
+deployment: GitHub is de publieke plek van de spec
+([MinBZK/MijnOverheidZakelijk#1207](https://github.com/MinBZK/MijnOverheidZakelijk/issues/1207)). Elk contract
+krijgt een eigen scan en een eigen rapport, als artifact `zap-rapport-<contract>` bij
+de run. De run wordt rood zodra ZAP een melding geeft.
+
+- **De scan verstuurt notificaties.** Hij stuurt honderden aanvalsachtige verzoeken,
+  ook naar de endpoints die een notificatie versturen. Laat
+  `QUARKUS_REST_CLIENT_NOTIFY_URL` op `latest` daarom op de NotifyNL-mock staan; een
+  preview erft die waarde.
+- **Een rode run wordt gemeld in Mattermost**, via een incoming webhook in het
+  repository-secret `MATTERMOST_WEBHOOK_URL`. Een run op een PR meldt niets; zonder het
+  secret slaat de stap de melding over.
+- **De scan test alleen zonder FSC-controle.** Met `NMC_FSC_INGESCHAKELD=true` krijgt elk
+  verzoek zonder token een 401. Een stap vóór de scan stuurt daarom een lege POST en
+  maakt de run rood bij een 401.
+- **Geaccepteerde meldingen** staan in `.zap/rules.tsv`, één regel per scanregel
+  met de reden erbij. Een melding die alleen op bepaalde URL's geaccepteerd is, staat
+  er als `OUTOFSCOPE` met een regex op de URL.
+- **Een reproduceerbare bevinding** krijgt eerst een regressietest en dan de fix.
+  De test blijft staan, met een verwijzing naar de bevinding.
