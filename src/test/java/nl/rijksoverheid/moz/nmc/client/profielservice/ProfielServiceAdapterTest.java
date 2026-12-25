@@ -154,6 +154,20 @@ class ProfielServiceAdapterTest {
         assertEquals("default@example.nl", adapter.zoekEmailAdres(standaardIdentificatie()));
     }
 
+    // Een default-adres met een scope van een andere dienstverlener is alleen op isDefault te kiezen:
+    // de dienstverlenerscope matcht niet en ongescoped is het niet. Zonder deze opzet valt elk
+    // default-adres ook onder het laatste redmiddel, en toetst geen test de derde prioriteit alleen.
+    @Test
+    void zoekEmailAdres_defaultMetVreemdeScope_gaatVoorOngescopedAdres() {
+        Mockito.when(profielApi.apiProfielserviceV1PartijPost(any()))
+                .thenReturn(partijMet(
+                        gescopedeEmail("default@example.nl", "Andere Dienstverlener", "Parkeervergunning")
+                                .isDefault(true),
+                        ongescopedeEmail("ongescoped@example.nl", false)));
+
+        assertEquals("default@example.nl", adapter.zoekEmailAdres(standaardIdentificatie()));
+    }
+
     // Zonder dienst in het verzoek bestaat er geen exacte scope; de scope op de dienstverlener wint.
     @Test
     void zoekEmailAdres_zonderDienst_kiestDienstverlenerScopeBovenScopeOpEenDienst() {
